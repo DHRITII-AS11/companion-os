@@ -90,13 +90,21 @@ def test_populated_legacy_database_backfills_events_once(migration_database):
 
 def test_partial_normalized_store_still_backfills_every_legacy_row(migration_database):
     """A pre-existing normalized event must not starve legacy rows during adoption."""
-    from app.models import ActivityEvent
-
     config, engine = migration_database
     command.upgrade(config, "0001_initial_schema")
-    ActivityEvent.__table__.create(engine)
-
+    # Simulate an adopted normalized table from before principal ownership existed.
     with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "CREATE TABLE daily_activity_events ("
+            "id INTEGER PRIMARY KEY, source VARCHAR(48) NOT NULL, "
+            "activity_type VARCHAR(48) NOT NULL, action VARCHAR(100) NOT NULL, "
+            "outcome VARCHAR(32) NOT NULL, skill_tags JSON NOT NULL, "
+            "duration_seconds INTEGER, score FLOAT, difficulty VARCHAR(24) NOT NULL DEFAULT 'unknown', "
+            "evidence_ref VARCHAR(160), idempotency_key VARCHAR(160), "
+            "occurred_at TIMESTAMP NOT NULL, recorded_at TIMESTAMP NOT NULL, "
+            "schema_version INTEGER NOT NULL DEFAULT 1, "
+            "CONSTRAINT uq_daily_activity_idempotency_key UNIQUE (idempotency_key))"
+        )
         connection.execute(text(
             "INSERT INTO daily_activity_events "
             "(source, activity_type, action, outcome, skill_tags, difficulty, "
