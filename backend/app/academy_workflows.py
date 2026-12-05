@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Resource
 from app.security import require_local_access
+from app.daily_os_intelligence import emit_activity_event
 from app.sandbox import run_python, run_c, run_javascript, SandboxUnavailable, SandboxInputError
 from app.integrations import publish_github_file
 
@@ -248,7 +249,14 @@ def project_artifact_create(project_id:int,body:ProjectArtifactCreate,db:Session
     if any(item.get("path")==path for item in artifacts): raise HTTPException(409,"An artifact already exists at this path")
     if len(artifacts)>=100 or sum(len(item.get("content", "")) for item in artifacts)+len(body.content)>2_000_000: raise HTTPException(413,"Project artifact storage limit reached (100 files / 2 MB total)")
     item={"id":str(uuid.uuid4()),"path":path,"kind":body.kind,"language":body.language,"content":body.content,"created_at":now(),"updated_at":now()}
-    row.payload={**row.payload,"artifacts":artifacts+[item],"updated_at":now()};db.commit();db.refresh(row)
+    row.payload={**row.payload,"artifacts":artifacts+[item],"updated_at":now()}
+    emit_activity_event(
+        db, source="project_forge", activity_type="project",
+        action="project_artifact_created", outcome="submitted",
+        skill_tags=list(dict.fromkeys((row.payload.get("identified_skills") or [])[:20])),
+        evidence_ref=f"project:{project_id}:artifact:{item['id']}",
+    )
+    db.commit();db.refresh(row)
     return {k:v for k,v in item.items() if k!="content"} | {"content_length":len(item["content"])}
 
 @router.get("/projects/{project_id}/artifacts/{artifact_id}")
