@@ -625,8 +625,27 @@ def get_problem(problem_id: str) -> dict:
 def editorial(db: Session, problem_id: str) -> dict[str, Any]:
     problem=PROBLEMS.get(problem_id)
     if not problem: raise ValueError("Engineering problem not found")
-    attempt=db.scalar(select(Resource).where(Resource.resource_type=="engineering_attempt",Resource.payload["problem_id"].as_string()==problem_id).order_by(Resource.created_at.desc()).limit(1))
-    if not attempt: raise PermissionError("Make at least one submission attempt before revealing the editorial")
+    # A meaningful pattern-discovery attempt is also valid learning evidence.
+    # Keep the editorial gated: weak/incorrect pattern guesses must not unlock it.
+    attempts = db.scalars(
+        select(Resource)
+        .where(
+            Resource.resource_type.in_(["engineering_attempt", "pattern_attempt"]),
+            Resource.payload["problem_id"].as_string() == problem_id,
+        )
+        .order_by(Resource.created_at.desc())
+    ).all()
+    attempt = next(
+        (
+            row for row in attempts
+            if row.resource_type == "engineering_attempt"
+            or row.payload.get("reasoning_accepted") is True
+            or row.payload.get("correct") is True
+        ),
+        None,
+    )
+    if not attempt:
+        raise PermissionError("Make at least one accepted submission or demonstrate valid pattern reasoning before revealing the editorial")
     return {"problem_id":problem_id,"title":problem["title"],"approach":problem.get("approach",""),"pseudocode":_pseudo(problem_id),"flowchart":_flowchart(problem_id),"complexity":{"time":EXPECTED_COMPLEXITY.get(problem_id,("problem-dependent","problem-dependent"))[0],"space":EXPECTED_COMPLEXITY.get(problem_id,("problem-dependent","problem-dependent"))[1]},"approach_comparison":APPROACH_COMPARISONS.get(problem_id,[]),"visualization_steps":visualization_steps(problem_id),"progressive_hints":HINTS.get(problem_id,[])[:3],"pitfalls":["Validate empty, singleton and boundary inputs where constraints permit.","State the invariant maintained by the chosen data structure or algorithm.","Compare your implementation's measured behaviour with its expected asymptotic complexity."],"last_attempt_status":attempt.status,"source":"curated-editorial-no-solution-code"}
 
 
