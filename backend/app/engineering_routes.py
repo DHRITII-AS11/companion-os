@@ -83,7 +83,7 @@ def run_code(body: RunRequest, _=Depends(require_local_access)):
     except SandboxUnavailable as exc: raise HTTPException(503, str(exc))
 
 @router.post("/submit")
-def submit_code(body: SubmitRequest, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def submit_code(body: SubmitRequest, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     try:
         result = arena.submit_solution(db, body.problem_id, body.language, body.code, body.explanation, body.approach)
         problem = arena.PROBLEMS[body.problem_id]
@@ -96,6 +96,7 @@ def submit_code(body: SubmitRequest, db: Session = Depends(get_db), _=Depends(re
             difficulty=problem.get("difficulty", "unknown"),
             evidence_ref=f"engineering-attempt:{result.get('attempt_id')}",
             idempotency_key=f"engineering-attempt:{result.get('attempt_id')}",
+            owner_id=principal["user_id"],
         )
         db.commit()
         return result
@@ -129,7 +130,7 @@ def get_daily_challenge(db:Session=Depends(get_db),_=Depends(require_local_acces
     return arena.daily_challenge(db)
 
 @router.post("/daily-challenge/submit")
-def submit_daily_challenge(body:SubmitRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+def submit_daily_challenge(body:SubmitRequest,db:Session=Depends(get_db),principal=Depends(require_local_access)):
     try:
         daily=arena.daily_challenge(db)
         if body.problem_id!=daily["problem"]["id"]: raise HTTPException(422,"Submission does not match today's challenge")
@@ -144,6 +145,7 @@ def submit_daily_challenge(body:SubmitRequest,db:Session=Depends(get_db),_=Depen
             difficulty=problem.get("difficulty", "unknown"),
             evidence_ref=f"daily-challenge:{progress.get('daily_challenge', {}).get('date', 'today')}:attempt:{result.get('attempt_id')}",
             idempotency_key=f"daily-challenge:{progress.get('daily_challenge', {}).get('date', 'today')}:attempt:{result.get('attempt_id')}",
+            owner_id=principal["user_id"],
         )
         db.commit()
         return {**result,"daily_progress":progress}
