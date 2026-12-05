@@ -420,6 +420,16 @@ The implementation tracker now contains **22 phases**. Latest backend verificati
 - CI verification checkpoint: **142 backend tests passed** on GitHub Actions after adding the missing test-only ReportLab dependency to `backend/requirements-dev.txt`. Python backend compilation passed. One Starlette/httpx deprecation warning remains to be reviewed separately.
 
 
+
+### Daily OS — Normalized activity event storage foundation
+
+- Added a dedicated SQLAlchemy activity-event table with typed source/action/outcome fields, JSON skill tags, assessment score, duration, evidence reference, schema version and timezone-aware occurrence/recording timestamps.
+- Added indexes for chronological queries, source/type filtering and outcome analysis, plus a database-enforced optional idempotency key.
+- Added Alembic migration `0002_daily_activity_events`, including a legacy Resource-event backfill. The API reads both normalized and legacy records during the transition; all new writes use the normalized table.
+- Preserved the existing event-emitter transaction boundary so domain actions and their evidence records can commit or roll back together.
+- This tranche establishes storage only. Consent controls, retention/deletion policy, outbox delivery and comprehensive source instrumentation remain release gates before broad behavioural analytics.
+
+
 ### Daily OS — Platform activity instrumentation tranche
 
 - Added a shared `emit_activity_event` service. Domain modules call it inside their existing database transaction, so an activity signal is committed or rolled back with the action that produced it.
