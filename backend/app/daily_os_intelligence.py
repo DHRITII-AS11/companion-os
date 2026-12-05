@@ -373,6 +373,10 @@ def record_activity(body: ActivityEventInput, db: Session = Depends(get_db), _=D
         evidence_ref=body.evidence_ref,
         occurred_at=occurred,
     )
+    if row is None:
+        # Consent may have been revoked between the initial check and event insert.
+        db.rollback()
+        raise HTTPException(status_code=403, detail="Activity collection consent is no longer active")
     db.commit()
     db.refresh(row)
     return {"id": row.id, "accepted": True, "occurred_at": occurred.isoformat()}
