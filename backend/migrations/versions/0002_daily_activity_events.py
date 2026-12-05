@@ -4,10 +4,11 @@ Revision ID: 0002_daily_activity_events
 Revises: 0001_initial_schema
 """
 from datetime import datetime, timezone
+import json
 
 from alembic import op
 import sqlalchemy as sa
-from sqlalchemy import inspect, MetaData, Table, select, text
+from sqlalchemy import MetaData, Table, inspect, select
 
 revision = "0002_daily_activity_events"
 down_revision = "0001_initial_schema"
@@ -37,6 +38,7 @@ def upgrade() -> None:
             sa.Column("schema_version", sa.Integer(), nullable=False, server_default="1"),
             sa.UniqueConstraint("idempotency_key", name="uq_daily_activity_idempotency_key"),
         )
+
     existing = {item["name"] for item in inspect(bind).get_indexes("daily_activity_events")}
     for name, columns in (
         ("ix_daily_activity_occurred", ["occurred_at"]),
@@ -45,58 +47,69 @@ def upgrade() -> None:
     ):
         if name not in existing:
             op.create_index(name, "daily_activity_events", columns, unique=False)
-    # Preserve legacy Resource-backed events during the storage transition.
-    # Adopted databases may already contain normalized rows; never replay the
-    # legacy backfill over a populated event store.
-    has_normalized_rows = bind.execute(text("SELECT COUNT(*) FROM daily_activity_events")).scalar_one() > 0
-    if not has_normalized_rows and "resources" in inspect(bind).get_table_names():
-        metadata = MetaData()
-        resources = Table("resources", metadata, autoload_with=bind)
-        events = Table("daily_activity_events", metadata, autoload_with=bind)
-        rows = bind.execute(
-            select(resources.c.id, resources.c.payload)
-            .where(resources.c.resource_type == "activity_event")
-            .order_by(resources.c.id)
-        ).mappings()
-        import json
-        for row in rows:
-            payload = row["payload"]
-            if isinstance(payload, str):
-                try:
-                    payload = json.loads(payload)
-                except (TypeError, ValueError):
-                    continue
-            payload = payload or {}
-            occurred = payload.get("occurred_at")
-            if not occurred:
-                continue
+
+    # Backfill each legacy row independently. A partially populated normalized
+    # table must not cause the remaining legacy evidence to be skipped.
+    if "resources" not in inspect(bind).get_table_names():
+        return
+
+    metadata = MetaData()
+    resources = Table("resources", metadata, autoload_with=bind)
+    events = Table("daily_activity_events", metadata, autoload_with=bind)
+    rows = bind.execute(
+        select(resources.c.id, resources.c.payload)
+        .where(resources.c.resource_type == "activity_event")
+        .order_by(resources.c.id)
+    ).mappings()
+
+    for row in rows:
+        idempotency_key = f"legacy-resource:{row['id']}"
+        already_backfilled = bind.execute(
+            select(events.c.id).where(events.c.idempotency_key == idempotency_key).limit(1)
+        ).scalar_one_or_none()
+        if already_backfilled is not None:
+            continue
+
+        payload = row["payload"]
+        if isinstance(payload, str):
             try:
-                stamp = datetime.fromisoformat(str(occurred).replace("Z", "+00:00"))
-            except ValueError:
+                payload = json.loads(payload)
+            except (TypeError, ValueError):
                 continue
-            if stamp.tzinfo is None:
-                stamp = stamp.replace(tzinfo=timezone.utc)
-            recorded = payload.get("recorded_at") or occurred
-            try:
-                recorded_stamp = datetime.fromisoformat(str(recorded).replace("Z", "+00:00"))
-            except ValueError:
-                recorded_stamp = stamp
-            if recorded_stamp.tzinfo is None:
-                recorded_stamp = recorded_stamp.replace(tzinfo=timezone.utc)
-            bind.execute(events.insert().values(
-                source=str(payload.get("source", "unknown"))[:48],
-                activity_type=str(payload.get("activity_type", "other"))[:48],
-                action=str(payload.get("action", "legacy_event"))[:100],
-                outcome=str(payload.get("outcome", "completed"))[:32],
-                skill_tags=payload.get("skill_tags") or [],
-                duration_seconds=payload.get("duration_seconds"),
-                score=payload.get("score"),
-                difficulty=str(payload.get("difficulty", "unknown"))[:24],
-                evidence_ref=payload.get("evidence_ref"),
-                occurred_at=stamp,
-                recorded_at=recorded_stamp,
-                schema_version=int(payload.get("schema_version", 1)),
-            ))
+        payload = payload or {}
+        occurred = payload.get("occurred_at")
+        if not occurred:
+            continue
+        try:
+            stamp = datetime.fromisoformat(str(occurred).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            continue
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+
+        recorded = payload.get("recorded_at") or occurred
+        try:
+            recorded_stamp = datetime.fromisoformat(str(recorded).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            recorded_stamp = stamp
+        if recorded_stamp.tzinfo is None:
+            recorded_stamp = recorded_stamp.replace(tzinfo=timezone.utc)
+
+        bind.execute(events.insert().values(
+            source=str(payload.get("source", "unknown"))[:48],
+            activity_type=str(payload.get("activity_type", "other"))[:48],
+            action=str(payload.get("action", "legacy_event"))[:100],
+            outcome=str(payload.get("outcome", "completed"))[:32],
+            skill_tags=payload.get("skill_tags") or [],
+            duration_seconds=payload.get("duration_seconds"),
+            score=payload.get("score"),
+            difficulty=str(payload.get("difficulty", "unknown"))[:24],
+            evidence_ref=payload.get("evidence_ref"),
+            idempotency_key=idempotency_key,
+            occurred_at=stamp,
+            recorded_at=recorded_stamp,
+            schema_version=int(payload.get("schema_version", 1)),
+        ))
 
 
 def downgrade() -> None:
