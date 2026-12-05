@@ -118,7 +118,7 @@ class ActivityEvent(Base):
         Index("ix_daily_activity_outcome", "outcome"),
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), default="local", nullable=False, index=True)
     source: Mapped[str] = mapped_column(String(48), nullable=False)
     activity_type: Mapped[str] = mapped_column(String(48), nullable=False)
     action: Mapped[str] = mapped_column(String(100), nullable=False)
