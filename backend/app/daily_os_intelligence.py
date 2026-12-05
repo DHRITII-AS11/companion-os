@@ -129,6 +129,9 @@ def _event_view(row: ActivityEvent) -> dict:
 
 
 def _activity_events(db: Session, cutoff: datetime, limit: int = 5000) -> list[dict]:
+    # Revocation immediately disables behavioural reads as well as new collection.
+    if not activity_collection_enabled(db):
+        return []
     rows = db.scalars(
         select(ActivityEvent)
         .where(ActivityEvent.occurred_at >= cutoff)
@@ -351,6 +354,8 @@ def list_goals(include_completed: bool = False, db: Session = Depends(get_db), _
 @router.post("/activity", status_code=201)
 def record_activity(body: ActivityEventInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
     """Accept a compact learning signal; never collect raw chat transcripts or source content."""
+    if not activity_collection_enabled(db):
+        raise HTTPException(status_code=403, detail="Explicit consent is required for activity collection")
     occurred = body.occurred_at or utc_now()
     row = emit_activity_event(
         db,
