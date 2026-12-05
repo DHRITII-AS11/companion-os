@@ -67,6 +67,8 @@ async def scheduler_loop():
     while True:
         try:
             with SessionLocal() as db:
+                from app.daily_os_intelligence import purge_expired_activity_events
+                purge_expired_activity_events(db)
                 now=datetime.now(timezone.utc).isoformat()
                 reminders=db.scalars(select(Resource).where(Resource.resource_type=="reminder",Resource.status=="active")).all()
                 for reminder in reminders:
