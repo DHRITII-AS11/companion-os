@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 from threading import Lock
 from fastapi import Depends, Header, HTTPException
 import base64
+import binascii
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -28,7 +29,7 @@ def issue_principal_token(user_id: str, *, now: int | None = None, ttl_seconds: 
     if len(secret) < 32:
         raise RuntimeError("PRINCIPAL_TOKEN_SECRET must contain at least 32 characters")
     issued = int(time.time() if now is None else now)
-    ttl = ttl_seconds or settings.principal_token_ttl_seconds
+    ttl = settings.principal_token_ttl_seconds if ttl_seconds is None else ttl_seconds
     if not 60 <= ttl <= 2_592_000:
         raise ValueError("Principal token TTL must be between 60 seconds and 30 days")
     header = _b64encode(json.dumps({"alg": "HS256", "typ": "COS"}, separators=(",", ":"), sort_keys=True).encode())
@@ -59,7 +60,7 @@ def verify_principal_token(token: str, *, now: int | None = None) -> dict:
         if claims["iat"] > current + 30 or claims["nbf"] > current or claims["exp"] <= current or claims["exp"] <= claims["iat"]:
             raise ValueError("Expired or not-yet-valid token")
         return claims
-    except (ValueError, TypeError, KeyError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError, UnicodeDecodeError, binascii.Error) as exc:
         raise HTTPException(status_code=401, detail="Invalid or expired bearer token") from exc
 
 
