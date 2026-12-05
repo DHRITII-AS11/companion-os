@@ -122,6 +122,8 @@ def validate_production_settings(settings) -> None:
         return
     if len(settings.api_token) < 32:
         raise RuntimeError("Production requires API_TOKEN with at least 32 characters.")
+    if len(settings.principal_token_secret) < 32 or hmac.compare_digest(settings.principal_token_secret, settings.api_token):
+        raise RuntimeError("Production requires a distinct PRINCIPAL_TOKEN_SECRET with at least 32 characters.")
     if "*" in settings.allowed_origins or not settings.allowed_origins:
         raise RuntimeError("Production CORS_ORIGINS must explicitly list trusted origins.")
     if any(not origin.startswith("https://") for origin in settings.allowed_origins):
