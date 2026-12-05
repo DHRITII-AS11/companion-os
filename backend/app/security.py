@@ -15,11 +15,71 @@ from app.db import get_db
 from app.models import UserIdentity
 from app.config import settings
 
-def require_local_access(authorization: str | None = Header(default=None)):
-    if not settings.api_token: return True
-    if not authorization or not hmac.compare_digest(authorization, f"Bearer {settings.api_token}"):
+def _b64encode(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+
+
+def _b64decode(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def issue_principal_token(user_id: str, *, now: int | None = None, ttl_seconds: int | None = None) -> str:
+    secret = settings.principal_token_secret
+    if len(secret) < 32:
+        raise RuntimeError("PRINCIPAL_TOKEN_SECRET must contain at least 32 characters")
+    issued = int(time.time() if now is None else now)
+    ttl = ttl_seconds or settings.principal_token_ttl_seconds
+    if not 60 <= ttl <= 2_592_000:
+        raise ValueError("Principal token TTL must be between 60 seconds and 30 days")
+    header = _b64encode(json.dumps({"alg": "HS256", "typ": "COS"}, separators=(",", ":"), sort_keys=True).encode())
+    payload = _b64encode(json.dumps({"sub": user_id, "iat": issued, "nbf": issued, "exp": issued + ttl, "iss": "companion-os", "aud": "companion-os-api"}, separators=(",", ":"), sort_keys=True).encode())
+    signing_input = f"{header}.{payload}".encode("ascii")
+    signature = hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
+    return f"{header}.{payload}.{_b64encode(signature)}"
+
+
+def verify_principal_token(token: str, *, now: int | None = None) -> dict:
+    try:
+        header_part, payload_part, signature_part = token.split(".")
+        signing_input = f"{header_part}.{payload_part}".encode("ascii")
+        expected = hmac.new(settings.principal_token_secret.encode(), signing_input, hashlib.sha256).digest()
+        if not hmac.compare_digest(expected, _b64decode(signature_part)):
+            raise ValueError("Invalid signature")
+        header = json.loads(_b64decode(header_part))
+        claims = json.loads(_b64decode(payload_part))
+        current = int(time.time() if now is None else now)
+        if header != {"alg": "HS256", "typ": "COS"}:
+            raise ValueError("Unsupported token header")
+        if claims.get("iss") != "companion-os" or claims.get("aud") != "companion-os-api":
+            raise ValueError("Invalid issuer or audience")
+        if not isinstance(claims.get("sub"), str) or not claims["sub"] or len(claims["sub"]) > 64:
+            raise ValueError("Invalid subject")
+        if any(type(claims.get(key)) is not int for key in ("iat", "nbf", "exp")):
+            raise ValueError("Invalid temporal claims")
+        if claims["iat"] > current + 30 or claims["nbf"] > current or claims["exp"] <= current or claims["exp"] <= claims["iat"]:
+            raise ValueError("Expired or not-yet-valid token")
+        return claims
+    except (ValueError, TypeError, KeyError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired bearer token") from exc
+
+
+def require_local_access(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    if not authorization and not settings.api_token and settings.environment.lower() != "production":
+        principal_id = "local"
+    elif not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
-    return True
+    else:
+        credential = authorization[7:]
+        if settings.api_token and hmac.compare_digest(credential, settings.api_token):
+            principal_id = "local"
+        else:
+            if len(settings.principal_token_secret) < 32:
+                raise HTTPException(status_code=503, detail="Principal authentication is not configured")
+            principal_id = verify_principal_token(credential)["sub"]
+    identity = db.scalar(select(UserIdentity).where(UserIdentity.id == principal_id, UserIdentity.is_active.is_(True)))
+    if identity is None:
+        raise HTTPException(status_code=401, detail="Principal is inactive or unknown")
+    return {"user_id": identity.id, "handle": identity.handle, "display_name": identity.display_name, "legacy_local": identity.id == "local"}
 
 def reject_secret_fields(value):
     forbidden={"password","access_token","refresh_token","client_secret","api_key","secret"}
