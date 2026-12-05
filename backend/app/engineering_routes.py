@@ -134,6 +134,16 @@ def submit_daily_challenge(body:SubmitRequest,db:Session=Depends(get_db),_=Depen
         if body.problem_id!=daily["problem"]["id"]: raise HTTPException(422,"Submission does not match today's challenge")
         result=arena.submit_solution(db,body.problem_id,body.language,body.code,body.explanation,body.approach)
         progress=arena.mark_daily_challenge(db,body.problem_id,result)
+        problem = arena.PROBLEMS[body.problem_id]
+        emit_activity_event(
+            db, source="engineering_arena", activity_type="challenge",
+            action="daily_challenge_submitted", outcome="passed" if result.get("status") == "accepted" else "failed" if result.get("status") in {"wrong_answer", "runtime_or_compile_error"} else "submitted",
+            skill_tags=list(dict.fromkeys([*problem.get("prerequisites", []), *problem.get("patterns", []), problem.get("track_id", "engineering")]))[:20],
+            score=result.get("functional_score", result.get("score")),
+            difficulty=problem.get("difficulty", "unknown"),
+            evidence_ref=f"daily-challenge:{progress.get('daily_challenge', {}).get('date', 'today')}:attempt:{result.get('attempt_id')}",
+        )
+        db.commit()
         return {**result,"daily_progress":progress}
     except ValueError as exc: raise HTTPException(422,str(exc))
     except SandboxInputError as exc: raise HTTPException(422,str(exc))
