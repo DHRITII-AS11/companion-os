@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -45,9 +45,12 @@ def purge_expired_activity_events(db: Session, *, now: datetime | None = None) -
     if consent is None:
         return {"deleted_normalized": 0, "deleted_legacy": 0}
     cutoff = (now or utc_now()) - timedelta(days=consent.retention_days)
-    normalized = db.scalars(select(ActivityEvent).where(ActivityEvent.occurred_at < cutoff)).all()
-    for event in normalized:
-        db.delete(event)
+    # Use an indexed set-based delete for normalized events; avoid loading the
+    # high-volume event table into application memory during routine maintenance.
+    normalized_result = db.execute(
+        delete(ActivityEvent).where(ActivityEvent.occurred_at < cutoff)
+    )
+    deleted_normalized = max(0, normalized_result.rowcount or 0)
     legacy = db.scalars(select(Resource).where(Resource.resource_type == "activity_event")).all()
     deleted_legacy = 0
     for row in legacy:
@@ -63,7 +66,7 @@ def purge_expired_activity_events(db: Session, *, now: datetime | None = None) -
             db.delete(row)
             deleted_legacy += 1
     db.commit()
-    return {"deleted_normalized": len(normalized), "deleted_legacy": deleted_legacy}
+    return {"deleted_normalized": deleted_normalized, "deleted_legacy": deleted_legacy}
 
 
 def emit_activity_event(
