@@ -75,6 +75,26 @@ class PaymentWebhookEvent(Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
+class ActivityConsent(Base):
+    """Singleton privacy preference controlling behavioural evidence collection."""
+    __tablename__ = "daily_activity_consent"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    analytics_enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
+    retention_days: Mapped[int] = mapped_column(Integer, default=365, nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(32), default="1", nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class ActivityConsentHistory(Base):
+    """Minimal audit trail of consent transitions; contains no activity content."""
+    __tablename__ = "daily_activity_consent_history"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    analytics_enabled: Mapped[bool] = mapped_column(nullable=False)
+    retention_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    policy_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class ActivityEvent(Base):
     """Normalized, queryable learning activity and assessment evidence."""
     __tablename__ = "daily_activity_events"
