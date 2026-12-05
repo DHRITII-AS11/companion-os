@@ -86,3 +86,40 @@ def test_populated_legacy_database_backfills_events_once(migration_database):
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert connection.execute(text("SELECT COUNT(*) FROM daily_activity_events")).scalar_one() == 1
+
+
+def test_partial_normalized_store_still_backfills_every_legacy_row(migration_database):
+    """A pre-existing normalized event must not starve legacy rows during adoption."""
+    from app.models import ActivityEvent
+
+    config, engine = migration_database
+    command.upgrade(config, "0001_initial_schema")
+    ActivityEvent.__table__.create(engine)
+
+    with engine.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO daily_activity_events "
+            "(source, activity_type, action, outcome, skill_tags, difficulty, "
+            "occurred_at, recorded_at, schema_version) "
+            "VALUES ('quiz', 'quiz', 'already_normalized', 'passed', '[]', 'unknown', "
+            "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)"
+        ))
+        connection.execute(text(
+            "INSERT INTO resources (resource_type, title, status, payload, created_at, updated_at) "
+            "VALUES (:kind, :title, :status, :payload, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ), {
+            "kind": "activity_event",
+            "title": "legacy event not yet copied",
+            "status": "recorded",
+            "payload": '{"source":"academy","activity_type":"lesson","action":"lesson_completed",'
+                       '"outcome":"completed","skill_tags":["python"],'
+                       '"occurred_at":"2026-01-01T12:00:00+00:00"}',
+        })
+
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        rows = connection.execute(text(
+            "SELECT action, idempotency_key FROM daily_activity_events ORDER BY id"
+        )).all()
+    assert [row.action for row in rows] == ["already_normalized", "lesson_completed"]
+    assert rows[1].idempotency_key == "legacy-resource:1"
