@@ -30,41 +30,39 @@ def iso_now() -> str:
     return utc_now().isoformat()
 
 
-def _consent(db: Session) -> ActivityConsent | None:
-    return db.get(ActivityConsent, 1)
+def _consent(db: Session, owner_id: str = "local") -> ActivityConsent | None:
+    return db.scalar(select(ActivityConsent).where(ActivityConsent.owner_id == owner_id))
 
 
-def activity_collection_enabled(db: Session) -> bool:
-    consent = _consent(db)
+def activity_collection_enabled(db: Session, owner_id: str = "local") -> bool:
+    consent = _consent(db, owner_id)
     return bool(consent and consent.analytics_enabled)
 
 
 def purge_expired_activity_events(db: Session, *, now: datetime | None = None) -> dict:
-    """Delete expired normalized and legacy event rows under the configured retention window."""
-    consent = _consent(db)
-    if consent is None:
-        return {"deleted_normalized": 0, "deleted_legacy": 0}
-    cutoff = (now or utc_now()) - timedelta(days=consent.retention_days)
-    # Use an indexed set-based delete for normalized events; avoid loading the
-    # high-volume event table into application memory during routine maintenance.
-    normalized_result = db.execute(
-        delete(ActivityEvent).where(ActivityEvent.occurred_at < cutoff)
-    )
-    deleted_normalized = max(0, normalized_result.rowcount or 0)
-    legacy = db.scalars(select(Resource).where(Resource.resource_type == "activity_event")).all()
-    deleted_legacy = 0
-    for row in legacy:
-        try:
-            stamp = datetime.fromisoformat(str((row.payload or {}).get("occurred_at", "")).replace("Z", "+00:00"))
-            if stamp.tzinfo is None:
-                stamp = stamp.replace(tzinfo=timezone.utc)
-            if stamp < cutoff:
+    """Apply each principal's retention policy without crossing ownership boundaries."""
+    deleted_normalized = deleted_legacy = 0
+    consents = db.scalars(select(ActivityConsent)).all()
+    for consent in consents:
+        cutoff = (now or utc_now()) - timedelta(days=consent.retention_days)
+        result = db.execute(delete(ActivityEvent).where(
+            ActivityEvent.owner_id == consent.owner_id, ActivityEvent.occurred_at < cutoff
+        ))
+        deleted_normalized += max(0, result.rowcount or 0)
+        legacy = db.scalars(select(Resource).where(
+            Resource.resource_type == "activity_event", Resource.owner_id == consent.owner_id
+        )).all()
+        for row in legacy:
+            try:
+                stamp = datetime.fromisoformat(str((row.payload or {}).get("occurred_at", "")).replace("Z", "+00:00"))
+                if stamp.tzinfo is None:
+                    stamp = stamp.replace(tzinfo=timezone.utc)
+                expired = stamp < cutoff
+            except (TypeError, ValueError):
+                expired = True
+            if expired:
                 db.delete(row)
                 deleted_legacy += 1
-        except (TypeError, ValueError):
-            # Invalid legacy timestamps are not silently retained forever.
-            db.delete(row)
-            deleted_legacy += 1
     db.commit()
     return {"deleted_normalized": deleted_normalized, "deleted_legacy": deleted_legacy}
 
@@ -83,6 +81,7 @@ def emit_activity_event(
     evidence_ref: str | None = None,
     occurred_at: datetime | None = None,
     idempotency_key: str | None = None,
+    owner_id: str = "local",
 ) -> ActivityEvent | None:
     """Persist a compact, privacy-minimized platform signal in the caller's transaction.
 
@@ -90,7 +89,7 @@ def emit_activity_event(
     chat transcripts, lesson bodies, credentials, or other user-generated content.
     The caller owns commit/rollback so the evidence event is atomic with its action.
     """
-    if not activity_collection_enabled(db):
+    if not activity_collection_enabled(db, owner_id):
         return None
     # Reject malformed internal signals instead of silently coercing evidence.
     if not source or len(source) > 48 or not activity_type or len(activity_type) > 48:
@@ -118,6 +117,7 @@ def emit_activity_event(
     if len(normalized_tags) > 20 or any(len(tag) > 64 for tag in normalized_tags):
         raise ValueError("Activity skill tags exceed schema limits")
     row = ActivityEvent(
+        owner_id=owner_id,
         source=source[:48],
         activity_type=activity_type[:48],
         action=action[:100],
@@ -155,25 +155,25 @@ def _event_view(row: ActivityEvent) -> dict:
     }
 
 
-def _activity_events(db: Session, cutoff: datetime, limit: int = 5000) -> list[dict]:
+def _activity_events(db: Session, cutoff: datetime, limit: int = 5000, owner_id: str = "local") -> list[dict]:
     """Return the newest events across normalized and legacy stores without starving either.
 
     Legacy timestamps live in JSON, so they cannot be portably filtered or ordered in
     SQL across the supported SQLite/PostgreSQL dialects. Read the transitional legacy
     set, normalize timestamps, then perform one stable merge before applying the limit.
     """
-    if not activity_collection_enabled(db):
+    if not activity_collection_enabled(db, owner_id):
         return []
     bounded_limit = max(1, min(int(limit), 5000))
     rows = db.scalars(
         select(ActivityEvent)
-        .where(ActivityEvent.occurred_at >= cutoff)
+        .where(ActivityEvent.owner_id == owner_id, ActivityEvent.occurred_at >= cutoff)
         .order_by(ActivityEvent.occurred_at.desc(), ActivityEvent.id.desc())
         .limit(bounded_limit)
     ).all()
     events = [_event_view(row) for row in rows]
     legacy = db.scalars(
-        select(Resource).where(Resource.resource_type == "activity_event")
+        select(Resource).where(Resource.resource_type == "activity_event", Resource.owner_id == owner_id)
     ).all()
     for row in legacy:
         payload = row.payload or {}
@@ -193,9 +193,9 @@ def _activity_events(db: Session, cutoff: datetime, limit: int = 5000) -> list[d
 
 
 
-def _resource(db: Session, kind: str, item_id: int) -> Resource:
-    row = db.get(Resource, item_id)
-    if row is None or row.resource_type != kind:
+def _resource(db: Session, kind: str, item_id: int, owner_id: str = "local") -> Resource:
+    row = db.scalar(select(Resource).where(Resource.id == item_id, Resource.resource_type == kind, Resource.owner_id == owner_id))
+    if row is None:
         raise HTTPException(404, f"{kind.replace('_', ' ').title()} not found")
     return row
 
@@ -218,8 +218,9 @@ class ActivityConsentInput(BaseModel):
 
 
 @router.get("/consent")
-def get_activity_consent(db: Session = Depends(get_db), _=Depends(require_local_access)):
-    row = _consent(db)
+def get_activity_consent(db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    owner_id = principal["user_id"]
+    row = _consent(db, owner_id)
     return {
         "analytics_enabled": bool(row and row.analytics_enabled),
         "retention_days": row.retention_days if row else 365,
@@ -229,10 +230,11 @@ def get_activity_consent(db: Session = Depends(get_db), _=Depends(require_local_
 
 
 @router.put("/consent")
-def set_activity_consent(body: ActivityConsentInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
-    row = _consent(db)
+def set_activity_consent(body: ActivityConsentInput, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    owner_id = principal["user_id"]
+    row = _consent(db, owner_id)
     if row is None:
-        row = ActivityConsent(id=1, analytics_enabled=body.analytics_enabled,
+        row = ActivityConsent(owner_id=owner_id, analytics_enabled=body.analytics_enabled,
                               retention_days=body.retention_days, policy_version=body.policy_version)
         db.add(row)
     else:
@@ -241,6 +243,7 @@ def set_activity_consent(body: ActivityConsentInput, db: Session = Depends(get_d
         row.policy_version = body.policy_version
         row.updated_at = utc_now()
     db.add(ActivityConsentHistory(
+        owner_id=owner_id,
         analytics_enabled=body.analytics_enabled,
         retention_days=body.retention_days,
         policy_version=body.policy_version,
@@ -251,18 +254,20 @@ def set_activity_consent(body: ActivityConsentInput, db: Session = Depends(get_d
 
 
 @router.delete("/activity")
-def delete_activity_data(db: Session = Depends(get_db), _=Depends(require_local_access)):
-    """Permanently remove behavioural evidence and recommendations derived from it."""
-    normalized = db.scalars(select(ActivityEvent)).all()
-    legacy = db.scalars(select(Resource).where(Resource.resource_type == "activity_event")).all()
-    recommendations = db.scalars(select(Resource).where(Resource.resource_type == "daily_recommendation")).all()
+def delete_activity_data(db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    """Permanently remove only this principal's behavioural evidence and derivatives."""
+    owner_id = principal["user_id"]
+    normalized = db.scalars(select(ActivityEvent).where(ActivityEvent.owner_id == owner_id)).all()
+    legacy = db.scalars(select(Resource).where(Resource.resource_type == "activity_event", Resource.owner_id == owner_id)).all()
+    recommendations = db.scalars(select(Resource).where(Resource.resource_type == "daily_recommendation", Resource.owner_id == owner_id)).all()
     for row in [*normalized, *legacy, *recommendations]:
         db.delete(row)
-    consent = _consent(db)
+    consent = _consent(db, owner_id)
     if consent is not None:
         consent.analytics_enabled = False
         consent.updated_at = utc_now()
         db.add(ActivityConsentHistory(
+            owner_id=owner_id,
             analytics_enabled=False, retention_days=consent.retention_days,
             policy_version=consent.policy_version, changed_at=utc_now(),
         ))
@@ -335,25 +340,26 @@ class RecommendationFeedback(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
-def _profile(db: Session) -> Resource | None:
-    return db.scalar(select(Resource).where(Resource.resource_type == "learner_profile").order_by(Resource.id.asc()))
+def _profile(db: Session, owner_id: str = "local") -> Resource | None:
+    return db.scalar(select(Resource).where(Resource.resource_type == "learner_profile", Resource.owner_id == owner_id).order_by(Resource.id.asc()))
 
 
 @router.get("/profile")
-def get_profile(db: Session = Depends(get_db), _=Depends(require_local_access)):
-    row = _profile(db)
+def get_profile(db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    row = _profile(db, principal["user_id"])
     return _view(row) if row else {"configured": False, "experience_level": "beginner", "available_minutes_per_day": 90}
 
 
 @router.put("/profile")
-def save_profile(body: LearnerProfileInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
-    row = _profile(db)
+def save_profile(body: LearnerProfileInput, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    owner_id = principal["user_id"]
+    row = _profile(db, owner_id)
     payload = {**body.model_dump(), "configured": True, "updated_at": iso_now()}
     if row:
         row.title = body.display_name or "Learner profile"
         row.payload = payload
     else:
-        row = Resource(resource_type="learner_profile", title=body.display_name or "Learner profile", status="active", payload=payload)
+        row = Resource(owner_id=owner_id, resource_type="learner_profile", title=body.display_name or "Learner profile", status="active", payload=payload)
         db.add(row)
     db.commit()
     db.refresh(row)
@@ -361,11 +367,13 @@ def save_profile(body: LearnerProfileInput, db: Session = Depends(get_db), _=Dep
 
 
 @router.post("/goals")
-def create_goal(body: GoalInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def create_goal(body: GoalInput, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    owner_id = principal["user_id"]
     target = body.target_date
     if target and target.tzinfo is None:
         raise HTTPException(422, "target_date must include a timezone")
     row = Resource(
+        owner_id=owner_id,
         resource_type="learner_goal",
         title=body.title,
         status="active",
@@ -378,8 +386,8 @@ def create_goal(body: GoalInput, db: Session = Depends(get_db), _=Depends(requir
 
 
 @router.get("/goals")
-def list_goals(include_completed: bool = False, db: Session = Depends(get_db), _=Depends(require_local_access)):
-    query = select(Resource).where(Resource.resource_type == "learner_goal")
+def list_goals(include_completed: bool = False, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    query = select(Resource).where(Resource.resource_type == "learner_goal", Resource.owner_id == principal["user_id"])
     if not include_completed:
         query = query.where(Resource.status == "active")
     rows = db.scalars(query.order_by(Resource.updated_at.asc())).all()
@@ -387,9 +395,10 @@ def list_goals(include_completed: bool = False, db: Session = Depends(get_db), _
 
 
 @router.post("/activity", status_code=201)
-def record_activity(body: ActivityEventInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def record_activity(body: ActivityEventInput, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     """Accept a compact learning signal; never collect raw chat transcripts or source content."""
-    if not activity_collection_enabled(db):
+    owner_id = principal["user_id"]
+    if not activity_collection_enabled(db, owner_id):
         raise HTTPException(status_code=403, detail="Explicit consent is required for activity collection")
     occurred = body.occurred_at or utc_now()
     row = emit_activity_event(
@@ -404,6 +413,7 @@ def record_activity(body: ActivityEventInput, db: Session = Depends(get_db), _=D
         difficulty=body.difficulty,
         evidence_ref=body.evidence_ref,
         occurred_at=occurred,
+        owner_id=owner_id,
     )
     if row is None:
         # Consent may have been revoked between the initial check and event insert.
@@ -419,15 +429,15 @@ def list_activity(
     days: int = Query(default=30, ge=1, le=365),
     limit: int = Query(default=100, ge=1, le=500),
     db: Session = Depends(get_db),
-    _=Depends(require_local_access),
+    principal=Depends(require_local_access),
 ):
     cutoff = utc_now() - timedelta(days=days)
-    return _activity_events(db, cutoff, limit)
+    return _activity_events(db, cutoff, limit, principal["user_id"])
 
 
-def build_learner_state(db: Session, days: int = 90) -> dict:
+def build_learner_state(db: Session, days: int = 90, owner_id: str = "local") -> dict:
     cutoff = utc_now() - timedelta(days=days)
-    events = _activity_events(db, cutoff, 5000)
+    events = _activity_events(db, cutoff, 5000, owner_id)
     skills: dict[str, dict] = {}
     sources: dict[str, int] = {}
     meaningful = 0
@@ -481,16 +491,16 @@ def build_learner_state(db: Session, days: int = 90) -> dict:
 
 
 @router.get("/learner-state")
-def learner_state(days: int = Query(default=90, ge=7, le=365), db: Session = Depends(get_db), _=Depends(require_local_access)):
-    return build_learner_state(db, days)
+def learner_state(days: int = Query(default=90, ge=7, le=365), db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    return build_learner_state(db, days, principal["user_id"])
 
 
-def _recommend_next(db: Session) -> dict:
-    profile_row = _profile(db)
+def _recommend_next(db: Session, owner_id: str = "local") -> dict:
+    profile_row = _profile(db, owner_id)
     profile = profile_row.payload if profile_row else {}
-    state = build_learner_state(db)
+    state = build_learner_state(db, owner_id=owner_id)
     goals = db.scalars(
-        select(Resource).where(Resource.resource_type == "learner_goal", Resource.status == "active").order_by(Resource.updated_at.asc())
+        select(Resource).where(Resource.resource_type == "learner_goal", Resource.owner_id == owner_id, Resource.status == "active").order_by(Resource.updated_at.asc())
     ).all()
 
     if not profile.get("configured"):
@@ -558,13 +568,15 @@ def _recommend_next(db: Session) -> dict:
 
 
 @router.get("/next-action")
-def next_action(db: Session = Depends(get_db), _=Depends(require_local_access)):
-    recommendation = _recommend_next(db)
+def next_action(db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    owner_id = principal["user_id"]
+    recommendation = _recommend_next(db, owner_id)
     row = Resource(
+        owner_id=owner_id,
         resource_type="daily_recommendation",
         title=recommendation["title"],
         status="proposed",
-        payload={**recommendation, "generated_at": iso_now(), "state_snapshot": build_learner_state(db)["data_quality"]},
+        payload={**recommendation, "generated_at": iso_now(), "state_snapshot": build_learner_state(db, owner_id=owner_id)["data_quality"]},
     )
     db.add(row)
     db.commit()
@@ -573,8 +585,8 @@ def next_action(db: Session = Depends(get_db), _=Depends(require_local_access)):
 
 
 @router.post("/recommendations/{recommendation_id}/feedback")
-def recommendation_feedback(recommendation_id: int, body: RecommendationFeedback, db: Session = Depends(get_db), _=Depends(require_local_access)):
-    row = _resource(db, "daily_recommendation", recommendation_id)
+def recommendation_feedback(recommendation_id: int, body: RecommendationFeedback, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    row = _resource(db, "daily_recommendation", recommendation_id, principal["user_id"])
     history = list((row.payload or {}).get("feedback_history", []))
     history.append({"feedback": body.feedback, "note": body.note.strip(), "recorded_at": iso_now()})
     row.payload = {**(row.payload or {}), "feedback_history": history[-20:], "latest_feedback": body.feedback}
