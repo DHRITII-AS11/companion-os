@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Resource
 from app.security import require_local_access
+from app.daily_os_intelligence import emit_activity_event
 
 router = APIRouter(prefix="/api/v1/academy/knowledge", tags=["Academy Knowledge Library"])
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -335,7 +336,16 @@ def submit_quiz(quiz_id: int, body: QuizSubmitRequest, db: Session=Depends(get_d
         evaluations.append({"question_id":question["id"],"score":score,"matched_concepts":matched,"missing_concepts":[term for term in expected if term not in matched],"feedback":"Good concept coverage; strengthen with a concrete example." if score>=60 else "Revisit the cited source passage and include the missing key concepts.","source_chunk_ids":question.get("source_chunk_ids",[])})
     overall=round(sum(item["score"] for item in evaluations)/max(1,len(evaluations)))
     attempt={"attempt":len(row.payload.get("attempts",[]))+1,"submitted_at":now(),"answers":[answer[:4000] for answer in body.answers],"score":overall,"evaluations":evaluations,"evaluation_mode":"keyword-coverage-advisory-not-semantic-grading"}
-    history=list(row.payload.get("attempts",[]));history.append(attempt);row.payload={**row.payload,"attempts":history[-20:],"updated_at":now()};row.status="attempted";db.commit();db.refresh(row)
+    history=list(row.payload.get("attempts",[]));history.append(attempt);row.payload={**row.payload,"attempts":history[-20:],"updated_at":now()};row.status="attempted"
+    document = db.get(Resource, row.payload.get("document_id"))
+    tags = list((document.payload or {}).get("tags", []))[:20] if document and document.resource_type == "knowledge_document" else []
+    emit_activity_event(
+        db, source="knowledge_library", activity_type="quiz",
+        action="source_quiz_submitted", outcome="passed" if overall >= 70 else "failed",
+        skill_tags=tags, score=overall, difficulty=row.payload.get("difficulty", "unknown"),
+        evidence_ref=f"knowledge-quiz:{quiz_id}:attempt:{attempt['attempt']}",
+    )
+    db.commit();db.refresh(row)
     return {"quiz_id":quiz_id,"score":overall,"evaluations":evaluations,"attempt":attempt["attempt"],"limitation":"This score measures overlap with source-derived key concepts. It is advisory and does not establish full conceptual correctness."}
 
 @router.get("/{document_id}")
