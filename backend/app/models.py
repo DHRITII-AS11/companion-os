@@ -8,8 +8,9 @@ def utc_now(): return datetime.now(timezone.utc)
 
 class Resource(Base):
     __tablename__ = "resources"
-    __table_args__ = (Index("ix_resource_type_updated", "resource_type", "updated_at"),)
+    __table_args__ = (Index("ix_resource_type_updated", "resource_type", "updated_at"), Index("ix_resources_owner_type", "owner_id", "resource_type"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("user_identities.id"), nullable=True, index=True)
     resource_type: Mapped[str] = mapped_column(String(48), index=True)
     title: Mapped[str] = mapped_column(String(240))
     status: Mapped[str] = mapped_column(String(32), default="active")
@@ -86,9 +87,10 @@ class UserIdentity(Base):
 
 
 class ActivityConsent(Base):
-    """Singleton privacy preference controlling behavioural evidence collection."""
+    """Per-principal privacy preference controlling behavioural evidence collection."""
     __tablename__ = "daily_activity_consent"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), unique=True, nullable=False)
     analytics_enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
     retention_days: Mapped[int] = mapped_column(Integer, default=365, nullable=False)
     policy_version: Mapped[str] = mapped_column(String(32), default="1", nullable=False)
@@ -99,6 +101,7 @@ class ActivityConsentHistory(Base):
     """Minimal audit trail of consent transitions; contains no activity content."""
     __tablename__ = "daily_activity_consent_history"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), nullable=False, index=True)
     analytics_enabled: Mapped[bool] = mapped_column(nullable=False)
     retention_days: Mapped[int] = mapped_column(Integer, nullable=False)
     policy_version: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -109,11 +112,13 @@ class ActivityEvent(Base):
     """Normalized, queryable learning activity and assessment evidence."""
     __tablename__ = "daily_activity_events"
     __table_args__ = (
+        Index("ix_daily_activity_owner_occurred", "owner_id", "occurred_at"),
         Index("ix_daily_activity_occurred", "occurred_at"),
         Index("ix_daily_activity_source_type", "source", "activity_type"),
         Index("ix_daily_activity_outcome", "outcome"),
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), nullable=False, index=True)
     source: Mapped[str] = mapped_column(String(48), nullable=False)
     activity_type: Mapped[str] = mapped_column(String(48), nullable=False)
     action: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -123,7 +128,7 @@ class ActivityEvent(Base):
     score: Mapped[float | None] = mapped_column(nullable=True)
     difficulty: Mapped[str] = mapped_column(String(24), default="unknown", nullable=False)
     evidence_ref: Mapped[str | None] = mapped_column(String(160), nullable=True)
-    idempotency_key: Mapped[str | None] = mapped_column(String(160), unique=True, nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     schema_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
