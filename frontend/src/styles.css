@@ -251,3 +251,120 @@ body{background:var(--sg-bg)!important}
  .phase-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+
+/* ================================================================
+   SAKURA GLASS — responsive motion + interaction performance
+   Motion is intentionally restrained: transform/opacity only.
+   ================================================================ */
+:root{
+  --sg-motion-fast:140ms;
+  --sg-motion:220ms;
+  --sg-ease:cubic-bezier(.2,.75,.25,1);
+}
+html{scroll-behavior:smooth}
+button,a,[role="button"],input,textarea,select{
+  -webkit-tap-highlight-color:transparent;
+}
+button:focus-visible,a:focus-visible,[role="button"]:focus-visible,
+input:focus-visible,textarea:focus-visible,select:focus-visible{
+  outline:2px solid var(--sg-rose,#B985A5);
+  outline-offset:3px;
+}
+.primary-button,.secondary-button,.light-button,.icon-button,.nav-item,
+.text-button,.resource-card,.stat-card,.phase-mini,.focus-item,
+.daily-item,.agent-row,.mission-row,.academy-node,.stage-row{
+  transition:transform var(--sg-motion) var(--sg-ease),
+    background-color var(--sg-motion) ease,
+    border-color var(--sg-motion) ease,
+    box-shadow var(--sg-motion) ease,
+    opacity var(--sg-motion) ease;
+}
+.primary-button:active,.secondary-button:active,.light-button:active,
+.icon-button:active,.nav-item:active,.text-button:active{
+  transform:scale(.975);
+}
+.stat-card:hover,.resource-card:hover,.phase-mini:hover,
+.academy-node:hover,.stage-row:hover{
+  transform:translateY(-2px);
+  border-color:rgba(185,133,165,.32);
+  box-shadow:0 12px 34px rgba(0,0,0,.12);
+}
+.focus-panel,.surface-card,.stat-card,.resource-card,.daily-item,
+.daily-toolbar,.phase-mini,.hero-card,.focus-card{
+  -webkit-backdrop-filter:blur(var(--sg-glass-blur,16px));
+}
+.loading-line{
+  position:relative;overflow:hidden;
+}
+.loading-line:after{
+  content:"";position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,rgba(232,201,213,.13),transparent);
+  animation:sg-loading-sheen 1.35s ease-in-out infinite;
+}
+@keyframes sg-loading-sheen{to{transform:translateX(100%)}}
+@keyframes sg-enter{
+  from{opacity:0;transform:translateY(7px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.page-content{animation:sg-enter 260ms var(--sg-ease) both}
+.alert{animation:sg-enter 180ms var(--sg-ease) both}
+.nav-item:focus-visible,.primary-button:focus-visible,
+.secondary-button:focus-visible,.light-button:focus-visible{
+  outline-offset:2px;
+}
+@media(hover:none){
+  .stat-card:hover,.resource-card:hover,.phase-mini:hover,
+  .academy-node:hover,.stage-row:hover{transform:none;box-shadow:var(--sg-shadow)}
+}
+@media(max-width:1050px){
+  .topbar{padding-inline:22px}
+  .page-content{padding-inline:24px}
+  .hero-grid{grid-template-columns:minmax(0,1.35fr) minmax(245px,.9fr)}
+}
+@media(max-width:780px){
+  .sidebar{overflow:hidden}
+  .sidebar nav{
+    max-width:100%;padding:2px 0 5px;overflow-x:auto;overflow-y:hidden;
+    scrollbar-width:thin;overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  .nav-item{flex:0 0 auto;white-space:nowrap}
+  .topbar{padding-inline:15px}
+  .top-actions{gap:9px}
+  .page-heading{align-items:flex-start}
+  .heading-actions{display:flex;flex-wrap:wrap}
+  .hero-grid,.split-layout,.companion-grid,.dashboard-grid{grid-template-columns:minmax(0,1fr)}
+  .focus-panel{min-height:220px}
+  .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .resource-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:520px){
+  .topbar{height:54px}
+  .breadcrumbs{font-size:7px;letter-spacing:1px}
+  .status-pill{font-size:7px;padding:6px 8px}
+  .page-content{padding:20px 13px 38px}
+  .page-heading h1{font-size:27px;letter-spacing:-1.1px}
+  .page-heading p{font-size:11px}
+  .heading-actions{gap:7px}
+  .heading-actions button{flex:1;min-width:0;padding-inline:9px}
+  .hero-card{min-height:250px;border-radius:17px}
+  .hero-content{padding:23px 20px}
+  .hero-content h2{font-size:37px}
+  .hero-decoration{opacity:.16}
+  .stats-grid{gap:8px}
+  .stat-card{min-height:98px;padding:12px}
+  .stat-card>strong{font-size:24px}
+  .resource-grid{grid-template-columns:1fr}
+  .section-row{gap:10px;align-items:center}
+  .section-row h2{font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .page-content,.alert,.loading-line:after{animation:none!important}
+  .primary-button,.secondary-button,.light-button,.icon-button,.nav-item,
+  .text-button,.resource-card,.stat-card,.phase-mini,.focus-item,
+  .daily-item,.agent-row,.mission-row,.academy-node,.stage-row{
+    transition:none!important;
+  }
+}
