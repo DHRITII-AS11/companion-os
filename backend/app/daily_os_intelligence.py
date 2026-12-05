@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import ActivityEvent, Resource
+from app.models import ActivityEvent, ActivityConsent, ActivityConsentHistory, Resource
 from app.security import require_local_access
 
 router = APIRouter(prefix="/api/v1/daily-os", tags=["Daily OS Intelligence"])
@@ -28,6 +28,42 @@ def utc_now() -> datetime:
 
 def iso_now() -> str:
     return utc_now().isoformat()
+
+
+def _consent(db: Session) -> ActivityConsent | None:
+    return db.get(ActivityConsent, 1)
+
+
+def activity_collection_enabled(db: Session) -> bool:
+    consent = _consent(db)
+    return bool(consent and consent.analytics_enabled)
+
+
+def purge_expired_activity_events(db: Session, *, now: datetime | None = None) -> dict:
+    """Delete expired normalized and legacy event rows under the configured retention window."""
+    consent = _consent(db)
+    if consent is None:
+        return {"deleted_normalized": 0, "deleted_legacy": 0}
+    cutoff = (now or utc_now()) - timedelta(days=consent.retention_days)
+    normalized = db.scalars(select(ActivityEvent).where(ActivityEvent.occurred_at < cutoff)).all()
+    for event in normalized:
+        db.delete(event)
+    legacy = db.scalars(select(Resource).where(Resource.resource_type == "activity_event")).all()
+    deleted_legacy = 0
+    for row in legacy:
+        try:
+            stamp = datetime.fromisoformat(str((row.payload or {}).get("occurred_at", "")).replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            if stamp < cutoff:
+                db.delete(row)
+                deleted_legacy += 1
+        except (TypeError, ValueError):
+            # Invalid legacy timestamps are not silently retained forever.
+            db.delete(row)
+            deleted_legacy += 1
+    db.commit()
+    return {"deleted_normalized": len(normalized), "deleted_legacy": deleted_legacy}
 
 
 def emit_activity_event(
@@ -132,6 +168,71 @@ def _view(row: Resource) -> dict:
         **(row.payload or {}),
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+class ActivityConsentInput(BaseModel):
+    analytics_enabled: bool
+    retention_days: int = Field(default=365, ge=30, le=3650)
+    policy_version: str = Field(default="1", min_length=1, max_length=32)
+
+
+@router.get("/consent")
+def get_activity_consent(db: Session = Depends(get_db), _=Depends(require_local_access)):
+    row = _consent(db)
+    return {
+        "analytics_enabled": bool(row and row.analytics_enabled),
+        "retention_days": row.retention_days if row else 365,
+        "policy_version": row.policy_version if row else "1",
+        "explicit_consent_required": True,
+    }
+
+
+@router.put("/consent")
+def set_activity_consent(body: ActivityConsentInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    row = _consent(db)
+    if row is None:
+        row = ActivityConsent(id=1, analytics_enabled=body.analytics_enabled,
+                              retention_days=body.retention_days, policy_version=body.policy_version)
+        db.add(row)
+    else:
+        row.analytics_enabled = body.analytics_enabled
+        row.retention_days = body.retention_days
+        row.policy_version = body.policy_version
+        row.updated_at = utc_now()
+    db.add(ActivityConsentHistory(
+        analytics_enabled=body.analytics_enabled,
+        retention_days=body.retention_days,
+        policy_version=body.policy_version,
+        changed_at=utc_now(),
+    ))
+    db.commit()
+    return get_activity_consent(db)
+
+
+@router.delete("/activity")
+def delete_activity_data(db: Session = Depends(get_db), _=Depends(require_local_access)):
+    """Permanently remove behavioural evidence and recommendations derived from it."""
+    normalized = db.scalars(select(ActivityEvent)).all()
+    legacy = db.scalars(select(Resource).where(Resource.resource_type == "activity_event")).all()
+    recommendations = db.scalars(select(Resource).where(Resource.resource_type == "daily_recommendation")).all()
+    for row in [*normalized, *legacy, *recommendations]:
+        db.delete(row)
+    consent = _consent(db)
+    if consent is not None:
+        consent.analytics_enabled = False
+        consent.updated_at = utc_now()
+        db.add(ActivityConsentHistory(
+            analytics_enabled=False, retention_days=consent.retention_days,
+            policy_version=consent.policy_version, changed_at=utc_now(),
+        ))
+    db.commit()
+    return {
+        "deleted": True,
+        "normalized_events_deleted": len(normalized),
+        "legacy_events_deleted": len(legacy),
+        "derived_recommendations_deleted": len(recommendations),
+        "collection_enabled": False,
     }
 
 
