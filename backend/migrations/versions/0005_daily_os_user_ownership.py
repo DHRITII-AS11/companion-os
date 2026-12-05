@@ -31,8 +31,14 @@ def upgrade():
     bind.execute(sa.text("UPDATE daily_activity_events SET owner_id='local' WHERE owner_id IS NULL"))
     if "ix_daily_activity_owner_occurred" not in {i["name"] for i in inspect(bind).get_indexes("daily_activity_events")}:
         op.create_index("ix_daily_activity_owner_occurred", "daily_activity_events", ["owner_id", "occurred_at"])
+    unique_constraints = {item["name"] for item in inspect(bind).get_unique_constraints("daily_activity_events")}
     with op.batch_alter_table("daily_activity_events") as batch:
+        if "uq_daily_activity_idempotency_key" in unique_constraints:
+            batch.drop_constraint("uq_daily_activity_idempotency_key", type_="unique")
         batch.alter_column("owner_id", existing_type=sa.String(64), nullable=False)
+        batch.create_unique_constraint(
+            "uq_daily_activity_owner_idempotency_key", ["owner_id", "idempotency_key"]
+        )
 
     if "owner_id" not in _columns(bind, "daily_activity_consent"):
         op.add_column("daily_activity_consent", sa.Column("owner_id", sa.String(64), nullable=True))
