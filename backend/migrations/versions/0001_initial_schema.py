@@ -19,6 +19,7 @@ LATER_MIGRATIONS = {
     "daily_activity_events",
     "daily_activity_consent",
     "daily_activity_consent_history",
+    "user_identities",
 }
 
 
