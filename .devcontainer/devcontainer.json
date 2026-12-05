@@ -12,7 +12,7 @@
     "5173": { "label": "Companion OS frontend", "onAutoForward": "notify" },
     "8000": { "label": "Companion OS API", "onAutoForward": "notify" }
   },
-  "postCreateCommand": "python -m pip install --upgrade pip && pip install -r backend/requirements.txt && if [ -f package.json ]; then npm ci; fi",
+  "postCreateCommand": "python -m pip install --upgrade pip && pip install -r backend/requirements-dev.txt && if [ -f package.json ]; then npm ci; fi",
   "customizations": {
     "vscode": {
       "extensions": [
