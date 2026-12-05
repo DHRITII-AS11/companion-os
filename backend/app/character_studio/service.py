@@ -698,8 +698,12 @@ def capability_report() -> dict[str, Any]:
 
 
 def _has_cairosvg() -> bool:
-    try: import cairosvg  # noqa: F401
-    except ImportError: return False
+    """Return availability without letting missing native Cairo DLLs break startup."""
+    try:
+        import cairosvg  # noqa: F401
+    except (ImportError, OSError):
+        # On Windows CairoSVG may be installed while its native Cairo DLL is absent.
+        return False
     return True
 
 
