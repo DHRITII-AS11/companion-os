@@ -418,3 +418,13 @@ The implementation tracker now contains **22 phases**. Latest backend verificati
 
 
 - CI verification checkpoint: **142 backend tests passed** on GitHub Actions after adding the missing test-only ReportLab dependency to `backend/requirements-dev.txt`. Python backend compilation passed. One Starlette/httpx deprecation warning remains to be reviewed separately.
+
+
+### Daily OS — Platform activity instrumentation tranche
+
+- Added a shared `emit_activity_event` service. Domain modules call it inside their existing database transaction, so an activity signal is committed or rolled back with the action that produced it.
+- Instrumented successful Academy lesson completion, Engineering Arena solution submissions, daily coding challenge submissions, Knowledge Library quiz submissions, and Project Forge artifact creation.
+- Signals include source, activity type, outcome, skill tags where available, assessment score where available, difficulty and a stable domain evidence reference. They intentionally exclude raw source code, lesson text, quiz answers, reflections, chat transcripts and artifact contents.
+- Repeated completion of the same unchanged Academy lesson does not create duplicate completion events. New Engineering attempts and quiz attempts remain separate evidence observations.
+- Added integration tests for Academy event emission, duplicate lesson completion suppression, Project Forge event emission, and learner-state visibility.
+- Current instrumentation is a meaningful first set, not yet exhaustive: Creative Zone, Companion conversations, focus sessions, project execution/test results, mission reviews, course viewing/start/abandonment, and detailed time-on-task are not yet instrumented. A normalized high-volume event table, consent/retention controls, event delivery/outbox guarantees and richer source-specific skill taxonomy remain required before broad production rollout.
