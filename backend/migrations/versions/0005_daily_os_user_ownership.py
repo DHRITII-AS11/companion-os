@@ -66,13 +66,28 @@ def upgrade():
 
 def downgrade():
     bind = op.get_bind()
+    # Remove dependent indexes before SQLite batch recreation drops owner_id.
+    for table, names in (
+        ("daily_activity_events", ("ix_daily_activity_owner_occurred", "ix_daily_activity_events_owner_id")),
+        ("resources", ("ix_resources_owner_type", "ix_resources_owner_id")),
+    ):
+        if table not in inspect(bind).get_table_names():
+            continue
+        existing = {item["name"] for item in inspect(bind).get_indexes(table)}
+        for name in names:
+            if name in existing:
+                op.drop_index(name, table_name=table)
+
     for table in ("daily_activity_consent_history", "daily_activity_consent", "daily_activity_events", "resources"):
         if table not in inspect(bind).get_table_names() or "owner_id" not in _columns(bind, table):
             continue
         with op.batch_alter_table(table) as batch:
             if table == "daily_activity_consent":
-                batch.drop_constraint("uq_daily_activity_consent_owner", type_="unique")
+                uniques = {item["name"] for item in inspect(bind).get_unique_constraints(table)}
+                if "uq_daily_activity_consent_owner" in uniques:
+                    batch.drop_constraint("uq_daily_activity_consent_owner", type_="unique")
+            if table == "daily_activity_events":
+                uniques = {item["name"] for item in inspect(bind).get_unique_constraints(table)}
+                if "uq_daily_activity_owner_idempotency_key" in uniques:
+                    batch.drop_constraint("uq_daily_activity_owner_idempotency_key", type_="unique")
             batch.drop_column("owner_id")
-    indexes = {i["name"] for i in inspect(bind).get_indexes("daily_activity_events")}
-    if "ix_daily_activity_owner_occurred" in indexes:
-        op.drop_index("ix_daily_activity_owner_occurred", table_name="daily_activity_events")
