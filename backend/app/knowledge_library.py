@@ -344,6 +344,7 @@ def submit_quiz(quiz_id: int, body: QuizSubmitRequest, db: Session=Depends(get_d
         action="source_quiz_submitted", outcome="passed" if overall >= 70 else "failed",
         skill_tags=tags, score=overall, difficulty=row.payload.get("difficulty", "unknown"),
         evidence_ref=f"knowledge-quiz:{quiz_id}:attempt:{attempt['attempt']}",
+        idempotency_key=f"knowledge-quiz:{quiz_id}:attempt:{attempt['attempt']}",
     )
     db.commit();db.refresh(row)
     return {"quiz_id":quiz_id,"score":overall,"evaluations":evaluations,"attempt":attempt["attempt"],"limitation":"This score measures overlap with source-derived key concepts. It is advisory and does not establish full conceptual correctness."}
