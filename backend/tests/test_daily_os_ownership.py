@@ -140,8 +140,7 @@ def test_idempotency_keys_are_unique_per_principal_not_globally():
         emit_activity_event(db, owner_id="bob", source="academy", activity_type="lesson",
                             action="completed", outcome="completed", idempotency_key="lesson:1")
         db.commit()
-        emit_activity_event(db, owner_id="alice", source="academy", activity_type="lesson",
-                            action="completed", outcome="completed", idempotency_key="lesson:1")
         with pytest.raises(IntegrityError):
-            db.flush()
+            emit_activity_event(db, owner_id="alice", source="academy", activity_type="lesson",
+                                action="completed", outcome="completed", idempotency_key="lesson:1")
         db.rollback()
