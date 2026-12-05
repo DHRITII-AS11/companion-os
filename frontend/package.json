@@ -23,6 +23,8 @@
   },
   "devDependencies": {
     "@types/react": "latest",
-    "@types/react-dom": "latest"
+    "@types/react-dom": "latest",
+    "@types/three": "latest",
+    "@types/babel__standalone": "^7.1.9"
   }
 }
