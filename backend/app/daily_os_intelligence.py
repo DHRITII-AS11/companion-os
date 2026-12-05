@@ -12,10 +12,11 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Resource
+from app.models import ActivityEvent, Resource
 from app.security import require_local_access
 
 router = APIRouter(prefix="/api/v1/daily-os", tags=["Daily OS Intelligence"])
@@ -42,7 +43,8 @@ def emit_activity_event(
     difficulty: str = "unknown",
     evidence_ref: str | None = None,
     occurred_at: datetime | None = None,
-) -> Resource:
+    idempotency_key: str | None = None,
+) -> ActivityEvent:
     """Persist a compact, privacy-minimized platform signal in the caller's transaction.
 
     Callers must pass only learning-relevant metadata. Never pass source code,
@@ -50,29 +52,69 @@ def emit_activity_event(
     The caller owns commit/rollback so the evidence event is atomic with its action.
     """
     stamp = occurred_at or utc_now()
-    payload = {
-        "source": source,
-        "activity_type": activity_type,
-        "action": action[:100],
-        "outcome": outcome,
-        "skill_tags": list(dict.fromkeys((tag or "").strip().casefold()[:64] for tag in (skill_tags or []) if (tag or "").strip()))[:20],
-        "duration_seconds": max(0, min(int(duration_seconds), 86400)) if duration_seconds is not None else None,
-        "score": max(0.0, min(float(score), 100.0)) if score is not None else None,
-        "difficulty": difficulty,
-        "evidence_ref": evidence_ref[:160] if evidence_ref else None,
-        "occurred_at": stamp.isoformat(),
-        "recorded_at": iso_now(),
-        "schema_version": 1,
-    }
-    row = Resource(
-        resource_type="activity_event",
-        title=f"{source}:{activity_type}:{action[:60]}",
-        status="active",
-        payload=payload,
+    row = ActivityEvent(
+        source=source[:48],
+        activity_type=activity_type[:48],
+        action=action[:100],
+        outcome=outcome[:32],
+        skill_tags=list(dict.fromkeys((tag or "").strip().casefold()[:64] for tag in (skill_tags or []) if (tag or "").strip()))[:20],
+        duration_seconds=max(0, min(int(duration_seconds), 86400)) if duration_seconds is not None else None,
+        score=max(0.0, min(float(score), 100.0)) if score is not None else None,
+        difficulty=difficulty[:24],
+        evidence_ref=evidence_ref[:160] if evidence_ref else None,
+        idempotency_key=idempotency_key[:160] if idempotency_key else None,
+        occurred_at=stamp,
+        recorded_at=utc_now(),
+        schema_version=1,
     )
     db.add(row)
     db.flush()
     return row
+
+
+def _event_view(row: ActivityEvent) -> dict:
+    return {
+        "id": row.id,
+        "source": row.source,
+        "activity_type": row.activity_type,
+        "action": row.action,
+        "outcome": row.outcome,
+        "skill_tags": row.skill_tags or [],
+        "duration_seconds": row.duration_seconds,
+        "score": row.score,
+        "difficulty": row.difficulty,
+        "evidence_ref": row.evidence_ref,
+        "occurred_at": row.occurred_at.isoformat() if row.occurred_at else None,
+        "recorded_at": row.recorded_at.isoformat() if row.recorded_at else None,
+        "schema_version": row.schema_version,
+    }
+
+
+def _activity_events(db: Session, cutoff: datetime, limit: int = 5000) -> list[dict]:
+    rows = db.scalars(
+        select(ActivityEvent)
+        .where(ActivityEvent.occurred_at >= cutoff)
+        .order_by(ActivityEvent.occurred_at.desc(), ActivityEvent.id.desc())
+        .limit(limit)
+    ).all()
+    events = [_event_view(row) for row in rows]
+    legacy = db.scalars(
+        select(Resource).where(Resource.resource_type == "activity_event")
+        .order_by(Resource.id.desc()).limit(limit)
+    ).all()
+    for row in legacy:
+        payload = row.payload or {}
+        try:
+            stamp = datetime.fromisoformat(str(payload.get("occurred_at", "")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        if stamp >= cutoff:
+            events.append({**payload, "id": f"legacy-{row.id}"})
+    events.sort(key=lambda item: str(item.get("occurred_at", "")), reverse=True)
+    return events[:limit]
+
 
 
 def _resource(db: Session, kind: str, item_id: int) -> Resource:
@@ -207,15 +249,19 @@ def list_goals(include_completed: bool = False, db: Session = Depends(get_db), _
 def record_activity(body: ActivityEventInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
     """Accept a compact learning signal; never collect raw chat transcripts or source content."""
     occurred = body.occurred_at or utc_now()
-    payload = body.model_dump(mode="json")
-    payload.update({"occurred_at": occurred.isoformat(), "recorded_at": iso_now(), "schema_version": 1})
-    row = Resource(
-        resource_type="activity_event",
-        title=f"{body.source}:{body.activity_type}:{body.action[:60]}",
-        status="active",
-        payload=payload,
+    row = emit_activity_event(
+        db,
+        source=body.source,
+        activity_type=body.activity_type,
+        action=body.action,
+        outcome=body.outcome,
+        skill_tags=body.skill_tags,
+        duration_seconds=body.duration_seconds,
+        score=body.score,
+        difficulty=body.difficulty,
+        evidence_ref=body.evidence_ref,
+        occurred_at=occurred,
     )
-    db.add(row)
     db.commit()
     db.refresh(row)
     return {"id": row.id, "accepted": True, "occurred_at": occurred.isoformat()}
@@ -228,20 +274,13 @@ def list_activity(
     db: Session = Depends(get_db),
     _=Depends(require_local_access),
 ):
-    cutoff = (utc_now() - timedelta(days=days)).isoformat()
-    rows = db.scalars(
-        select(Resource).where(Resource.resource_type == "activity_event").order_by(Resource.id.desc()).limit(limit * 3)
-    ).all()
-    selected = [row for row in rows if (row.payload or {}).get("occurred_at", "") >= cutoff][:limit]
-    return [_view(row) for row in selected]
+    cutoff = utc_now() - timedelta(days=days)
+    return _activity_events(db, cutoff, limit)
 
 
 def build_learner_state(db: Session, days: int = 90) -> dict:
-    cutoff = (utc_now() - timedelta(days=days)).isoformat()
-    rows = db.scalars(
-        select(Resource).where(Resource.resource_type == "activity_event").order_by(Resource.id.desc()).limit(5000)
-    ).all()
-    events = [row.payload or {} for row in rows if (row.payload or {}).get("occurred_at", "") >= cutoff]
+    cutoff = utc_now() - timedelta(days=days)
+    events = _activity_events(db, cutoff, 5000)
     skills: dict[str, dict] = {}
     sources: dict[str, int] = {}
     meaningful = 0
