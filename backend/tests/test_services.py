@@ -94,6 +94,7 @@ def test_production_configuration_fails_closed():
     with pytest.raises(RuntimeError, match="API_TOKEN"):
         validate_production_settings(unsafe)
     unsafe.api_token = "x" * 40
+    unsafe.principal_token_secret = "P" * 48
     with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
         validate_production_settings(unsafe)
     unsafe.allowed_origins = ["https://app.example.com"]
