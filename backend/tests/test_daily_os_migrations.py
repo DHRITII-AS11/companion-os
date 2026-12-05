@@ -93,10 +93,11 @@ def test_partial_normalized_store_still_backfills_every_legacy_row(migration_dat
     config, engine = migration_database
     command.upgrade(config, "0001_initial_schema")
     # Simulate an adopted normalized table from before principal ownership existed.
+    id_type = "SERIAL" if engine.dialect.name == "postgresql" else "INTEGER"
     with engine.begin() as connection:
         connection.exec_driver_sql(
             "CREATE TABLE daily_activity_events ("
-            "id INTEGER PRIMARY KEY, source VARCHAR(48) NOT NULL, "
+            f"id {id_type} PRIMARY KEY, source VARCHAR(48) NOT NULL, "
             "activity_type VARCHAR(48) NOT NULL, action VARCHAR(100) NOT NULL, "
             "outcome VARCHAR(32) NOT NULL, skill_tags JSON NOT NULL, "
             "duration_seconds INTEGER, score FLOAT, difficulty VARCHAR(24) NOT NULL DEFAULT 'unknown', "
