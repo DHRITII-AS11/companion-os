@@ -29,6 +29,52 @@ def iso_now() -> str:
     return utc_now().isoformat()
 
 
+def emit_activity_event(
+    db: Session,
+    *,
+    source: str,
+    activity_type: str,
+    action: str,
+    outcome: str,
+    skill_tags: list[str] | None = None,
+    duration_seconds: int | None = None,
+    score: float | None = None,
+    difficulty: str = "unknown",
+    evidence_ref: str | None = None,
+    occurred_at: datetime | None = None,
+) -> Resource:
+    """Persist a compact, privacy-minimized platform signal in the caller's transaction.
+
+    Callers must pass only learning-relevant metadata. Never pass source code,
+    chat transcripts, lesson bodies, credentials, or other user-generated content.
+    The caller owns commit/rollback so the evidence event is atomic with its action.
+    """
+    stamp = occurred_at or utc_now()
+    payload = {
+        "source": source,
+        "activity_type": activity_type,
+        "action": action[:100],
+        "outcome": outcome,
+        "skill_tags": list(dict.fromkeys((tag or "").strip().casefold()[:64] for tag in (skill_tags or []) if (tag or "").strip()))[:20],
+        "duration_seconds": max(0, min(int(duration_seconds), 86400)) if duration_seconds is not None else None,
+        "score": max(0.0, min(float(score), 100.0)) if score is not None else None,
+        "difficulty": difficulty,
+        "evidence_ref": evidence_ref[:160] if evidence_ref else None,
+        "occurred_at": stamp.isoformat(),
+        "recorded_at": iso_now(),
+        "schema_version": 1,
+    }
+    row = Resource(
+        resource_type="activity_event",
+        title=f"{source}:{activity_type}:{action[:60]}",
+        status="active",
+        payload=payload,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
 def _resource(db: Session, kind: str, item_id: int) -> Resource:
     row = db.get(Resource, item_id)
     if row is None or row.resource_type != kind:
