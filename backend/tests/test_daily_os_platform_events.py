@@ -148,7 +148,6 @@ def test_activity_emitter_rejects_invalid_evidence_and_enforces_idempotency():
                       outcome="passed", idempotency_key="test:stable-attempt")
         emit_activity_event(db, **kwargs)
         db.commit()
-        emit_activity_event(db, **kwargs)
         with pytest.raises(IntegrityError):
-            db.flush()
+            emit_activity_event(db, **kwargs)
         db.rollback()
