@@ -90,7 +90,7 @@ class ActivityConsent(Base):
     """Per-principal privacy preference controlling behavioural evidence collection."""
     __tablename__ = "daily_activity_consent"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), unique=True, nullable=False)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), unique=True, default="local", nullable=False)
     analytics_enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
     retention_days: Mapped[int] = mapped_column(Integer, default=365, nullable=False)
     policy_version: Mapped[str] = mapped_column(String(32), default="1", nullable=False)
@@ -101,7 +101,7 @@ class ActivityConsentHistory(Base):
     """Minimal audit trail of consent transitions; contains no activity content."""
     __tablename__ = "daily_activity_consent_history"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), default="local", nullable=False, index=True)
     analytics_enabled: Mapped[bool] = mapped_column(nullable=False)
     retention_days: Mapped[int] = mapped_column(Integer, nullable=False)
     policy_version: Mapped[str] = mapped_column(String(32), nullable=False)
