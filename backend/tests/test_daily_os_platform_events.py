@@ -125,3 +125,30 @@ def test_activity_feed_merges_legacy_and_normalized_by_event_time():
     assert response.status_code == 200
     actions = [event["action"] for event in response.json()]
     assert actions == ["legacy_newest", "normalized_middle"]
+
+
+def test_activity_emitter_rejects_invalid_evidence_and_enforces_idempotency():
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+    from app.db import SessionLocal
+    from app.daily_os_intelligence import emit_activity_event
+
+    with SessionLocal() as db:
+        with pytest.raises(ValueError, match="timezone-aware"):
+            emit_activity_event(db, source="test", activity_type="assessment", action="bad_time",
+                                outcome="passed", occurred_at=__import__("datetime").datetime(2026, 1, 1))
+        with pytest.raises(ValueError, match="score"):
+            emit_activity_event(db, source="test", activity_type="assessment", action="bad_score",
+                                outcome="passed", score=101)
+        with pytest.raises(ValueError, match="duration_seconds"):
+            emit_activity_event(db, source="test", activity_type="assessment", action="bad_duration",
+                                outcome="passed", duration_seconds=-1)
+
+        kwargs = dict(source="test", activity_type="assessment", action="attempt",
+                      outcome="passed", idempotency_key="test:stable-attempt")
+        emit_activity_event(db, **kwargs)
+        db.commit()
+        emit_activity_event(db, **kwargs)
+        with pytest.raises(IntegrityError):
+            db.flush()
+        db.rollback()
