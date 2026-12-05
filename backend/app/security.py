@@ -4,7 +4,7 @@ import re
 import time
 from collections import defaultdict, deque
 from threading import Lock
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException\nimport base64\nimport hashlib\nimport json\nfrom datetime import datetime, timezone\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\nfrom app.db import get_db\nfrom app.models import UserIdentity
 from app.config import settings
 
 def require_local_access(authorization: str | None = Header(default=None)):
