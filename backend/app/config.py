@@ -5,7 +5,7 @@ class Settings(BaseSettings):
     app_name: str = "Companion OS"
     environment: str = "development"
     database_url: str = "sqlite:///./companion_os.db"
-    api_token: str = ""
+    api_token: str = ""\n    principal_token_secret: str = ""\n    principal_token_ttl_seconds: int = 86400
     cors_origins: str = "http://localhost:5173"
     trusted_hosts: str = "localhost,127.0.0.1"
     scheduler_enabled: bool = True
