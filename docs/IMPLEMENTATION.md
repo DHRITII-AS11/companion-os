@@ -404,3 +404,14 @@ The implementation tracker now contains **22 phases**. Latest backend verificati
 - Reused existing Engineering Arena, Project Forge and Proof of Skill systems rather than duplicating their engines.
 - Added local Theme Studio preferences for day/night, accent palette and glass opacity.
 - Verification: 129 backend tests passed; Python compilation passed; changed TSX files passed TypeScript syntax transpilation. Full frontend dependency install/build and browser QA remain unverified because npm installation timed out.
+
+
+## Daily OS — Behaviour-aware intelligence foundation
+
+- Added a dedicated Daily OS intelligence API for learner profile capture, measurable goals, privacy-conscious platform activity evidence, learner-state aggregation and explainable next-best-action recommendations.
+- Activity events capture source, activity type, outcome, skill tags, optional assessment score, difficulty, duration and timezone-aware occurrence time. Raw chat transcripts and source document contents are intentionally not accepted by this event contract.
+- Learner-state aggregation distinguishes participation from demonstrated mastery. Time spent, clicks and activity counts are not treated as proof of skill. Mastery signals require repeated scored evidence; confidence is reported separately.
+- Next-action selection currently guides users through profile setup, goal definition, baseline diagnostics and targeted practice for repeatedly weak assessed skills. Recommendations are persisted and accept explicit learner feedback.
+- New endpoints: `/api/v1/daily-os/profile`, `/goals`, `/activity`, `/learner-state`, `/next-action` and `/recommendations/{id}/feedback`.
+- Added focused API tests and a GitHub Actions backend CI workflow. Added a Codespaces devcontainer with Python 3.11, Node 22, GitHub CLI, dependency bootstrap and forwarded frontend/backend ports.
+- This is the first functioning intelligence vertical slice, not completion of Daily OS. Automatic instrumentation of every existing Academy, Engineering Arena, Project Forge, Creative Zone and Companion interaction; prerequisite-aware skill graph reasoning; calibrated recommendation ranking; adaptive scheduling; and longitudinal outcome evaluation remain planned integration work.
