@@ -101,9 +101,16 @@ def emit_activity_event(
         raise ValueError("Activity duration_seconds must be between 0 and 86400")
     if score is not None and not 0 <= float(score) <= 100:
         raise ValueError("Activity score must be between 0 and 100")
-    allowed_difficulties = {"introductory", "beginner", "intermediate", "advanced", "unknown"}
-    if difficulty not in allowed_difficulties:
-        raise ValueError("Unsupported activity difficulty")
+    # Platform modules use several equivalent labels (easy/medium/hard, etc.).
+    # Normalize them into the evidence schema rather than failing a source workflow.
+    difficulty_aliases = {
+        "introductory": "introductory", "intro": "introductory",
+        "beginner": "beginner", "easy": "beginner",
+        "intermediate": "intermediate", "medium": "intermediate",
+        "advanced": "advanced", "hard": "advanced",
+        "unknown": "unknown", "mixed": "unknown",
+    }
+    difficulty = difficulty_aliases.get(str(difficulty).strip().casefold(), "unknown")
     stamp = occurred_at or utc_now()
     if stamp.tzinfo is None or stamp.utcoffset() is None:
         raise ValueError("Activity timestamps must be timezone-aware")
