@@ -1,0 +1,43 @@
+"""Local principal provisioning and token issuance endpoints."""
+import hmac
+import secrets
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from app.config import settings
+from app.db import get_db
+from app.models import UserIdentity
+from app.security import issue_principal_token
+
+router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
+
+
+class PrincipalProvisionInput(BaseModel):
+    handle: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+    display_name: str = Field(min_length=1, max_length=120)
+
+
+@router.post("/principals", status_code=201)
+def provision_principal(body: PrincipalProvisionInput, authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """Provision a principal only with the configured master API token."""
+    if not settings.api_token or not authorization or not hmac.compare_digest(authorization, f"Bearer {settings.api_token}"):
+        raise HTTPException(status_code=403, detail="Master provisioning credential required")
+    if len(settings.principal_token_secret) < 32:
+        raise HTTPException(status_code=503, detail="PRINCIPAL_TOKEN_SECRET must be configured with at least 32 characters")
+    handle = body.handle.casefold()
+    if handle == "local":
+        raise HTTPException(status_code=409, detail="The legacy local identity is reserved")
+    if db.scalar(select(UserIdentity).where(UserIdentity.handle == handle)):
+        raise HTTPException(status_code=409, detail="Handle already exists")
+    identity = UserIdentity(id=secrets.token_urlsafe(24), handle=handle, display_name=body.display_name.strip(), is_active=True)
+    db.add(identity)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Handle already exists") from exc
+    token = issue_principal_token(identity.id)
+    return {"user_id": identity.id, "handle": identity.handle, "display_name": identity.display_name,
+            "access_token": token, "token_type": "bearer", "expires_in": settings.principal_token_ttl_seconds}
