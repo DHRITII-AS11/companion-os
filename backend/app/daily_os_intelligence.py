@@ -80,13 +80,15 @@ def emit_activity_event(
     evidence_ref: str | None = None,
     occurred_at: datetime | None = None,
     idempotency_key: str | None = None,
-) -> ActivityEvent:
+) -> ActivityEvent | None:
     """Persist a compact, privacy-minimized platform signal in the caller's transaction.
 
     Callers must pass only learning-relevant metadata. Never pass source code,
     chat transcripts, lesson bodies, credentials, or other user-generated content.
     The caller owns commit/rollback so the evidence event is atomic with its action.
     """
+    if not activity_collection_enabled(db):
+        return None
     stamp = occurred_at or utc_now()
     row = ActivityEvent(
         source=source[:48],
