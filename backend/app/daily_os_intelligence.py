@@ -92,15 +92,32 @@ def emit_activity_event(
     """
     if not activity_collection_enabled(db):
         return None
+    # Reject malformed internal signals instead of silently coercing evidence.
+    if not source or len(source) > 48 or not activity_type or len(activity_type) > 48:
+        raise ValueError("Activity source and type must be non-empty and within 48 characters")
+    if not action or len(action) > 100 or not outcome or len(outcome) > 32:
+        raise ValueError("Activity action and outcome must be non-empty and within their schema limits")
+    if duration_seconds is not None and (isinstance(duration_seconds, bool) or int(duration_seconds) < 0 or int(duration_seconds) > 86400):
+        raise ValueError("Activity duration_seconds must be between 0 and 86400")
+    if score is not None and not 0 <= float(score) <= 100:
+        raise ValueError("Activity score must be between 0 and 100")
+    allowed_difficulties = {"introductory", "beginner", "intermediate", "advanced", "unknown"}
+    if difficulty not in allowed_difficulties:
+        raise ValueError("Unsupported activity difficulty")
     stamp = occurred_at or utc_now()
+    if stamp.tzinfo is None or stamp.utcoffset() is None:
+        raise ValueError("Activity timestamps must be timezone-aware")
+    normalized_tags = list(dict.fromkeys((tag or "").strip().casefold() for tag in (skill_tags or []) if (tag or "").strip()))
+    if len(normalized_tags) > 20 or any(len(tag) > 64 for tag in normalized_tags):
+        raise ValueError("Activity skill tags exceed schema limits")
     row = ActivityEvent(
         source=source[:48],
         activity_type=activity_type[:48],
         action=action[:100],
         outcome=outcome[:32],
-        skill_tags=list(dict.fromkeys((tag or "").strip().casefold()[:64] for tag in (skill_tags or []) if (tag or "").strip()))[:20],
-        duration_seconds=max(0, min(int(duration_seconds), 86400)) if duration_seconds is not None else None,
-        score=max(0.0, min(float(score), 100.0)) if score is not None else None,
+        skill_tags=normalized_tags,
+        duration_seconds=int(duration_seconds) if duration_seconds is not None else None,
+        score=float(score) if score is not None else None,
         difficulty=difficulty[:24],
         evidence_ref=evidence_ref[:160] if evidence_ref else None,
         idempotency_key=idempotency_key[:160] if idempotency_key else None,
