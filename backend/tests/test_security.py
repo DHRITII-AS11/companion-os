@@ -7,6 +7,7 @@ def valid_production_settings(**overrides):
     values={
         "environment":"production",
         "api_token":"A"*48,
+        "principal_token_secret":"P"*48,
         "cors_origins":"https://app.example.com",
         "trusted_hosts":"app.example.com,api.example.com",
         "database_url":"postgresql://user:pass@db.example.com/companion?sslmode=require",
@@ -130,3 +131,12 @@ def test_principal_token_issuer_rejects_weak_secret(monkeypatch):
     monkeypatch.setattr(security.settings, "principal_token_secret", "weak")
     with pytest.raises(RuntimeError, match="PRINCIPAL_TOKEN_SECRET"):
         security.issue_principal_token("user-123")
+
+
+
+def test_production_requires_distinct_strong_principal_signing_secret():
+    with pytest.raises(RuntimeError, match="PRINCIPAL_TOKEN_SECRET"):
+        validate_production_settings(valid_production_settings(principal_token_secret="short"))
+    with pytest.raises(RuntimeError, match="PRINCIPAL_TOKEN_SECRET"):
+        validate_production_settings(valid_production_settings(principal_token_secret="A"*48))
+    validate_production_settings(valid_production_settings(principal_token_secret="P"*48))
