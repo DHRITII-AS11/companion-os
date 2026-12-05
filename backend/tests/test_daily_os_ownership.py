@@ -1,6 +1,7 @@
 """Cross-principal isolation tests for Daily OS APIs and lifecycle controls."""
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -120,3 +121,27 @@ def test_retention_uses_each_principals_own_policy():
         result = purge_expired_activity_events(db)
         assert result["deleted_normalized"] == 1
         assert {row.action for row in db.scalars(select(ActivityEvent)).all()} == {"retained", "recent"}
+
+
+def test_idempotency_keys_are_unique_per_principal_not_globally():
+    from sqlalchemy.exc import IntegrityError
+    from app.daily_os_intelligence import emit_activity_event
+
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id="alice", handle="alice", display_name="Alice"),
+            UserIdentity(id="bob", handle="bob", display_name="Bob"),
+            ActivityConsent(owner_id="alice", analytics_enabled=True, retention_days=30),
+            ActivityConsent(owner_id="bob", analytics_enabled=True, retention_days=30),
+        ])
+        db.commit()
+        emit_activity_event(db, owner_id="alice", source="academy", activity_type="lesson",
+                            action="completed", outcome="completed", idempotency_key="lesson:1")
+        emit_activity_event(db, owner_id="bob", source="academy", activity_type="lesson",
+                            action="completed", outcome="completed", idempotency_key="lesson:1")
+        db.commit()
+        emit_activity_event(db, owner_id="alice", source="academy", activity_type="lesson",
+                            action="completed", outcome="completed", idempotency_key="lesson:1")
+        with pytest.raises(IntegrityError):
+            db.flush()
+        db.rollback()
