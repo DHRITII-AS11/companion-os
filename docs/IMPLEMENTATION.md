@@ -415,3 +415,6 @@ The implementation tracker now contains **22 phases**. Latest backend verificati
 - New endpoints: `/api/v1/daily-os/profile`, `/goals`, `/activity`, `/learner-state`, `/next-action` and `/recommendations/{id}/feedback`.
 - Added focused API tests and a GitHub Actions backend CI workflow. Added a Codespaces devcontainer with Python 3.11, Node 22, GitHub CLI, dependency bootstrap and forwarded frontend/backend ports.
 - This is the first functioning intelligence vertical slice, not completion of Daily OS. Automatic instrumentation of every existing Academy, Engineering Arena, Project Forge, Creative Zone and Companion interaction; prerequisite-aware skill graph reasoning; calibrated recommendation ranking; adaptive scheduling; and longitudinal outcome evaluation remain planned integration work.
+
+
+- CI verification checkpoint: **142 backend tests passed** on GitHub Actions after adding the missing test-only ReportLab dependency to `backend/requirements-dev.txt`. Python backend compilation passed. One Starlette/httpx deprecation warning remains to be reviewed separately.
