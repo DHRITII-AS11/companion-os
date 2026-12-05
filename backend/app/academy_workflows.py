@@ -255,6 +255,7 @@ def project_artifact_create(project_id:int,body:ProjectArtifactCreate,db:Session
         action="project_artifact_created", outcome="submitted",
         skill_tags=list(dict.fromkeys((row.payload.get("identified_skills") or [])[:20])),
         evidence_ref=f"project:{project_id}:artifact:{item['id']}",
+        idempotency_key=f"project:{project_id}:artifact:{item['id']}:created",
     )
     db.commit();db.refresh(row)
     return {k:v for k,v in item.items() if k!="content"} | {"content_length":len(item["content"])}
