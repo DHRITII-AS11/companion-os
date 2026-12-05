@@ -46,7 +46,10 @@ def upgrade() -> None:
         if name not in existing:
             op.create_index(name, "daily_activity_events", columns, unique=False)
     # Preserve legacy Resource-backed events during the storage transition.
-    if "resources" in inspect(bind).get_table_names():
+    # Adopted databases may already contain normalized rows; never replay the
+    # legacy backfill over a populated event store.
+    has_normalized_rows = bind.execute(sa.select(sa.func.count()).select_from(sa.text("daily_activity_events"))).scalar_one() > 0
+    if not has_normalized_rows and "resources" in inspect(bind).get_table_names():
         metadata = MetaData()
         resources = Table("resources", metadata, autoload_with=bind)
         events = Table("daily_activity_events", metadata, autoload_with=bind)
