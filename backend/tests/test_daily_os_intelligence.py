@@ -97,3 +97,54 @@ def test_activity_rejects_naive_timestamps_and_out_of_range_scores():
         "score": 120,
     })
     assert invalid_score.status_code == 422
+
+
+
+def test_activity_is_written_to_normalized_indexed_event_store():
+    from sqlalchemy import select
+    from app.db import SessionLocal
+    from app.models import ActivityEvent
+
+    response = client.post("/api/v1/daily-os/activity", json={
+        "source": "quiz",
+        "activity_type": "quiz",
+        "action": "python-baseline",
+        "outcome": "passed",
+        "skill_tags": ["python-basics"],
+        "score": 88,
+        "difficulty": "beginner",
+    })
+    assert response.status_code == 201
+    with SessionLocal() as db:
+        row = db.scalar(select(ActivityEvent).where(ActivityEvent.id == response.json()["id"]))
+        assert row is not None
+        assert row.source == "quiz"
+        assert row.skill_tags == ["python-basics"]
+        assert row.score == 88
+        assert row.schema_version == 1
+
+
+def test_activity_event_emitter_supports_database_enforced_idempotency():
+    from sqlalchemy.exc import IntegrityError
+    from app.daily_os_intelligence import emit_activity_event
+    from app.db import SessionLocal
+
+    with SessionLocal() as db:
+        emit_activity_event(
+            db, source="academy", activity_type="lesson",
+            action="lesson_completed", outcome="completed",
+            evidence_ref="lesson:42:v1", idempotency_key="academy:lesson:42:v1",
+        )
+        db.commit()
+    with SessionLocal() as db:
+        emit_activity_event(
+            db, source="academy", activity_type="lesson",
+            action="lesson_completed", outcome="completed",
+            evidence_ref="lesson:42:v1", idempotency_key="academy:lesson:42:v1",
+        )
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+        else:
+            raise AssertionError("duplicate idempotency key must be rejected by the database")
