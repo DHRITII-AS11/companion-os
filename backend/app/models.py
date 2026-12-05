@@ -1,6 +1,6 @@
 """Persistent resources, conversations, memories and workflow execution records."""
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
@@ -113,6 +113,7 @@ class ActivityEvent(Base):
     __tablename__ = "daily_activity_events"
     __table_args__ = (
         Index("ix_daily_activity_owner_occurred", "owner_id", "occurred_at"),
+        UniqueConstraint("owner_id", "idempotency_key", name="uq_daily_activity_owner_idempotency_key"),
         Index("ix_daily_activity_occurred", "occurred_at"),
         Index("ix_daily_activity_source_type", "source", "activity_type"),
         Index("ix_daily_activity_outcome", "outcome"),
