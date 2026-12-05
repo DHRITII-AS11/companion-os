@@ -11,7 +11,8 @@ os.environ["DATABASE_URL"] = "sqlite:///./companion_os_test.db"
 os.environ["SCHEDULER_ENABLED"] = "false"
 
 import pytest
-from app.db import Base, engine
+from app.db import Base, engine, SessionLocal
+from app.models import ActivityConsent
 from app.main import _rate_limiter
 
 
@@ -21,6 +22,10 @@ def isolate_database_and_rate_limiter():
     _rate_limiter.reset()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    # Integration tests explicitly opt in to behavioural event collection.
+    with SessionLocal() as db:
+        db.add(ActivityConsent(id=1, analytics_enabled=True, retention_days=365, policy_version='test'))
+        db.commit()
     yield
     _rate_limiter.reset()
     Base.metadata.drop_all(bind=engine)
