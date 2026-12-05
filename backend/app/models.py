@@ -73,3 +73,27 @@ class PaymentWebhookEvent(Base):
     order_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     payment_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class ActivityEvent(Base):
+    """Normalized, queryable learning activity and assessment evidence."""
+    __tablename__ = "daily_activity_events"
+    __table_args__ = (
+        Index("ix_daily_activity_occurred", "occurred_at"),
+        Index("ix_daily_activity_source_type", "source", "activity_type"),
+        Index("ix_daily_activity_outcome", "outcome"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(48), nullable=False)
+    activity_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    skill_tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    score: Mapped[float | None] = mapped_column(nullable=True)
+    difficulty: Mapped[str] = mapped_column(String(24), default="unknown", nullable=False)
+    evidence_ref: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(160), unique=True, nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    schema_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
