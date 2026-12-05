@@ -98,3 +98,35 @@ def test_production_media_upload_limit_is_bounded():
     with pytest.raises(RuntimeError, match="MAX_MEDIA_UPLOAD_BYTES"):
         validate_production_settings(valid_production_settings(max_media_upload_bytes=8_000_000))
     validate_production_settings(valid_production_settings(max_media_upload_bytes=268_435_456))
+
+
+def test_principal_tokens_are_signed_and_validate_claims(monkeypatch):
+    from app import security
+    monkeypatch.setattr(security.settings, "principal_token_secret", "S" * 48)
+    token = security.issue_principal_token("user-123", now=1_800_000_000, ttl_seconds=600)
+    claims = security.verify_principal_token(token, now=1_800_000_100)
+    assert claims["sub"] == "user-123"
+    assert claims["exp"] == 1_800_000_600
+
+
+def test_principal_tokens_reject_tampering_expiry_and_future_issuance(monkeypatch):
+    from app import security
+    from fastapi import HTTPException
+    monkeypatch.setattr(security.settings, "principal_token_secret", "S" * 48)
+    token = security.issue_principal_token("user-123", now=1_800_000_000, ttl_seconds=600)
+    parts = token.split(".")
+    parts[1] = parts[1][:-1] + ("A" if parts[1][-1] != "A" else "B")
+    with pytest.raises(HTTPException):
+        security.verify_principal_token(".".join(parts), now=1_800_000_100)
+    with pytest.raises(HTTPException):
+        security.verify_principal_token(token, now=1_800_000_601)
+    future = security.issue_principal_token("user-123", now=1_800_000_500, ttl_seconds=600)
+    with pytest.raises(HTTPException):
+        security.verify_principal_token(future, now=1_800_000_100)
+
+
+def test_principal_token_issuer_rejects_weak_secret(monkeypatch):
+    from app import security
+    monkeypatch.setattr(security.settings, "principal_token_secret", "weak")
+    with pytest.raises(RuntimeError, match="PRINCIPAL_TOKEN_SECRET"):
+        security.issue_principal_token("user-123")
