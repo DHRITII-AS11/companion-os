@@ -75,6 +75,16 @@ class PaymentWebhookEvent(Base):
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 
+class UserIdentity(Base):
+    """Stable internal principal registry; authentication and ownership are layered on separately."""
+    __tablename__ = "user_identities"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    handle: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class ActivityConsent(Base):
     """Singleton privacy preference controlling behavioural evidence collection."""
     __tablename__ = "daily_activity_consent"
