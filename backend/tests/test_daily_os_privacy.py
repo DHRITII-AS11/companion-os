@@ -106,3 +106,35 @@ def test_retention_cleanup_removes_expired_normalized_and_legacy_events_only():
         assert result == {"deleted_normalized": 1, "deleted_legacy": 1}
         assert [row.action for row in db.scalars(select(ActivityEvent)).all()] == ["recent"]
         assert [row.title for row in db.scalars(select(Resource).where(Resource.resource_type == "activity_event")).all()] == ["recent legacy"]
+
+
+def test_activity_deletion_is_idempotent_and_keeps_consent_disabled():
+    first = client.delete("/api/v1/daily-os/activity")
+    second = client.delete("/api/v1/daily-os/activity")
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert second.json()["normalized_events_deleted"] == 0
+    assert second.json()["legacy_events_deleted"] == 0
+    assert second.json()["derived_recommendations_deleted"] == 0
+    assert second.json()["collection_enabled"] is False
+    assert client.get("/api/v1/daily-os/activity").json() == []
+
+
+def test_retention_cutoff_keeps_event_exactly_on_boundary():
+    now = datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc)
+    boundary = now - timedelta(days=30)
+    expired = boundary - timedelta(microseconds=1)
+    with SessionLocal() as db:
+        consent = db.get(ActivityConsent, 1)
+        consent.retention_days = 30
+        db.add_all([
+            ActivityEvent(source="quiz", activity_type="quiz", action="boundary", outcome="passed",
+                          skill_tags=[], difficulty="unknown", occurred_at=boundary, recorded_at=now),
+            ActivityEvent(source="quiz", activity_type="quiz", action="expired", outcome="passed",
+                          skill_tags=[], difficulty="unknown", occurred_at=expired, recorded_at=now),
+        ])
+        db.commit()
+        result = purge_expired_activity_events(db, now=now)
+        assert result["deleted_normalized"] == 1
+        remaining = db.scalars(select(ActivityEvent)).all()
+        assert [event.action for event in remaining] == ["boundary"]
