@@ -130,6 +130,13 @@ def test_activity_event_emitter_supports_database_enforced_idempotency():
     from app.db import SessionLocal
 
     with SessionLocal() as db:
+        emit_activity_event(
+            db, source="academy", activity_type="lesson",
+            action="lesson_completed", outcome="completed",
+            evidence_ref="lesson:42:v1", idempotency_key="academy:lesson:42:v1",
+        )
+        db.commit()
+
         try:
             emit_activity_event(
                 db, source="academy", activity_type="lesson",
