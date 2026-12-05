@@ -48,6 +48,7 @@ Alembic revisions are expected to run in order:
 1. `0001_initial_schema` — base application schema.
 2. `0002_daily_activity_events` — normalized event table and legacy Resource event backfill.
 3. `0003_daily_activity_privacy` — consent and consent-history tables.
+4. `0004_user_identity_registry` — stable internal principal registry, seeded with the legacy `local` principal.
 
 The normalized reader temporarily merges normalized events with legacy Resource-backed events. New writes target the normalized table. Remove legacy reads and JSON scans only after migration/backfill integrity has been verified on supported deployments and no legacy event rows remain.
 
@@ -59,3 +60,8 @@ The normalized reader temporarily merges normalized events with legacy Resource-
 - Domain-level event writes must remain in the same transaction as their source action. Review any source workflow that commits internally before adding instrumentation.
 - Validate migrations against both a fresh database and a populated legacy database for every supported database dialect before production rollout.
 - No behavioural model training or personalization export may consume this data until consent enforcement, deletion propagation and dataset lineage are verified end to end.
+
+
+## Identity foundation status
+
+Migration `0004_user_identity_registry` introduces stable internal principal identifiers and preserves the existing installation as the explicit `local` principal. This is a schema foundation only: it does not yet authenticate additional users, scope Daily OS rows, or make the application multi-user safe. Shared-token local mode remains single-user until signed principal authentication, ownership columns, per-user consent, route-level scoping, and cross-user isolation tests are implemented together.
