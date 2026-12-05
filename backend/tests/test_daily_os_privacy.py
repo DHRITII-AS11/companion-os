@@ -60,11 +60,11 @@ def test_delete_activity_removes_normalized_legacy_and_derived_records_and_revok
         "source": "quiz", "activity_type": "quiz", "action": "assessment",
     })
     with SessionLocal() as db:
-        db.add(Resource(resource_type="activity_event", title="legacy", payload={
+        db.add(Resource(owner_id="local", resource_type="activity_event", title="legacy", payload={
             "source": "academy", "activity_type": "lesson", "action": "legacy",
             "outcome": "completed", "occurred_at": datetime.now(timezone.utc).isoformat(),
         }))
-        db.add(Resource(resource_type="daily_recommendation", title="derived", payload={}))
+        db.add(Resource(owner_id="local", resource_type="daily_recommendation", title="derived", payload={}))
         db.commit()
 
     response = client.delete("/api/v1/daily-os/activity")
@@ -94,10 +94,10 @@ def test_retention_cleanup_removes_expired_normalized_and_legacy_events_only():
                           skill_tags=[], difficulty="unknown", occurred_at=old, recorded_at=old),
             ActivityEvent(source="quiz", activity_type="quiz", action="recent", outcome="passed",
                           skill_tags=[], difficulty="unknown", occurred_at=recent, recorded_at=recent),
-            Resource(resource_type="activity_event", title="old legacy", payload={
+            Resource(owner_id="local", resource_type="activity_event", title="old legacy", payload={
                 "occurred_at": old.isoformat(), "source": "quiz",
             }),
-            Resource(resource_type="activity_event", title="recent legacy", payload={
+            Resource(owner_id="local", resource_type="activity_event", title="recent legacy", payload={
                 "occurred_at": recent.isoformat(), "source": "quiz",
             }),
         ])
