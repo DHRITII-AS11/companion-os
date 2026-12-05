@@ -26,8 +26,8 @@ def upgrade():
     bind.execute(sa.text("UPDATE resources SET owner_id='local' WHERE resource_type IN ('learner_profile','learner_goal','daily_recommendation','activity_event') AND owner_id IS NULL"))
 
     if "owner_id" not in _columns(bind, "daily_activity_events"):
-        op.add_column("daily_activity_events", sa.Column("owner_id", sa.String(64), nullable=True))
         with op.batch_alter_table("daily_activity_events") as batch:
+            batch.add_column(sa.Column("owner_id", sa.String(64), nullable=True))
             batch.create_foreign_key("fk_daily_activity_events_owner_id", "user_identities", ["owner_id"], ["id"])
     bind.execute(sa.text("UPDATE daily_activity_events SET owner_id='local' WHERE owner_id IS NULL"))
     if "ix_daily_activity_owner_occurred" not in {i["name"] for i in inspect(bind).get_indexes("daily_activity_events")}:
@@ -48,8 +48,8 @@ def upgrade():
             )
 
     if "owner_id" not in _columns(bind, "daily_activity_consent"):
-        op.add_column("daily_activity_consent", sa.Column("owner_id", sa.String(64), nullable=True))
         with op.batch_alter_table("daily_activity_consent") as batch:
+            batch.add_column(sa.Column("owner_id", sa.String(64), nullable=True))
             batch.create_foreign_key("fk_daily_activity_consent_owner_id", "user_identities", ["owner_id"], ["id"])
     bind.execute(sa.text("UPDATE daily_activity_consent SET owner_id='local' WHERE owner_id IS NULL"))
     consent_uniques = inspect(bind).get_unique_constraints("daily_activity_consent")
@@ -62,8 +62,8 @@ def upgrade():
             batch.create_unique_constraint("uq_daily_activity_consent_owner", ["owner_id"])
 
     if "owner_id" not in _columns(bind, "daily_activity_consent_history"):
-        op.add_column("daily_activity_consent_history", sa.Column("owner_id", sa.String(64), nullable=True))
         with op.batch_alter_table("daily_activity_consent_history") as batch:
+            batch.add_column(sa.Column("owner_id", sa.String(64), nullable=True))
             batch.create_foreign_key("fk_daily_activity_consent_history_owner_id", "user_identities", ["owner_id"], ["id"])
     bind.execute(sa.text("UPDATE daily_activity_consent_history SET owner_id='local' WHERE owner_id IS NULL"))
     with op.batch_alter_table("daily_activity_consent_history") as batch:
