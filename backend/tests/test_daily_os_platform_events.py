@@ -96,3 +96,32 @@ def test_activity_event_capture_is_visible_in_learner_state():
         assert state.json()["event_count"] == 1
         assert state.json()["activity_by_source"]["academy"] == 1
         assert state.json()["skills"]["python-basics"]["attempts"] == 1
+
+
+def test_activity_feed_merges_legacy_and_normalized_by_event_time():
+    from datetime import datetime, timedelta, timezone
+    from app.db import SessionLocal
+    from app.models import ActivityEvent, Resource
+
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        # Insert old legacy rows last to prove row ID is not a reliable time order.
+        db.add(Resource(resource_type="activity_event", title="newest legacy", payload={
+            "source": "academy", "activity_type": "lesson", "action": "legacy_newest",
+            "outcome": "completed", "occurred_at": (now - timedelta(minutes=1)).isoformat(),
+        }))
+        db.add(Resource(resource_type="activity_event", title="older legacy", payload={
+            "source": "academy", "activity_type": "lesson", "action": "legacy_older",
+            "outcome": "completed", "occurred_at": (now - timedelta(days=2)).isoformat(),
+        }))
+        db.add(ActivityEvent(
+            source="quiz", activity_type="quiz", action="normalized_middle",
+            outcome="passed", skill_tags=[], difficulty="unknown",
+            occurred_at=now - timedelta(minutes=2), recorded_at=now,
+        ))
+        db.commit()
+
+    response = TestClient(app).get("/api/v1/daily-os/activity?days=30&limit=2")
+    assert response.status_code == 200
+    actions = [event["action"] for event in response.json()]
+    assert actions == ["legacy_newest", "normalized_middle"]
