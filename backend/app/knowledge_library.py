@@ -322,7 +322,7 @@ def get_quiz(quiz_id: int, db: Session=Depends(get_db), _=Depends(require_local_
     return _quiz_view(row)
 
 @router.post("/quizzes/{quiz_id}/submit")
-def submit_quiz(quiz_id: int, body: QuizSubmitRequest, db: Session=Depends(get_db), _=Depends(require_local_access)):
+def submit_quiz(quiz_id: int, body: QuizSubmitRequest, db: Session=Depends(get_db), principal=Depends(require_local_access)):
     row=db.get(Resource,quiz_id)
     if not row or row.resource_type!="knowledge_quiz": raise HTTPException(404,"Knowledge quiz not found")
     if row.payload.get("source_document_missing"): raise HTTPException(409,"The source document was deleted; this quiz is retained for history but cannot accept new attempts")
@@ -345,6 +345,7 @@ def submit_quiz(quiz_id: int, body: QuizSubmitRequest, db: Session=Depends(get_d
         skill_tags=tags, score=overall, difficulty=row.payload.get("difficulty", "unknown"),
         evidence_ref=f"knowledge-quiz:{quiz_id}:attempt:{attempt['attempt']}",
         idempotency_key=f"knowledge-quiz:{quiz_id}:attempt:{attempt['attempt']}",
+        owner_id=principal["user_id"],
     )
     db.commit();db.refresh(row)
     return {"quiz_id":quiz_id,"score":overall,"evaluations":evaluations,"attempt":attempt["attempt"],"limitation":"This score measures overlap with source-derived key concepts. It is advisory and does not establish full conceptual correctness."}
