@@ -241,7 +241,7 @@ def project_artifacts(project_id:int,db:Session=Depends(get_db),_=Depends(requir
     return [{k:v for k,v in artifact.items() if k!="content"} | {"content_length":len(artifact.get("content", ""))} for artifact in row.payload.get("artifacts",[])]
 
 @router.post("/projects/{project_id}/artifacts")
-def project_artifact_create(project_id:int,body:ProjectArtifactCreate,db:Session=Depends(get_db),_=Depends(require_local_access)):
+def project_artifact_create(project_id:int,body:ProjectArtifactCreate,db:Session=Depends(get_db),principal=Depends(require_local_access)):
     try: row=get_row(db,"academy_project",project_id)
     except ValueError as exc: raise HTTPException(404,str(exc))
     path=validate_project_path(body.path);validate_artifact_content(body.content)
@@ -256,6 +256,7 @@ def project_artifact_create(project_id:int,body:ProjectArtifactCreate,db:Session
         skill_tags=list(dict.fromkeys((row.payload.get("identified_skills") or [])[:20])),
         evidence_ref=f"project:{project_id}:artifact:{item['id']}",
         idempotency_key=f"project:{project_id}:artifact:{item['id']}:created",
+        owner_id=principal["user_id"],
     )
     db.commit();db.refresh(row)
     return {k:v for k,v in item.items() if k!="content"} | {"content_length":len(item["content"])}
