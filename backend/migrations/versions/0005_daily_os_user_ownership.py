@@ -1,0 +1,62 @@
+"""Backfill and enforce principal ownership for Daily OS data."""
+from alembic import op
+import sqlalchemy as sa
+from sqlalchemy import inspect
+
+revision = "0005_daily_os_user_ownership"
+down_revision = "0004_user_identity_registry"
+branch_labels = None
+depends_on = None
+
+
+def _columns(bind, table):
+    return {column["name"] for column in inspect(bind).get_columns(table)}
+
+
+def upgrade():
+    bind = op.get_bind()
+    tables = set(inspect(bind).get_table_names())
+    if "owner_id" not in _columns(bind, "resources"):
+        op.add_column("resources", sa.Column("owner_id", sa.String(64), nullable=True))
+        op.create_foreign_key("fk_resources_owner_id", "resources", "user_identities", ["owner_id"], ["id"])
+        op.create_index("ix_resources_owner_id", "resources", ["owner_id"])
+        op.create_index("ix_resources_owner_type", "resources", ["owner_id", "resource_type"])
+    bind.execute(sa.text("UPDATE resources SET owner_id='local' WHERE resource_type IN ('learner_profile','learner_goal','daily_recommendation','activity_event') AND owner_id IS NULL"))
+
+    if "owner_id" not in _columns(bind, "daily_activity_events"):
+        op.add_column("daily_activity_events", sa.Column("owner_id", sa.String(64), nullable=True))
+        op.create_foreign_key("fk_daily_activity_events_owner_id", "daily_activity_events", "user_identities", ["owner_id"], ["id"])
+    bind.execute(sa.text("UPDATE daily_activity_events SET owner_id='local' WHERE owner_id IS NULL"))
+    if "ix_daily_activity_owner_occurred" not in {i["name"] for i in inspect(bind).get_indexes("daily_activity_events")}:
+        op.create_index("ix_daily_activity_owner_occurred", "daily_activity_events", ["owner_id", "occurred_at"])
+    with op.batch_alter_table("daily_activity_events") as batch:
+        batch.alter_column("owner_id", existing_type=sa.String(64), nullable=False)
+
+    if "owner_id" not in _columns(bind, "daily_activity_consent"):
+        op.add_column("daily_activity_consent", sa.Column("owner_id", sa.String(64), nullable=True))
+        op.create_foreign_key("fk_daily_activity_consent_owner_id", "daily_activity_consent", "user_identities", ["owner_id"], ["id"])
+    bind.execute(sa.text("UPDATE daily_activity_consent SET owner_id='local' WHERE owner_id IS NULL"))
+    with op.batch_alter_table("daily_activity_consent") as batch:
+        batch.alter_column("owner_id", existing_type=sa.String(64), nullable=False)
+        batch.create_unique_constraint("uq_daily_activity_consent_owner", ["owner_id"])
+
+    if "owner_id" not in _columns(bind, "daily_activity_consent_history"):
+        op.add_column("daily_activity_consent_history", sa.Column("owner_id", sa.String(64), nullable=True))
+        op.create_foreign_key("fk_daily_activity_consent_history_owner_id", "daily_activity_consent_history", "user_identities", ["owner_id"], ["id"])
+    bind.execute(sa.text("UPDATE daily_activity_consent_history SET owner_id='local' WHERE owner_id IS NULL"))
+    with op.batch_alter_table("daily_activity_consent_history") as batch:
+        batch.alter_column("owner_id", existing_type=sa.String(64), nullable=False)
+
+
+def downgrade():
+    bind = op.get_bind()
+    for table in ("daily_activity_consent_history", "daily_activity_consent", "daily_activity_events", "resources"):
+        if table not in inspect(bind).get_table_names() or "owner_id" not in _columns(bind, table):
+            continue
+        with op.batch_alter_table(table) as batch:
+            if table == "daily_activity_consent":
+                batch.drop_constraint("uq_daily_activity_consent_owner", type_="unique")
+            batch.drop_column("owner_id")
+    indexes = {i["name"] for i in inspect(bind).get_indexes("daily_activity_events")}
+    if "ix_daily_activity_owner_occurred" in indexes:
+        op.drop_index("ix_daily_activity_owner_occurred", table_name="daily_activity_events")
