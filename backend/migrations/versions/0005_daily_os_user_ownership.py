@@ -18,9 +18,10 @@ def upgrade():
     tables = set(inspect(bind).get_table_names())
     if "owner_id" not in _columns(bind, "resources"):
         op.add_column("resources", sa.Column("owner_id", sa.String(64), nullable=True))
-        with op.batch_alter_table("resources") as batch:
-            batch.create_foreign_key("fk_resources_owner_id", "user_identities", ["owner_id"], ["id"])
+    resource_indexes = {item["name"] for item in inspect(bind).get_indexes("resources")}
+    if "ix_resources_owner_id" not in resource_indexes:
         op.create_index("ix_resources_owner_id", "resources", ["owner_id"])
+    if "ix_resources_owner_type" not in resource_indexes:
         op.create_index("ix_resources_owner_type", "resources", ["owner_id", "resource_type"])
     bind.execute(sa.text("UPDATE resources SET owner_id='local' WHERE resource_type IN ('learner_profile','learner_goal','daily_recommendation','activity_event') AND owner_id IS NULL"))
 
