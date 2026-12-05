@@ -36,6 +36,7 @@ from app.knowledge_library import router as knowledge_library_router
 from app.academy_intelligence import router as academy_intelligence_router
 from app.academy_content import router as academy_content_router
 from app.intelligence_hub import router as intelligence_hub_router
+from app.daily_os_intelligence import router as daily_os_intelligence_router
 import logging
 import uuid
 
@@ -102,10 +103,11 @@ app.include_router(knowledge_library_router)
 app.include_router(academy_intelligence_router)
 app.include_router(academy_content_router)
 app.include_router(intelligence_hub_router)
+app.include_router(daily_os_intelligence_router)
 app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=False,allow_methods=["GET","POST","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
 app.add_middleware(RequestSizeLimitMiddleware,max_bytes=settings.max_request_bytes,upload_max_bytes=settings.max_upload_bytes,media_upload_max_bytes=settings.max_media_upload_bytes)
 
-MANAGED_RESOURCE_TYPES={"task","content_draft","knowledge_document","knowledge_quiz","incident_session","media_job","agent_tool_execution","workspace","learning_path","skill","academy_project","integration_secret","oauth_state","payment_event","webhook_event","skill_refresh","agent_plan","course","lesson","lesson_progress"}
+MANAGED_RESOURCE_TYPES={"task","content_draft","knowledge_document","knowledge_quiz","incident_session","media_job","agent_tool_execution","workspace","learning_path","skill","academy_project","integration_secret","oauth_state","payment_event","webhook_event","skill_refresh","agent_plan","course","lesson","lesson_progress","learner_profile","learner_goal","activity_event","daily_recommendation"}
 if settings.environment.lower()=="production":
     app.add_middleware(HTTPSRedirectMiddleware)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=settings.allowed_hosts)
