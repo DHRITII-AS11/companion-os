@@ -438,3 +438,14 @@ The implementation tracker now contains **22 phases**. Latest backend verificati
 - Repeated completion of the same unchanged Academy lesson does not create duplicate completion events. New Engineering attempts and quiz attempts remain separate evidence observations.
 - Added integration tests for Academy event emission, duplicate lesson completion suppression, Project Forge event emission, and learner-state visibility.
 - Current instrumentation is a meaningful first set, not yet exhaustive: Creative Zone, Companion conversations, focus sessions, project execution/test results, mission reviews, course viewing/start/abandonment, and detailed time-on-task are not yet instrumented. A normalized high-volume event table, consent/retention controls, event delivery/outbox guarantees and richer source-specific skill taxonomy remain required before broad production rollout.
+
+
+### Daily OS — consent, erasure and retention lifecycle
+
+- Added explicit opt-in consent with a disabled-by-default state and a minimal consent-transition audit table.
+- Collection is blocked without consent; revocation blocks subsequent collection and hides behavioural activity/learner-state reads. Revocation is distinct from erasure.
+- Added an erasure endpoint covering normalized events, legacy event resources and derived Daily OS recommendations; erasure also revokes consent.
+- Added configurable 30–3,650-day retention (365-day default), indexed set-based deletion for normalized events and daily UTC scheduler execution. Legacy JSON-backed event cleanup remains transitional.
+- Added lifecycle documentation, including the single-user/local-mode boundary, deletion scope, legacy migration sequence and outstanding instrumentation gates.
+- Added tests for idempotent erasure and exact retention-cutoff semantics.
+- CI checkpoint for this tranche: pending.
