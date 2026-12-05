@@ -32,23 +32,34 @@ def upgrade():
     bind.execute(sa.text("UPDATE daily_activity_events SET owner_id='local' WHERE owner_id IS NULL"))
     if "ix_daily_activity_owner_occurred" not in {i["name"] for i in inspect(bind).get_indexes("daily_activity_events")}:
         op.create_index("ix_daily_activity_owner_occurred", "daily_activity_events", ["owner_id", "occurred_at"])
-    unique_constraints = {item["name"] for item in inspect(bind).get_unique_constraints("daily_activity_events")}
+    unique_constraints = inspect(bind).get_unique_constraints("daily_activity_events")
+    unique_names = {item["name"] for item in unique_constraints}
+    owner_key_exists = any(
+        set(item.get("column_names") or []) == {"owner_id", "idempotency_key"}
+        for item in unique_constraints
+    )
     with op.batch_alter_table("daily_activity_events") as batch:
-        if "uq_daily_activity_idempotency_key" in unique_constraints:
+        if "uq_daily_activity_idempotency_key" in unique_names:
             batch.drop_constraint("uq_daily_activity_idempotency_key", type_="unique")
         batch.alter_column("owner_id", existing_type=sa.String(64), nullable=False)
-        batch.create_unique_constraint(
-            "uq_daily_activity_owner_idempotency_key", ["owner_id", "idempotency_key"]
-        )
+        if not owner_key_exists:
+            batch.create_unique_constraint(
+                "uq_daily_activity_owner_idempotency_key", ["owner_id", "idempotency_key"]
+            )
 
     if "owner_id" not in _columns(bind, "daily_activity_consent"):
         op.add_column("daily_activity_consent", sa.Column("owner_id", sa.String(64), nullable=True))
         with op.batch_alter_table("daily_activity_consent") as batch:
             batch.create_foreign_key("fk_daily_activity_consent_owner_id", "user_identities", ["owner_id"], ["id"])
     bind.execute(sa.text("UPDATE daily_activity_consent SET owner_id='local' WHERE owner_id IS NULL"))
+    consent_uniques = inspect(bind).get_unique_constraints("daily_activity_consent")
+    consent_owner_unique_exists = any(
+        item.get("column_names") == ["owner_id"] for item in consent_uniques
+    )
     with op.batch_alter_table("daily_activity_consent") as batch:
         batch.alter_column("owner_id", existing_type=sa.String(64), nullable=False)
-        batch.create_unique_constraint("uq_daily_activity_consent_owner", ["owner_id"])
+        if not consent_owner_unique_exists:
+            batch.create_unique_constraint("uq_daily_activity_consent_owner", ["owner_id"])
 
     if "owner_id" not in _columns(bind, "daily_activity_consent_history"):
         op.add_column("daily_activity_consent_history", sa.Column("owner_id", sa.String(64), nullable=True))
