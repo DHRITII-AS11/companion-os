@@ -52,7 +52,7 @@ def test_fresh_database_upgrade_and_downgrade_round_trip(migration_database):
                 "SELECT tablename FROM pg_tables WHERE schemaname='public'"
             )).scalars()
         )
-    assert {"daily_activity_events", "daily_activity_consent", "daily_activity_consent_history"} <= tables
+    assert {"daily_activity_events", "daily_activity_consent", "daily_activity_consent_history", "user_identities"} <= tables
     command.downgrade(config, "base")
     command.upgrade(config, "head")
 
@@ -123,3 +123,14 @@ def test_partial_normalized_store_still_backfills_every_legacy_row(migration_dat
         )).all()
     assert [row.action for row in rows] == ["already_normalized", "lesson_completed"]
     assert rows[1].idempotency_key == "legacy-resource:1"
+
+
+def test_identity_migration_seeds_only_the_legacy_local_principal(migration_database):
+    config, engine = migration_database
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        users = connection.execute(text(
+            "SELECT id, handle, display_name, is_active FROM user_identities"
+        )).all()
+    assert len(users) == 1
+    assert tuple(users[0]) == ("local", "local", "Local Companion OS", True)
