@@ -1,0 +1,5 @@
+# Optional document ingestion adapters for the Academy Knowledge Library.
+pypdf>=5,<7
+python-docx>=1.1,<2
+# Test fixture helper for constructing a small text PDF; not used by runtime ingestion.
+reportlab>=4,<5

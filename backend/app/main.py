@@ -1,0 +1,688 @@
+"""FastAPI composition root for Companion OS."""
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+import asyncio
+import json
+from urllib.parse import urlencode
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import RedirectResponse, JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
+from app.middleware import RequestSizeLimitMiddleware
+from fastapi import Request
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from app.config import settings
+from app.db import Base, engine, get_db, SessionLocal
+from app.models import Resource, Conversation, Message, Memory, Workflow, WorkflowStep, PaymentWebhookEvent
+from app.schemas import ResourceCreate, ResourceUpdate, ChatRequest, MemoryCreate, MemoryUpdate, MissionRequest, AcademyStageEvidence, AcademyAssessmentRequest, AcademyProjectSubmission, AcademyProjectReview, SandboxRunRequest, TutorFeedbackRequest, GitHubPublishRequest, RazorpayOrderRequest, RazorpayVerifyRequest, RazorpaySubscriptionRequest, RazorpaySubscriptionCancelRequest, RazorpayRefundRequest, ChallengeAssessmentRequest
+from app.catalog import RESOURCE_TYPES, STARTER_COURSES, STARTER_CHALLENGES, AGENTS
+from app.security import require_local_access, reject_secret_fields, SlidingWindowRateLimiter, validate_production_settings
+from app.services import make_chat_reply, generate_lesson, generate_daily_items, build_mission_plan, model_mission_plan, run_local_workflow, calculate_analytics, utc_iso, retrieve_memories, adaptive_tutor_feedback, model_tutor_feedback, model_chat_reply
+from app.analytics import growth_insights
+from app.intelligence import technology_intelligence
+from app.sandbox import run_python, SandboxUnavailable, SandboxInputError
+from app.integrations import create_github_authorization, complete_github_authorization, publish_github_file, create_razorpay_order, create_razorpay_subscription, cancel_razorpay_subscription, create_razorpay_refund, verify_razorpay_signature, verify_razorpay_webhook_signature, fetch_razorpay_payment, create_social_authorization, complete_social_authorization, social_integration_status
+from app.academy import seed_academy, tree as academy_tree, get_node as academy_get_node, node_view as academy_node_view, complete_stage as academy_complete_stage, submit_project as academy_submit_project, review_project as academy_review_project, verify_engineering_assessment as academy_verify_assessment, journey_markdown
+from app.character_studio.routes import router as character_studio_router
+from app.engineering_routes import router as engineering_arena_router
+from app.academy_workflows import router as academy_workflows_router
+from app.agent_runtime import router as agent_runtime_router
+from app.productivity import router as productivity_router
+from app.incident_lab import router as incident_lab_router
+from app.knowledge_library import router as knowledge_library_router
+from app.academy_intelligence import router as academy_intelligence_router
+from app.academy_content import router as academy_content_router
+from app.intelligence_hub import router as intelligence_hub_router
+import logging
+import uuid
+
+def serialize(row):
+    return {"id":row.id,"type":row.resource_type,"title":row.title,"status":row.status,"payload":row.payload,"created_at":row.created_at.isoformat() if row.created_at else None,"updated_at":row.updated_at.isoformat() if row.updated_at else None}
+
+def seed_data(db: Session):
+    """Idempotently seed each catalog independently; partial databases still heal."""
+    existing = {(row.resource_type, row.title) for row in db.scalars(select(Resource)).all()}
+    for title, modules in STARTER_COURSES:
+        if ("course", title) not in existing:
+            db.add(Resource(resource_type="course",title=title,payload={"modules":modules,"level":"beginner-to-advanced","description":"Structured course path with lessons, practice and deliverables."}))
+    for title, description, difficulty, category in STARTER_CHALLENGES:
+        if ("challenge", title) not in existing:
+            db.add(Resource(resource_type="challenge",title=title,payload={"description":description,"difficulty":difficulty,"category":category,"safe_execution":False}))
+    if not any(kind == "feed_item" for kind, _ in existing):
+        for item in generate_daily_items(): db.add(Resource(resource_type="feed_item",title=item["title"],payload=item))
+    for platform in ["YouTube","Instagram","LinkedIn","GitHub","Google"]:
+        if ("integration", platform) not in existing:
+            db.add(Resource(resource_type="integration",title=platform,payload={"platform":platform,"status":"not_connected","credential_state":"not_configured","capabilities":["draft","schedule","sync"]}))
+    if not any(kind == "workspace" for kind, _ in existing):
+        db.add(Resource(resource_type="workspace",title="Personal Engineering HQ",payload={"template":"engineering","sections":["Today","Learning","Projects","Career","Creator"]}))
+    db.commit()
+
+logger = logging.getLogger("companion.scheduler")
+
+async def scheduler_loop():
+    while True:
+        try:
+            with SessionLocal() as db:
+                now=datetime.now(timezone.utc).isoformat()
+                reminders=db.scalars(select(Resource).where(Resource.resource_type=="reminder",Resource.status=="active")).all()
+                for reminder in reminders:
+                    if reminder.payload.get("due_at") and reminder.payload["due_at"]<=now and not reminder.payload.get("notified"):
+                        db.add(Resource(resource_type="notification",title=reminder.title,payload={"message":reminder.payload.get("message",reminder.title),"created_at":now}))
+                        reminder.payload={**reminder.payload,"notified":True}
+                db.commit()
+        except Exception:
+            logger.exception("Reminder scheduler iteration failed")
+        await asyncio.sleep(max(15,settings.scheduler_interval_seconds))
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    validate_production_settings(settings)
+    if settings.environment.lower() != "production":
+        Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        seed_data(db)
+        seed_academy(db)
+        from app.character_studio.service import recover_interrupted_render_jobs
+        recover_interrupted_render_jobs(db)
+    task=asyncio.create_task(scheduler_loop()) if settings.scheduler_enabled else None
+    yield
+    if task: task.cancel()
+
+app=FastAPI(title=settings.app_name,version="1.0.0",lifespan=lifespan)
+app.include_router(character_studio_router)
+app.include_router(engineering_arena_router)
+app.include_router(academy_workflows_router)
+app.include_router(agent_runtime_router)
+app.include_router(productivity_router)
+app.include_router(incident_lab_router)
+app.include_router(knowledge_library_router)
+app.include_router(academy_intelligence_router)
+app.include_router(academy_content_router)
+app.include_router(intelligence_hub_router)
+app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=False,allow_methods=["GET","POST","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
+app.add_middleware(RequestSizeLimitMiddleware,max_bytes=settings.max_request_bytes,upload_max_bytes=settings.max_upload_bytes,media_upload_max_bytes=settings.max_media_upload_bytes)
+
+MANAGED_RESOURCE_TYPES={"task","content_draft","knowledge_document","knowledge_quiz","incident_session","media_job","agent_tool_execution","workspace","learning_path","skill","academy_project","integration_secret","oauth_state","payment_event","webhook_event","skill_refresh","agent_plan","course","lesson","lesson_progress"}
+if settings.environment.lower()=="production":
+    app.add_middleware(HTTPSRedirectMiddleware)
+    app.add_middleware(TrustedHostMiddleware,allowed_hosts=settings.allowed_hosts)
+_rate_limiter = SlidingWindowRateLimiter(settings.rate_limit_requests, settings.rate_limit_window_seconds)
+
+@app.middleware("http")
+async def security_boundary_middleware(request: Request, call_next):
+    """Enforce request bounds and attach a correlation ID to each response."""
+    request_id = request.headers.get("x-request-id", "")[:80] or uuid.uuid4().hex
+    request.state.request_id = request_id
+    length = request.headers.get("content-length")
+    if length:
+        try:
+            is_knowledge_upload=request.method=="POST" and request.url.path=="/api/v1/academy/knowledge"
+            is_media_upload=request.method=="POST" and request.url.path.startswith("/api/v1/productivity/creator/drafts/") and request.url.path.endswith("/publish-youtube")
+            request_limit=settings.max_media_upload_bytes if is_media_upload else settings.max_upload_bytes if is_knowledge_upload else settings.max_request_bytes
+            if int(length) < 0: return JSONResponse({"detail":"Invalid Content-Length header."},status_code=400)
+            if int(length) > request_limit:
+                return JSONResponse({"detail": "Request body exceeds configured size limit."}, status_code=413)
+        except ValueError:
+            return JSONResponse({"detail": "Invalid Content-Length header."}, status_code=400)
+    if request.url.path != "/health":
+        client = request.client.host if request.client else "unknown"
+        if not _rate_limiter.allow(client):
+            return JSONResponse({"detail": "Rate limit exceeded. Retry later."}, status_code=429, headers={"Retry-After": str(settings.rate_limit_window_seconds)})
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-site"
+    response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    if settings.environment.lower() == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
+@app.get("/health")
+def health(): return {"status":"ok","app":settings.app_name,"timestamp":utc_iso()}
+
+@app.get("/api/v1/status")
+def status(_=Depends(require_local_access)):
+    return {"product":"Companion OS — Personal Growth Edition","mode":"single-user-local-first","phases":22,"external_credentials_required":["oauth","cloud_ai","payments","live_avatar"]}
+
+@app.get("/api/v1/resources/{resource_type}")
+def list_resources(resource_type:str,limit:int=100,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    if resource_type not in RESOURCE_TYPES: raise HTTPException(404,"Unknown resource type")
+    rows=db.scalars(select(Resource).where(Resource.resource_type==resource_type).order_by(Resource.updated_at.desc()).limit(min(limit,250))).all()
+    return [serialize(row) for row in rows]
+
+@app.post("/api/v1/resources/{resource_type}")
+def create_resource(resource_type:str,body:ResourceCreate,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    if resource_type not in RESOURCE_TYPES: raise HTTPException(404,"Unknown resource type")
+    if resource_type in MANAGED_RESOURCE_TYPES: raise HTTPException(409, "Use the dedicated domain API to preserve resource invariants.")
+    reject_secret_fields(body.payload)
+    row=Resource(resource_type=resource_type,title=body.title,status=body.status,payload=body.payload)
+    db.add(row); db.commit(); db.refresh(row)
+    return serialize(row)
+
+@app.patch("/api/v1/resources/{resource_type}/{resource_id}")
+def update_resource(resource_type:str,resource_id:int,body:ResourceUpdate,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    if resource_type in MANAGED_RESOURCE_TYPES: raise HTTPException(409, "Use the dedicated domain API to preserve resource invariants.")
+    row=db.get(Resource,resource_id)
+    if not row or row.resource_type!=resource_type: raise HTTPException(404,"Resource not found")
+    data=body.model_dump(exclude_unset=True)
+    if "payload" in data: reject_secret_fields(data["payload"])
+    for key,value in data.items(): setattr(row,key,value)
+    db.commit(); db.refresh(row)
+    return serialize(row)
+
+@app.delete("/api/v1/resources/{resource_type}/{resource_id}")
+def delete_resource(resource_type:str,resource_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    if resource_type in MANAGED_RESOURCE_TYPES: raise HTTPException(409, "Use the dedicated domain API to manage this resource type.")
+    row=db.get(Resource,resource_id)
+    if not row or row.resource_type!=resource_type: raise HTTPException(404,"Resource not found")
+    db.delete(row); db.commit()
+    return {"deleted":True,"id":resource_id}
+
+@app.post("/api/v1/kernel/chat")
+def chat(body:ChatRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    conversation=db.get(Conversation,body.conversation_id) if body.conversation_id else None
+    if body.conversation_id and not conversation: raise HTTPException(404,"Conversation not found")
+    if not conversation:
+        conversation=Conversation(title=body.message[:72]); db.add(conversation); db.flush()
+    db.add(Message(conversation_id=conversation.id,role="user",content=body.message))
+    db.flush()
+    history_rows=db.scalars(select(Message).where(Message.conversation_id==conversation.id).order_by(Message.id.desc()).limit(11)).all()
+    history=[{"role":row.role,"content":row.content[:4000]} for row in reversed(history_rows[1:])]
+    from app.llm import model_is_configured, ModelProviderError
+    try:
+        result=model_chat_reply(db,body.message,history) if model_is_configured() else make_chat_reply(db,body.message)
+    except (ModelProviderError,ValueError) as exc:
+        db.rollback()
+        raise HTTPException(502,str(exc))
+    db.add(Message(conversation_id=conversation.id,role="assistant",content=result["reply"],metadata_json={"intent":result["intent"],"entities":result["entities"],"response_mode":result.get("response_mode","deterministic-local")}))
+    conversation.updated_at=datetime.now(timezone.utc); db.commit()
+    return {"conversation_id":conversation.id,**result}
+
+@app.get("/api/v1/kernel/conversations")
+def conversations(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    rows=db.scalars(select(Conversation).order_by(Conversation.updated_at.desc()).limit(100)).all()
+    return [{"id":r.id,"title":r.title,"updated_at":r.updated_at.isoformat()} for r in rows]
+
+@app.get("/api/v1/kernel/conversations/{conversation_id}")
+def conversation_detail(conversation_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    row=db.get(Conversation,conversation_id)
+    if not row: raise HTTPException(404,"Conversation not found")
+    return {"id":row.id,"title":row.title,"messages":[{"id":m.id,"role":m.role,"content":m.content,"created_at":m.created_at.isoformat()} for m in row.messages]}
+
+@app.get("/api/v1/memory")
+def list_memories(limit:int=100,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    rows=db.scalars(select(Memory).order_by(Memory.created_at.desc()).limit(min(max(limit,1),250))).all()
+    return [{"id":r.id,"category":r.category,"content":r.content,"importance":r.importance,"tags":r.tags or [],"created_at":r.created_at.isoformat()} for r in rows]
+
+@app.post("/api/v1/memory")
+def create_memory(body:MemoryCreate,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    normalized=" ".join(body.content.casefold().split())
+    existing=db.scalars(select(Memory).where(Memory.category==body.category).order_by(Memory.created_at.desc()).limit(500)).all()
+    duplicate=next((row for row in existing if " ".join(row.content.casefold().split())==normalized),None)
+    if duplicate:
+        duplicate.importance=max(duplicate.importance,body.importance)
+        duplicate.tags=list(dict.fromkeys([*(duplicate.tags or []),*body.tags]))[:30]
+        db.commit();db.refresh(duplicate);row=duplicate;created=False
+    else:
+        row=Memory(category=body.category,content=body.content.strip(),importance=body.importance,tags=list(dict.fromkeys(t.strip()[:64] for t in body.tags if t.strip()))[:30])
+        db.add(row);db.commit();db.refresh(row);created=True
+    return {"id":row.id,"category":row.category,"content":row.content,"importance":row.importance,"tags":row.tags,"created":created}
+
+@app.patch("/api/v1/memory/{memory_id}")
+def update_memory(memory_id:int,body:MemoryUpdate,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    row=db.get(Memory,memory_id)
+    if not row: raise HTTPException(404,"Memory not found")
+    data=body.model_dump(exclude_unset=True)
+    if "content" in data: data["content"]=data["content"].strip()
+    if "tags" in data: data["tags"]=list(dict.fromkeys(t.strip()[:64] for t in data["tags"] if t.strip()))[:30]
+    for key,value in data.items(): setattr(row,key,value)
+    db.commit();db.refresh(row)
+    return {"id":row.id,"category":row.category,"content":row.content,"importance":row.importance,"tags":row.tags}
+
+@app.delete("/api/v1/memory/{memory_id}")
+def delete_memory(memory_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    row=db.get(Memory,memory_id)
+    if not row: raise HTTPException(404,"Memory not found")
+    db.delete(row);db.commit()
+    return {"deleted":True,"id":memory_id}
+
+@app.get("/api/v1/memory/search")
+def search_memory(q:str,limit:int=5,db:Session=Depends(get_db),_=Depends(require_local_access)): return retrieve_memories(db,q,limit)
+
+@app.get("/api/v1/agents")
+def agents(_=Depends(require_local_access)): return [{"key":k,**v,"runtime":"local-bounded","status":"available"} for k,v in AGENTS.items()]
+
+@app.post("/api/v1/missions")
+def create_mission(body:MissionRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    from app.llm import model_is_configured, ModelProviderError
+    try:
+        plan=model_mission_plan(body.title,body.objective,body.mode) if model_is_configured() else build_mission_plan(body.title,body.objective,body.mode)
+    except (ModelProviderError,ValueError) as exc:
+        raise HTTPException(502,str(exc))
+    workflow=Workflow(title=body.title,objective=body.objective,plan=plan,status="queued"); db.add(workflow); db.flush()
+    for item in plan: db.add(WorkflowStep(workflow_id=workflow.id,sequence=item["sequence"],agent_key=item["agent"],instruction=item["instruction"]))
+    db.commit(); db.refresh(workflow)
+    return {"id":workflow.id,"title":workflow.title,"status":workflow.status,"plan":plan}
+
+@app.post("/api/v1/missions/{mission_id}/run")
+def run_mission(mission_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    workflow=db.get(Workflow,mission_id)
+    if not workflow: raise HTTPException(404,"Mission not found")
+    if workflow.status!="completed": run_local_workflow(db,workflow); db.commit()
+    return {"id":workflow.id,"status":workflow.status,"result":workflow.result}
+
+@app.get("/api/v1/missions/{mission_id}")
+def mission_detail(mission_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    workflow=db.get(Workflow,mission_id)
+    if not workflow: raise HTTPException(404,"Mission not found")
+    steps=db.scalars(select(WorkflowStep).where(WorkflowStep.workflow_id==mission_id).order_by(WorkflowStep.sequence)).all()
+    return {"id":workflow.id,"title":workflow.title,"objective":workflow.objective,"status":workflow.status,
+            "plan":workflow.plan,"result":workflow.result,
+            "steps":[{"sequence":step.sequence,"agent":step.agent_key,"instruction":step.instruction,
+                      "status":step.status,"output":step.output} for step in steps]}
+
+@app.get("/api/v1/missions")
+def list_missions(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    rows=db.scalars(select(Workflow).order_by(Workflow.created_at.desc()).limit(100)).all()
+    return [{"id":r.id,"title":r.title,"objective":r.objective,"status":r.status,"plan":r.plan,"result":r.result} for r in rows]
+
+@app.get("/api/v1/academy/paths")
+def academy_paths(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    rows=db.scalars(select(Resource).where(Resource.resource_type=="learning_path").order_by(Resource.id)).all()
+    return [{"id":r.id,"title":r.title,"description":r.payload.get("description"),"node_count":len(r.payload.get("node_ids",[]))} for r in rows]
+
+@app.get("/api/v1/academy/paths/{path_id}")
+def academy_path(path_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    try: return academy_tree(db,path_id)
+    except ValueError as exc: raise HTTPException(404,str(exc))
+
+@app.get("/api/v1/academy/skills/{skill_id}")
+def academy_skill(skill_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    try:
+        node=academy_get_node(db,skill_id)
+        return {**academy_node_view(node),"stage_content":node.payload.get("stage_content",{}),"evidence":node.payload.get("evidence",[]),"submission":node.payload.get("submission")}
+    except ValueError as exc: raise HTTPException(404,str(exc))
+
+@app.post("/api/v1/academy/skills/{skill_id}/stages/{stage}/complete")
+def academy_stage_complete(skill_id:int,stage:str,body:AcademyStageEvidence,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    try:
+        node=academy_get_node(db,skill_id)
+        return academy_complete_stage(db,node,stage,body.evidence)
+    except ValueError as exc: raise HTTPException(400,str(exc))
+    except PermissionError as exc: raise HTTPException(409,str(exc))
+
+@app.post("/api/v1/academy/skills/{skill_id}/assess")
+def academy_verify_skill_assessment(skill_id:int,body:AcademyAssessmentRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    try:
+        node=academy_get_node(db,skill_id)
+        return academy_verify_assessment(db,node,body.problem_id)
+    except ValueError as exc: raise HTTPException(400,str(exc))
+    except PermissionError as exc: raise HTTPException(409,str(exc))
+
+@app.post("/api/v1/academy/skills/{skill_id}/submit")
+def academy_submit(skill_id:int,body:AcademyProjectSubmission,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    try:
+        node=academy_get_node(db,skill_id)
+        return academy_submit_project(db,node,body.repository_url,body.summary,body.files)
+    except ValueError as exc: raise HTTPException(400,str(exc))
+    except PermissionError as exc: raise HTTPException(409,str(exc))
+
+@app.post("/api/v1/academy/skills/{skill_id}/review")
+def academy_review(skill_id:int,body:AcademyProjectReview,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    try:
+        node=academy_get_node(db,skill_id)
+        return academy_review_project(db,node,body.scores,body.notes)
+    except ValueError as exc: raise HTTPException(400,str(exc))
+    except PermissionError as exc: raise HTTPException(409,str(exc))
+
+@app.get("/api/v1/academy/journey.md")
+def academy_journey(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    from fastapi.responses import PlainTextResponse
+    return PlainTextResponse(journey_markdown(db),media_type="text/markdown")
+
+@app.post("/api/v1/academy/generate-lesson")
+def academy_generate_lesson(course_title:str,lesson_title:str,course_id:int|None=None,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    from app.academy_content import course_row, lessons_for
+    if len(course_title.strip()) < 3 or len(lesson_title.strip()) < 3:
+        raise HTTPException(422,"Course and lesson titles must contain at least three non-whitespace characters")
+    course = course_row(db, course_id) if course_id is not None else db.scalar(select(Resource).where(Resource.resource_type=="course",Resource.title==course_title.strip()))
+    if course is None:
+        course = Resource(resource_type="course",title=course_title.strip()[:180],status="active",payload={"description":"Generated Academy course.","level":"beginner-to-advanced","tags":["generated"],"version":1,"created_at":utc_iso(),"updated_at":utc_iso()})
+        db.add(course); db.flush()
+    if any(item.title.casefold()==lesson_title.strip().casefold() for item in lessons_for(db,course.id)):
+        raise HTTPException(409,"A lesson with this title already exists in the course")
+    generated=generate_lesson(course.title,lesson_title)
+    existing=lessons_for(db,course.id)
+    stamp=utc_iso()
+    payload={"course_id":course.id,"order":max((int(item.payload.get("order",0)) for item in existing),default=-1)+1,
+             "objectives":generated["objectives"],"prerequisites":generated["prerequisites"],"explanation":generated["explanation"],
+             "examples":[generated["example"]],"practice_questions":generated["practice"],"hints":[item.get("hint","") for item in generated["practice"] if item.get("hint")],
+             "references":generated["references"],"difficulty":generated["difficulty"],"estimated_minutes":20,
+             "version":generated["version"],"generated_at":generated["generated_at"],"created_at":stamp,"updated_at":stamp,"generation_mode":generated["generation_mode"]}
+    row=Resource(resource_type="lesson",title=lesson_title.strip()[:180],status="active",payload=payload);db.add(row)
+    course.payload={**course.payload,"updated_at":stamp};db.commit();db.refresh(row)
+    return serialize(row)
+
+@app.post("/api/v1/daily/generate")
+def daily_generate(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    today=datetime.now().date().isoformat()
+    existing=db.scalars(select(Resource).where(Resource.resource_type=="feed_item")).all()
+    today_rows=[r for r in existing if r.payload.get("date")==today]
+    if today_rows: return [serialize(r) for r in today_rows]
+    rows=[]
+    for item in generate_daily_items(today):
+        row=Resource(resource_type="feed_item",title=item["title"],payload=item); db.add(row); rows.append(row)
+    db.commit()
+    return [serialize(r) for r in rows]
+
+@app.get("/api/v1/analytics")
+def analytics(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    return {**calculate_analytics(db), "growth": growth_insights(db)}
+
+@app.get("/api/v1/analytics/growth")
+def analytics_growth(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    return growth_insights(db)
+
+@app.get("/api/v1/intelligence/technology")
+def intelligence_technology(refresh:bool=False,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    return technology_intelligence(db, refresh)
+
+@app.get("/api/v1/integrations/github/connect")
+def github_connect(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    return create_github_authorization(db)
+
+@app.get("/api/v1/integrations/github/callback")
+def github_callback(code:str,state:str,db:Session=Depends(get_db)):
+    complete_github_authorization(db,code,state)
+    return RedirectResponse(settings.github_success_url, status_code=303)
+
+@app.get("/api/v1/integrations/github/status")
+def github_status(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    row=db.scalar(select(Resource).where(Resource.resource_type=="integration_secret",Resource.title=="github-token",Resource.status=="connected"))
+    return {"connected":bool(row),"account":row.payload.get("account") if row else None,"scopes":row.payload.get("scopes",[]) if row else []}
+
+@app.post("/api/v1/integrations/github/publish-journey")
+def github_publish_journey(body:GitHubPublishRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    if not body.confirm_publish: raise HTTPException(400,"Explicit confirmation is required before publishing to GitHub.")
+    return publish_github_file(db,body.owner,body.repository,body.path,journey_markdown(db))
+
+@app.get("/api/v1/integrations/{provider}/connect")
+def social_connect(provider:str,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    return create_social_authorization(db,provider)
+
+@app.get("/api/v1/integrations/{provider}/callback")
+def social_callback(provider:str,code:str,state:str,db:Session=Depends(get_db)):
+    complete_social_authorization(db,provider,code,state)
+    separator="&" if "?" in settings.social_success_url else "?"
+    return RedirectResponse(settings.social_success_url+separator+urlencode({"provider":provider,"connected":"1"}),status_code=303)
+
+@app.get("/api/v1/integrations/{provider}/status")
+def social_status(provider:str,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    return social_integration_status(db,provider)
+
+@app.get("/api/v1/payments/razorpay/orders")
+def razorpay_orders(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    rows=db.scalars(select(Resource).where(Resource.resource_type=="payment").order_by(Resource.updated_at.desc()).limit(100)).all()
+    return [{"id":row.id,"order_id":row.payload.get("order_id"),"title":row.title,"status":row.status,
+        "amount":row.payload.get("amount"),"currency":row.payload.get("currency","INR"),
+        "payment_status":row.payload.get("payment_status"),"refunded_amount":row.payload.get("refunded_amount",0),
+        "remaining_amount":max(0,int(row.payload.get("amount",0))-int(row.payload.get("refunded_amount",0)))} for row in rows]
+
+@app.post("/api/v1/payments/razorpay/orders")
+def razorpay_order(body:RazorpayOrderRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    order=create_razorpay_order(body.amount_inr,body.description)
+    db.add(Resource(resource_type="payment",title=body.description,status="pending",payload={"provider":"razorpay","order_id":order["id"],"amount":order["amount"],"currency":order["currency"],"payment_status":"created"}))
+    db.commit()
+    return order
+
+@app.post("/api/v1/payments/razorpay/subscriptions")
+def razorpay_subscription(body:RazorpaySubscriptionRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    result=create_razorpay_subscription(body.plan_id,body.total_count,body.quantity,body.customer_notify)
+    db.add(Resource(resource_type="payment_subscription",title=result["id"],status=result.get("status","created"),
+        payload={"provider":"razorpay","subscription_id":result["id"],"plan_id":result.get("plan_id"),
+                 "total_count":result.get("total_count"),"quantity":body.quantity,"short_url":result.get("short_url"),"subscription_status":result.get("status","created")}))
+    db.commit()
+    return result
+
+@app.post("/api/v1/payments/razorpay/subscriptions/{subscription_id}/cancel")
+def razorpay_subscription_cancel(subscription_id:str,body:RazorpaySubscriptionCancelRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    if not body.confirm_cancel:
+        raise HTTPException(400,"Explicit confirmation is required before cancelling a subscription.")
+    rows=db.scalars(select(Resource).where(Resource.resource_type=="payment_subscription")).all()
+    row=next((item for item in rows if item.payload.get("subscription_id")==subscription_id),None)
+    if not row: raise HTTPException(404,"Subscription not found.")
+    if row.status in {"cancelled","completed"}: raise HTTPException(409,"Subscription is already in a terminal state.")
+    result=cancel_razorpay_subscription(subscription_id,body.cancel_at_cycle_end)
+    row.status=result["status"]
+    row.payload={**row.payload,"subscription_status":result["status"],"cancel_at_cycle_end":body.cancel_at_cycle_end}
+    db.commit()
+    return result
+
+@app.get("/api/v1/payments/razorpay/subscriptions")
+def razorpay_subscriptions(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    rows=db.scalars(select(Resource).where(Resource.resource_type=="payment_subscription").order_by(Resource.updated_at.desc()).limit(100)).all()
+    return [{"id":row.id,"subscription_id":row.payload.get("subscription_id"),"plan_id":row.payload.get("plan_id"),
+             "status":row.status,"payload":row.payload} for row in rows]
+
+@app.post("/api/v1/payments/razorpay/verify")
+def razorpay_verify(body:RazorpayVerifyRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
+    row=next((item for item in rows if item.payload.get("order_id")==body.order_id),None)
+    if not row: raise HTTPException(404,"Payment order not found.")
+    if not verify_razorpay_signature(body.order_id,body.payment_id,body.signature): raise HTTPException(400,"Payment signature verification failed.")
+    if row.payload.get("payment_status")=="paid": return {"verified":True,"status":"paid","idempotent":True}
+    provider_state=fetch_razorpay_payment(body.payment_id,body.order_id)
+    if provider_state.get("amount") != row.payload.get("amount") or provider_state.get("currency") != "INR":
+        raise HTTPException(400,"Captured payment amount or currency does not match the local order.")
+    if not provider_state["captured"]:
+        row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":provider_state["status"]};db.commit()
+        return {"verified":True,"status":provider_state["status"],"captured":False}
+    row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":"paid","verified_at":utc_iso()};row.status="completed";db.commit()
+    return {"verified":True,"status":"paid","idempotent":False}
+
+@app.post("/api/v1/payments/razorpay/{order_id}/refunds")
+def razorpay_refund(order_id:str,body:RazorpayRefundRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    if not body.confirm_refund:
+        raise HTTPException(400,"Explicit confirmation is required before issuing a refund.")
+    rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
+    row=next((item for item in rows if item.payload.get("order_id")==order_id),None)
+    if not row: raise HTTPException(404,"Payment order not found.")
+    if row.payload.get("payment_status") not in {"paid","partially_refunded"} or not row.payload.get("payment_id"):
+        raise HTTPException(409,"Only captured payments can be refunded.")
+    total=int(row.payload.get("amount",0)); refunded=int(row.payload.get("refunded_amount",0)); remaining=total-refunded
+    amount=body.amount_inr*100 if body.amount_inr is not None else remaining
+    if amount<1 or amount>remaining:
+        raise HTTPException(400,"Refund amount exceeds the remaining captured amount.")
+    result=create_razorpay_refund(row.payload["payment_id"],amount)
+    if result.get("amount") != amount or result.get("payment_id") != row.payload["payment_id"]:
+        raise HTTPException(502,"Razorpay refund response does not match the requested payment and amount.")
+    refunds=list(row.payload.get("refunds",[]))
+    refunds.append({"refund_id":result["id"],"amount":result["amount"],"status":result["status"],"created_at":utc_iso()})
+    row.payload={**row.payload,"refunds":refunds,"last_refund_id":result["id"]}
+    db.commit()
+    return result
+
+@app.post("/api/v1/payments/razorpay/webhook")
+async def razorpay_webhook(request:Request,db:Session=Depends(get_db)):
+    raw_body=await request.body()
+    signature=request.headers.get("X-Razorpay-Signature","")
+    event_id=request.headers.get("X-Razorpay-Event-Id","")
+    if not event_id or len(event_id)>160:
+        raise HTTPException(400,"A valid X-Razorpay-Event-Id header is required.")
+    if not verify_razorpay_webhook_signature(raw_body,signature):
+        raise HTTPException(400,"Razorpay webhook signature verification failed.")
+    if db.get(PaymentWebhookEvent,event_id):
+        return {"accepted":True,"idempotent":True,"event_id":event_id}
+    try:
+        event=json.loads(raw_body)
+    except (json.JSONDecodeError,UnicodeDecodeError):
+        raise HTTPException(400,"Webhook body must contain valid JSON.")
+    if not isinstance(event,dict) or not isinstance(event.get("payload",{}),dict):
+        raise HTTPException(400,"Webhook JSON must contain an event object and payload object.")
+    event_type=event.get("event")
+    payment_payload=event["payload"].get("payment",{})
+    entity=payment_payload.get("entity",{}) if isinstance(payment_payload,dict) else {}
+    if not isinstance(entity,dict): entity={}
+    subscription_payload=event["payload"].get("subscription",{})
+    subscription_entity=subscription_payload.get("entity",{}) if isinstance(subscription_payload,dict) else {}
+    if not isinstance(subscription_entity,dict): subscription_entity={}
+    order_id=entity.get("order_id")
+    payment_id=entity.get("id")
+    subscription_id=subscription_entity.get("id")
+    payment_row=None
+    if order_id:
+        rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
+        payment_row=next((row for row in rows if row.payload.get("order_id")==order_id),None)
+    amount_matches = bool(payment_row and entity.get("amount") == payment_row.payload.get("amount") and entity.get("currency") == "INR")
+    if payment_row and event_type in {"payment.captured","order.paid"} and amount_matches:
+        payment_row.payload={**payment_row.payload,"payment_id":payment_id or payment_row.payload.get("payment_id"),"payment_status":"paid","webhook_verified":True,"webhook_event_id":event_id,"verified_at":utc_iso()}
+        payment_row.status="completed"
+    elif payment_row and event_type in {"payment.captured","order.paid"}:
+        payment_row.payload={**payment_row.payload,"payment_id":payment_id,"payment_status":"amount_mismatch","webhook_verified":True,"webhook_event_id":event_id}
+        payment_row.status="review_required"
+    elif payment_row and event_type=="payment.failed":
+        payment_row.payload={**payment_row.payload,"payment_id":payment_id,"payment_status":"failed","webhook_verified":True,"webhook_event_id":event_id}
+        payment_row.status="failed"
+    subscription_row=None
+    if subscription_id:
+        rows=db.scalars(select(Resource).where(Resource.resource_type=="payment_subscription")).all()
+        subscription_row=next((row for row in rows if row.payload.get("subscription_id")==subscription_id),None)
+    subscription_status={"subscription.activated":"active","subscription.charged":"active","subscription.pending":"pending",
+        "subscription.halted":"halted","subscription.cancelled":"cancelled","subscription.completed":"completed",
+        "subscription.paused":"paused","subscription.resumed":"active"}.get(event_type)
+    if subscription_row and subscription_status:
+        subscription_row.status=subscription_status
+        subscription_row.payload={**subscription_row.payload,"subscription_status":subscription_status,"last_event":event_type,
+            "current_start":subscription_entity.get("current_start"),"current_end":subscription_entity.get("current_end"),
+            "charge_at":subscription_entity.get("charge_at"),"paid_count":subscription_entity.get("paid_count"),
+            "remaining_count":subscription_entity.get("remaining_count"),"webhook_event_id":event_id}
+    refund_payload=event["payload"].get("refund",{})
+    refund_entity=refund_payload.get("entity",{}) if isinstance(refund_payload,dict) else {}
+    if not isinstance(refund_entity,dict): refund_entity={}
+    refund_id=refund_entity.get("id")
+    refund_payment_id=refund_entity.get("payment_id")
+    refund_row=None
+    if refund_payment_id:
+        rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
+        refund_row=next((row for row in rows if row.payload.get("payment_id")==refund_payment_id),None)
+    if refund_row and event_type=="refund.processed" and refund_id:
+        refund_records=list(refund_row.payload.get("refunds",[]))
+        known_refund=next((item for item in refund_records if item.get("refund_id")==refund_id),None)
+        if not known_refund or int(known_refund.get("amount",0)) != int(refund_entity.get("amount",-1)):
+            refund_row.status="review_required"
+            refund_row.payload={**refund_row.payload,"payment_status":"refund_mismatch","last_refund_status":"mismatch","last_refund_id":refund_id}
+        else:
+            processed_ids=refund_row.payload.get("processed_refund_ids",[])
+            if refund_id not in processed_ids:
+                refunded=int(refund_row.payload.get("refunded_amount",0))+int(refund_entity.get("amount",0))
+                total=int(refund_row.payload.get("amount",0))
+                refund_status="refunded" if refunded>=total else "partially_refunded"
+                refund_records=[{**item,"status":"processed"} if item.get("refund_id")==refund_id else item for item in refund_records]
+                refund_row.payload={**refund_row.payload,"refunds":refund_records,"refunded_amount":refunded,"processed_refund_ids":[*processed_ids,refund_id],
+                    "payment_status":refund_status,"last_refund_status":"processed"}
+                refund_row.status=refund_status
+    elif refund_row and event_type=="refund.failed":
+        refund_records=[{**item,"status":"failed"} if item.get("refund_id")==refund_id else item for item in refund_row.payload.get("refunds",[])]
+        refund_row.payload={**refund_row.payload,"refunds":refund_records,"last_refund_status":"failed","last_refund_id":refund_id}
+    db.add(PaymentWebhookEvent(event_id=event_id,event_type=event_type or "unknown",order_id=order_id,payment_id=payment_id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return {"accepted":True,"idempotent":True,"event_id":event_id}
+    return {"accepted":True,"idempotent":False,"matched_order":bool(payment_row),"matched_subscription":bool(subscription_row),"matched_refund_payment":bool(refund_row),"amount_matches":amount_matches,"event":event_type}
+
+@app.post("/api/v1/engineering/run-python")
+def engineering_run_python(body:SandboxRunRequest, _=Depends(require_local_access)):
+    try:
+        return run_python([item.model_dump() for item in body.files], body.entrypoint, body.stdin, body.timeout_seconds)
+    except SandboxUnavailable as exc:
+        raise HTTPException(503, str(exc))
+    except SandboxInputError as exc:
+        raise HTTPException(422, str(exc))
+
+@app.get("/api/v1/engineering/challenges")
+def engineering_challenges(_=Depends(require_local_access)):
+    from app.challenges import public_challenges
+    return public_challenges()
+
+@app.post("/api/v1/engineering/challenges/{challenge_id}/assess")
+def engineering_assess_challenge(challenge_id:str,body:ChallengeAssessmentRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+    from app.challenges import PYTHON_CHALLENGES
+    challenge=PYTHON_CHALLENGES.get(challenge_id)
+    if not challenge: raise HTTPException(404,"Coding challenge not found.")
+    results=[]
+    for index,test_case in enumerate(challenge["tests"],start=1):
+        try:
+            run=run_python([item.model_dump() for item in body.files],body.entrypoint,test_case["stdin"],timeout=5)
+        except SandboxUnavailable as exc:
+            raise HTTPException(503,str(exc))
+        except SandboxInputError as exc:
+            raise HTTPException(422,str(exc))
+        actual=run.get("stdout","").strip()
+        expected=test_case["expected"].strip()
+        passed=run.get("status")=="passed" and actual==expected
+        results.append({"case":index,"label":test_case["label"],"passed":passed,"runner_status":run.get("status"),
+            "actual_output":actual,"stderr":run.get("stderr","")[:2000],"timed_out":run.get("timed_out",False)})
+    passed_count=sum(1 for result in results if result["passed"])
+    score=round(passed_count/len(results)*100)
+    result={"challenge_id":challenge_id,"title":challenge["title"],"status":"passed" if passed_count==len(results) else "needs_revision",
+        "score":score,"passed_cases":passed_count,"total_cases":len(results),"results":results,
+        "assessment_mode":"docker-isolated-hidden-test-suite","limitation":"This score reflects only the listed challenge test suite; it is not a full code-quality, security or correctness proof."}
+    db.add(Resource(resource_type="assessment",title=f"Python challenge: {challenge['title']}",status="completed" if score==100 else "needs_revision",payload=result))
+    db.commit()
+    return result
+
+@app.post("/api/v1/academy/tutor/feedback")
+def academy_tutor_feedback(body:TutorFeedbackRequest, db:Session=Depends(get_db), _=Depends(require_local_access)):
+    try:
+        node = academy_get_node(db, body.skill_id)
+        if not node.payload.get("unlocked"):
+            raise HTTPException(409, "This skill is still locked.")
+        from app.llm import model_is_configured, ModelProviderError
+        if model_is_configured():
+            try:
+                result = model_tutor_feedback({"id":node.id,"title":node.title,"objective":node.payload.get("objective"),
+                    "stage_guidance":node.payload.get("stage_content",{}).get(body.stage)}, body.stage, body.response)
+            except ModelProviderError as exc:
+                raise HTTPException(502, str(exc))
+        else:
+            result = adaptive_tutor_feedback({"id": node.id}, body.stage, body.response)
+        return result
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+@app.get("/api/v1/implementation")
+def implementation(_=Depends(require_local_access)):
+    rows=[
+      (1,"Foundation","implemented","Local app, configuration, persistence, API and frontend shell."),
+      (2,"Personal AI Kernel","local-plus-optional-model","Persistent conversations, memory retrieval, deterministic fallback and optional structured model chat grounded in recent history and retrieved memories."),
+      (3,"Companion & Voice","rigged-3d-runtime-dependent","Three.js procedural/GLB viewport, Blender profile-driven weighted armature, finger chains, facial expression/viseme/blink shape keys, named gesture NLA actions, audio/browser speech viseme playback and speech-cue events; Blender asset inspection and external TTS remain target-runtime QA."),
+      (4,"Agent Registry & Autonomous Execution","permission-scoped-local-tools","Role-based specialist planning, checkpointed sequential missions, optional typed model artifacts, read-only retrieval tools, permission-scoped workspace task/course/draft creation and persisted tool execution audit records; no arbitrary shell or unapproved external side effects."),
+      (5,"Dynamic Workspaces","local-task-board","Persistent workspace records, workspace-linked task creation/listing/status transitions, priority metadata and a dedicated four-column task board."),
+      (6,"Learning & Academy","automated-assessment-bridged","Persistent skill trees, ordered evidence stages, project submissions, manual rubric review, prerequisite unlocking, Markdown export, deterministic/model coaching and linked hidden-test Engineering Arena assessments that gate Practice and project submission."),
+      (7,"Daily Feed & Technology Intelligence","rss-provider-credentialless","Finite 12-category daily feed plus seven allowlisted official developer RSS sources, 30-minute cache, bounded parsing and stale-cache fallback."),
+      (8,"Engineering Lab","docker-sandbox-gated","Docker-isolated Python runner plus five server-side challenge suites with automated hidden-case assessment; Docker/image required."),
+      (9,"Creator & Content Production","editorial-workflow","Dedicated content editor, persistent revisions, guarded draft/review/ready/published/archived transitions, and explicit-confirmation GitHub learning-journey publishing; social-platform publishing remains credential-gated/deferred."),
+      (10,"Platform Integrations","github-oauth-credential-gated","GitHub OAuth with signed one-time state and encrypted token persistence; additional providers remain deferred."),
+      (11,"Monetization & Business Intelligence","credential-gated-payment-flow","Razorpay one-time orders, merchant-plan subscriptions, explicit-confirmation cancellation/refunds, provider-side amount checks and signed database-idempotent payment/subscription/refund webhook reconciliation; invoicing remains deferred."),
+      (12,"Analytics & Personal Growth","implemented-with-trends","Resource aggregation, goals, memories, explicit-date activity trends and low-confidence moving-average projection."),
+      (13,"Proactive Intelligence","implemented-local-scheduler","Due reminder polling and notification materialization."),
+      (14,"Security, Reliability & Quality","hardened-local-baseline","Production fail-closed configuration checks, request limits, process-local rate limiting, security headers and validation; identity/RBAC, shared throttling and independent audit remain required."),
+      (15,"Character Studio & Animation","blender-3d-renderer-plus-optional-runtimes","Persistent character identity/versioning, reference uploads, optional local Diffusers image generation, per-character voice profiles, eSpeak/Piper speech, estimated generated-TTS cues plus optional Montreal Forced Aligner transcript-to-audio phone intervals, multi-speaker scripts, editable/versioned timelines, per-speaker Blender rigged 3D MP4 rendering with gesture/face animation, FFmpeg audio/subtitle assembly, custom dimensions/FPS, GLB export and explicit 2D portrait fallback. Blender/TTS/model weights/MFA require target-runtime QA."),
+      (16,"Engineering Arena","multi-track-learning-and-evaluation","Ten engineering tracks, 64 curated scenarios (33 DSA), 20-topic DSA progression tree, C/Python/JavaScript/SQL runners, hidden tests, Docker-isolated C/Python/Node execution, SQL read-only runner, persisted attempts, weighted evaluation rubric with static heuristics and optional model advisory, one-time XP/achievements, pattern reasoning, daily challenge streaks, timed closed-book interview sessions, hints, pseudocode, flowcharts, visual traces, speech-synchronized code/step cues and specialized workspaces. Docker and visual runtime QA remain external."),
+      (17,"Mission Control, Project Forge & Proof of Skill","local-persistent-workflows","Template-based engineering missions with guarded lifecycle/review, project workspaces with milestones and deployment gates, intent-to-project roadmap generation, evidence aggregation, career skill-gap comparison, portfolio export and explicitly single-user team-role simulation."),
+      (18,"Learning-to-Proof Assessment Bridge","implemented-local-verified","Academy skill nodes link to Engineering Arena hidden-test challenges; accepted attempts are verified against the exact linked problem and recorded as Practice evidence before the learner can submit the practical project."),
+      (19,"Production Security Hardening","implemented-config-validated","Production fail-closed configuration, trusted-host and HTTPS middleware, streamed request-size limiting, browser security headers, PostgreSQL TLS requirement, bounded runtime limits and credential completeness validation. Shared multi-worker rate limiting and independent penetration testing remain external release requirements."),
+      (20,"Engineering Curriculum Expansion","implemented-local-verified","Sixty curated engineering challenges across ten tracks and eleven Academy paths, including one dedicated skill tree per track plus the integrated full-stack path."),
+      (21,"Interactive Engineering Workspaces","implemented-local-verified","Track-specific weighted assessment, post-attempt editorial gating, interactive algorithm visualizer, isolated frontend preview/console, local ML training lab, RAG chunking/retrieval evaluator and system-design canvas."),
+    ]
+    return [{"phase":n,"name":name,"status":status,"note":note} for n,name,status,note in rows]

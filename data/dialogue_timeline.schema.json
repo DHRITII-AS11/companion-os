@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Companion Character Dialogue Timeline",
+  "type": "object",
+  "required": ["segments", "editable_fields"],
+  "properties": {
+    "segments": {"type": "array", "items": {"type": "object", "required": ["speaker", "text", "emotion", "gesture", "scene", "character_id", "start", "end", "duration", "audio_file"], "properties": {
+      "speaker": {"type": "string"}, "text": {"type": "string"}, "emotion": {"type": "string"}, "gesture": {"type": "string"}, "scene": {"type": "string"}, "character_id": {"type": "string"}, "start": {"type": "number", "minimum": 0}, "end": {"type": "number", "minimum": 0}, "duration": {"type": "number", "minimum": 0}, "audio_file": {"type": "string"}
+    }}},
+    "editable_fields": {"type": "array", "items": {"type": "string"}, "default": ["start", "end", "emotion", "gesture", "speaker", "text"]}
+  }
+}

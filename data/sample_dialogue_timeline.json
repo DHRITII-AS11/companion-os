@@ -1,0 +1,7 @@
+{
+  "segments": [
+    {"speaker":"Arjun","text":"Let's explore how computers work, one idea at a time.","emotion":"serious","gesture":"presenting","scene":"Learning studio","character_id":"demo-arjun","start":3.02,"end":6.61,"duration":3.59,"audio_file":"audio/line_001.wav"},
+    {"speaker":"Mira","text":"Great! Let's get started!","emotion":"excited","gesture":"presenting","scene":"Learning studio","character_id":"demo-mira","start":6.61,"end":8.94,"duration":2.33,"audio_file":"audio/line_002.wav"}
+  ],
+  "editable_fields": ["start","end","emotion","gesture","speaker","text"]
+}

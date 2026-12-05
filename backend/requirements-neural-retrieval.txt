@@ -1,0 +1,4 @@
+# Optional local learned-embedding retrieval.
+# Set COMPANION_EMBEDDING_MODEL to an already-downloaded local model directory.
+sentence-transformers>=3.0,<6
+numpy>=1.26,<3

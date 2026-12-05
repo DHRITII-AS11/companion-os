@@ -1,0 +1,16 @@
+# Optional Character Studio runtime. Install on the target machine as needed.
+cairosvg>=2.7,<3
+python-multipart>=0.0.9,<1
+Pillow>=10,<12
+# Local text-to-image / image-to-image character and background generation.
+torch>=2.2
+diffusers>=0.30,<1
+transformers>=4.44,<5
+accelerate>=0.33,<2
+safetensors>=0.4,<1
+# Local phonemization for improved estimated viseme cues.
+phonemizer>=3.2,<4
+# Optional neural TTS command-line runtime; supply compatible voice model files.
+piper-tts>=1.2,<2
+# Montreal Forced Aligner is installed separately as a local CLI runtime.
+# Configure COMPANION_MFA_DICTIONARY and COMPANION_MFA_ACOUSTIC_MODEL after installation.
