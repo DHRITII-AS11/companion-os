@@ -368,3 +368,83 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
     transition:none!important;
   }
 }
+
+
+/* Overview v2 — card-first Learn / Engineer / Create / Earn workspace */
+.overview-welcome{
+ display:flex;align-items:center;justify-content:space-between;gap:28px;
+ padding:clamp(25px,3vw,38px);margin-bottom:25px;overflow:hidden;position:relative;
+ background:radial-gradient(ellipse at 88% 8%,rgba(185,133,165,.18),transparent 36%),
+ linear-gradient(115deg,rgba(49,37,54,.94),rgba(34,27,42,.82));
+ border:1px solid rgba(232,201,213,.17);border-radius:22px;
+}
+.overview-welcome:after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(110deg,transparent 48%,rgba(232,201,213,.035));}
+.overview-welcome>div{position:relative;z-index:1}
+.overview-welcome h2{font-size:clamp(30px,3.2vw,43px);line-height:1.08;letter-spacing:-1.8px;margin:13px 0}
+.overview-welcome h2 em{font-style:normal;color:var(--sg-blush,#E8C9D5)}
+.overview-welcome p{max-width:590px;color:var(--sg-muted);font-size:12px;line-height:1.8;margin:0}
+.overview-welcome-actions{display:flex;flex-direction:column;align-items:stretch;gap:9px;min-width:175px}
+.overview-welcome-actions .text-button{justify-content:center}
+.overview-section-head{display:flex;justify-content:space-between;align-items:end;margin:28px 0 14px}
+.overview-section-head h2{font-size:21px;letter-spacing:-.6px;margin:5px 0}
+.overview-section-head p{font-size:11px;color:var(--sg-muted);margin:4px 0}
+.growth-pillar-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.growth-pillar{
+ text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:10px;
+ min-width:0;min-height:218px;padding:19px;border-radius:17px;
+ border:1px solid var(--sg-line);background:var(--sg-panel);
+ -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+ color:var(--sg-text);cursor:pointer;box-shadow:var(--sg-shadow);
+ transition:transform 200ms cubic-bezier(.2,.75,.25,1),border-color 200ms ease,box-shadow 200ms ease;
+}
+.growth-pillar:hover{transform:translateY(-3px);border-color:rgba(185,133,165,.38);box-shadow:0 16px 38px rgba(0,0,0,.15)}
+.growth-pillar:active{transform:translateY(-1px) scale(.99)}
+.growth-pillar .pillar-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:rgba(185,133,165,.13);color:var(--sg-rose)}
+.growth-pillar .pillar-label{font-size:8px;letter-spacing:1.6px;color:var(--sg-muted)}
+.growth-pillar>b{font:650 15px Manrope,sans-serif;letter-spacing:-.25px}
+.growth-pillar>p{font-size:10px;line-height:1.7;color:var(--sg-muted);margin:0;flex:1}
+.growth-pillar .pillar-link{display:flex;align-items:center;gap:5px;color:var(--sg-rose);font-size:9px;font-weight:650}
+.growth-pillar.engineer .pillar-icon{color:var(--sg-lavender,#AAA0CB);background:rgba(170,160,203,.13)}
+.growth-pillar.create .pillar-icon{color:var(--sg-blush,#E8C9D5);background:rgba(232,201,213,.1)}
+.growth-pillar.earn .pillar-icon{color:var(--sg-sage,#A8C8B8);background:rgba(168,200,184,.12)}
+.overview-work-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(290px,.8fr);gap:14px;margin-top:16px;align-items:stretch}
+.overview-mission,.overview-goals{padding:22px;border-radius:18px}
+.card-heading{display:flex;justify-content:space-between;align-items:center;gap:15px}
+.card-heading h3{font:650 17px Manrope,sans-serif;margin:5px 0 0;letter-spacing:-.4px}
+.soft-status{display:flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid var(--sg-line);border-radius:20px;font-size:8px;letter-spacing:1px;color:var(--sg-muted)}
+.soft-status i{width:6px;height:6px;border-radius:50%;background:var(--sg-sage,#A8C8B8)}
+.mission-intro,.overview-goals>p{font-size:10px;color:var(--sg-muted);line-height:1.7;margin:12px 0}
+.mission-steps{display:grid;gap:5px}
+.mission-steps button,.goal-shortcuts button{
+ display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+ padding:11px 9px;border:1px solid transparent;border-radius:11px;
+ background:rgba(255,255,255,.025);color:var(--sg-text);cursor:pointer;
+ transition:background 180ms ease,border-color 180ms ease,transform 180ms ease;
+}
+.mission-steps button:hover,.goal-shortcuts button:hover{background:rgba(185,133,165,.08);border-color:var(--sg-line);transform:translateX(2px)}
+.step-number{display:grid;place-items:center;flex:0 0 29px;height:29px;border-radius:9px;background:rgba(185,133,165,.12);color:var(--sg-rose);font-size:9px}
+.mission-steps button>span:nth-child(2),.goal-shortcuts button>span:nth-child(2){display:grid;gap:3px;flex:1}
+.mission-steps b,.goal-shortcuts b{font-size:10px}
+.mission-steps small,.goal-shortcuts small{font-size:9px;color:var(--sg-muted)}
+.mission-steps button>svg,.goal-shortcuts button>svg{color:var(--sg-muted)}
+.mission-cta{margin-top:12px}
+.overview-goals{display:flex;flex-direction:column}
+.overview-goals>.card-heading>svg{color:var(--sg-rose)}
+.goal-shortcuts{display:grid;gap:6px;margin-top:7px}
+.goal-shortcut-icon{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:rgba(170,160,203,.12);color:var(--sg-lavender,#AAA0CB)}
+.overview-section-head.compact{margin-top:30px}
+.overview-stats{margin:0 0 15px}
+.overview-loop{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:19px 22px;border-radius:17px}
+.overview-loop h3{font:650 15px Manrope,sans-serif;margin:5px 0}
+.overview-loop p{font-size:9px;color:var(--sg-muted);margin:0}
+.growth-loop-steps{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.growth-loop-steps span{padding:8px 11px;border:1px solid var(--sg-line);border-radius:10px;background:rgba(185,133,165,.07);font-size:9px;color:var(--sg-text)}
+.growth-loop-steps svg{color:var(--sg-rose);opacity:.75}
+:root[data-theme="sakura-day"] .overview-welcome{background:radial-gradient(ellipse at 88% 8%,rgba(185,133,165,.2),transparent 36%),linear-gradient(115deg,rgba(255,249,252,.95),rgba(244,238,242,.88))}
+:root[data-theme="sakura-day"] .overview-welcome h2 em{color:#9f6f91}
+:root[data-theme="sakura-day"] .growth-pillar,:root[data-theme="sakura-day"] .overview-mission,:root[data-theme="sakura-day"] .overview-goals,:root[data-theme="sakura-day"] .overview-loop{background:rgba(255,249,252,.78)}
+:root[data-theme="sakura-day"] .mission-steps button,:root[data-theme="sakura-day"] .goal-shortcuts button{background:rgba(120,90,115,.035)}
+@media(max-width:1120px){.growth-pillar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-work-grid{grid-template-columns:minmax(0,1fr) minmax(260px,.9fr)}}
+@media(max-width:820px){.overview-welcome{align-items:flex-start;flex-direction:column}.overview-welcome-actions{flex-direction:row;flex-wrap:wrap;width:100%}.overview-work-grid{grid-template-columns:1fr}.overview-loop{align-items:flex-start;flex-direction:column}.growth-loop-steps{justify-content:flex-start}}
+@media(max-width:520px){.growth-pillar-grid{grid-template-columns:1fr 1fr;gap:8px}.growth-pillar{padding:13px;min-height:205px;gap:8px}.growth-pillar>b{font-size:13px}.growth-pillar>p{font-size:9px}.overview-welcome{padding:21px}.overview-welcome h2{font-size:31px}.overview-welcome-actions>*{flex:1}.overview-mission,.overview-goals{padding:16px}.growth-loop-steps{gap:6px}.growth-loop-steps span{padding:7px 8px;font-size:8px}}
