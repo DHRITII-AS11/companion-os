@@ -106,11 +106,11 @@ def test_activity_feed_merges_legacy_and_normalized_by_event_time():
     now = datetime.now(timezone.utc)
     with SessionLocal() as db:
         # Insert old legacy rows last to prove row ID is not a reliable time order.
-        db.add(Resource(resource_type="activity_event", title="newest legacy", payload={
+        db.add(Resource(owner_id="local", resource_type="activity_event", title="newest legacy", payload={
             "source": "academy", "activity_type": "lesson", "action": "legacy_newest",
             "outcome": "completed", "occurred_at": (now - timedelta(minutes=1)).isoformat(),
         }))
-        db.add(Resource(resource_type="activity_event", title="older legacy", payload={
+        db.add(Resource(owner_id="local", resource_type="activity_event", title="older legacy", payload={
             "source": "academy", "activity_type": "lesson", "action": "legacy_older",
             "outcome": "completed", "occurred_at": (now - timedelta(days=2)).isoformat(),
         }))
