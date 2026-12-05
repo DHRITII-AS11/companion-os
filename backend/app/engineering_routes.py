@@ -8,6 +8,7 @@ from app.db import get_db
 from app.security import require_local_access
 from app import engineering_arena as arena
 from app.sandbox import SandboxUnavailable, SandboxInputError
+from app.daily_os_intelligence import emit_activity_event
 
 router = APIRouter(prefix="/api/v1/engineering-arena", tags=["Engineering Arena"])
 
@@ -83,7 +84,20 @@ def run_code(body: RunRequest, _=Depends(require_local_access)):
 
 @router.post("/submit")
 def submit_code(body: SubmitRequest, db: Session = Depends(get_db), _=Depends(require_local_access)):
-    try: return arena.submit_solution(db, body.problem_id, body.language, body.code, body.explanation, body.approach)
+    try:
+        result = arena.submit_solution(db, body.problem_id, body.language, body.code, body.explanation, body.approach)
+        problem = arena.PROBLEMS[body.problem_id]
+        evaluation = result.get("evaluation", {})
+        emit_activity_event(
+            db, source="engineering_arena", activity_type="coding_problem",
+            action="solution_submitted", outcome="passed" if result.get("status") == "accepted" else "failed" if result.get("status") in {"wrong_answer", "runtime_or_compile_error"} else "submitted",
+            skill_tags=list(dict.fromkeys([*problem.get("prerequisites", []), *problem.get("patterns", []), problem.get("track_id", "engineering")]))[:20],
+            score=result.get("functional_score", result.get("score")),
+            difficulty=problem.get("difficulty", "unknown"),
+            evidence_ref=f"engineering-attempt:{result.get('attempt_id')}",
+        )
+        db.commit()
+        return result
     except ValueError as exc: raise HTTPException(422, str(exc))
     except SandboxInputError as exc: raise HTTPException(422, str(exc))
     except SandboxUnavailable as exc: raise HTTPException(503, str(exc))
