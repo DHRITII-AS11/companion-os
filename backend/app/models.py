@@ -10,7 +10,7 @@ class Resource(Base):
     __tablename__ = "resources"
     __table_args__ = (Index("ix_resource_type_updated", "resource_type", "updated_at"), Index("ix_resources_owner_type", "owner_id", "resource_type"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str | None] = mapped_column(ForeignKey("user_identities.id"), nullable=True, index=True)
+    owner_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     resource_type: Mapped[str] = mapped_column(String(48), index=True)
     title: Mapped[str] = mapped_column(String(240))
     status: Mapped[str] = mapped_column(String(32), default="active")
