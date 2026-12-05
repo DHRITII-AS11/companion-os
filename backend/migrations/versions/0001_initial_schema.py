@@ -1,4 +1,4 @@
-"""Create the initial Companion OS schema.
+"""Create the foundational Companion OS schema.
 
 Revision ID: 0001_initial_schema
 Revises:
@@ -12,11 +12,27 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
+# These tables have dedicated versioned migrations. Keeping them out of the
+# baseline prevents a fresh upgrade from pre-creating objects that later
+# revisions must create, while create_all still adopts older local schemas.
+LATER_MIGRATIONS = {
+    "daily_activity_events",
+    "daily_activity_consent",
+    "daily_activity_consent_history",
+}
+
 
 def upgrade() -> None:
-    # Metadata create_all is idempotent and also adopts existing local databases.
-    Base.metadata.create_all(bind=op.get_bind())
+    foundational_tables = [
+        table for name, table in Base.metadata.tables.items()
+        if name not in LATER_MIGRATIONS
+    ]
+    Base.metadata.create_all(bind=op.get_bind(), tables=foundational_tables)
 
 
 def downgrade() -> None:
-    Base.metadata.drop_all(bind=op.get_bind())
+    foundational_tables = [
+        table for name, table in Base.metadata.tables.items()
+        if name not in LATER_MIGRATIONS
+    ]
+    Base.metadata.drop_all(bind=op.get_bind(), tables=list(reversed(foundational_tables)))
