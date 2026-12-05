@@ -235,7 +235,7 @@ def delete_lesson(course_id: int, lesson_id: int, db: Session = Depends(get_db),
 
 
 @router.post("/{course_id}/lessons/{lesson_id}/complete")
-def complete_lesson(course_id: int, lesson_id: int, body: LessonComplete, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def complete_lesson(course_id: int, lesson_id: int, body: LessonComplete, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     lesson = lesson_row(db, course_id, lesson_id)
     if len(body.reflection.strip()) < 30: raise HTTPException(422, "Learning reflection must contain at least 30 non-whitespace characters")
     progress = db.scalar(select(Resource).where(Resource.resource_type == "lesson_progress", Resource.payload["lesson_id"].as_integer() == lesson_id).order_by(Resource.updated_at.desc()))
@@ -260,6 +260,7 @@ def complete_lesson(course_id: int, lesson_id: int, body: LessonComplete, db: Se
             difficulty=lesson.payload.get("difficulty", "unknown"),
             evidence_ref=f"academy:course:{course_id}:lesson:{lesson_id}:v{lesson.payload.get('version', 1)}",
             idempotency_key=f"academy:lesson:{course_id}:{lesson_id}:v{lesson.payload.get('version', 1)}:completed",
+            owner_id=principal["user_id"],
         )
     db.commit(); db.refresh(progress)
     return {"lesson_id": lesson_id, "status": progress.status, "verification": payload["verification"], "completed_at": stamp,
