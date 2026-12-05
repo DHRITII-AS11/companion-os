@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Resource
 from app.security import require_local_access
+from app.daily_os_intelligence import emit_activity_event
 
 router = APIRouter(prefix="/api/v1/academy/courses", tags=["Academy Course Repository"])
 
@@ -238,6 +239,7 @@ def complete_lesson(course_id: int, lesson_id: int, body: LessonComplete, db: Se
     lesson = lesson_row(db, course_id, lesson_id)
     if len(body.reflection.strip()) < 30: raise HTTPException(422, "Learning reflection must contain at least 30 non-whitespace characters")
     progress = db.scalar(select(Resource).where(Resource.resource_type == "lesson_progress", Resource.payload["lesson_id"].as_integer() == lesson_id).order_by(Resource.updated_at.desc()))
+    already_completed = bool(progress and progress.status == "completed" and progress.payload.get("lesson_version") == lesson.payload.get("version", 1))
     stamp = now(); payload = {"course_id": course_id, "lesson_id": lesson_id, "lesson_version": lesson.payload.get("version", 1),
                               "reflection": body.reflection.strip(), "confidence": body.confidence,
                               "verification": "learner-reflection-self-report", "completed_at": stamp, "updated_at": stamp}
@@ -245,6 +247,19 @@ def complete_lesson(course_id: int, lesson_id: int, body: LessonComplete, db: Se
         progress.status = "completed"; progress.payload = payload
     else:
         progress = Resource(resource_type="lesson_progress", title=f"Completed: {lesson.title}", status="completed", payload=payload); db.add(progress)
+    if not already_completed:
+        tags = list(dict.fromkeys(
+            str(tag).strip().casefold()
+            for tag in [*lesson.payload.get("skill_tags", []), *lesson.payload.get("prerequisites", [])]
+            if str(tag).strip()
+        ))[:20]
+        emit_activity_event(
+            db, source="academy", activity_type="lesson", action="lesson_completed",
+            outcome="completed", skill_tags=tags,
+            duration_seconds=int(lesson.payload.get("estimated_minutes", 20)) * 60,
+            difficulty=lesson.payload.get("difficulty", "unknown"),
+            evidence_ref=f"academy:course:{course_id}:lesson:{lesson_id}:v{lesson.payload.get('version', 1)}",
+        )
     db.commit(); db.refresh(progress)
     return {"lesson_id": lesson_id, "status": progress.status, "verification": payload["verification"], "completed_at": stamp,
             "course": course_view(db, course_row(db, course_id))}
