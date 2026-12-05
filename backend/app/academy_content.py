@@ -259,6 +259,7 @@ def complete_lesson(course_id: int, lesson_id: int, body: LessonComplete, db: Se
             duration_seconds=int(lesson.payload.get("estimated_minutes", 20)) * 60,
             difficulty=lesson.payload.get("difficulty", "unknown"),
             evidence_ref=f"academy:course:{course_id}:lesson:{lesson_id}:v{lesson.payload.get('version', 1)}",
+            idempotency_key=f"academy:lesson:{course_id}:{lesson_id}:v{lesson.payload.get('version', 1)}:completed",
         )
     db.commit(); db.refresh(progress)
     return {"lesson_id": lesson_id, "status": progress.status, "verification": payload["verification"], "completed_at": stamp,
