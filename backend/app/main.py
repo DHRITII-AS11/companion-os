@@ -64,12 +64,17 @@ def seed_data(db: Session):
 logger = logging.getLogger("companion.scheduler")
 
 async def scheduler_loop():
+    # Retention is a daily maintenance task, not a per-reminder polling task.
+    last_retention_date = None
     while True:
         try:
             with SessionLocal() as db:
-                from app.daily_os_intelligence import purge_expired_activity_events
-                purge_expired_activity_events(db)
-                now=datetime.now(timezone.utc).isoformat()
+                now_dt = datetime.now(timezone.utc)
+                if last_retention_date != now_dt.date():
+                    from app.daily_os_intelligence import purge_expired_activity_events
+                    purge_expired_activity_events(db, now=now_dt)
+                    last_retention_date = now_dt.date()
+                now=now_dt.isoformat()
                 reminders=db.scalars(select(Resource).where(Resource.resource_type=="reminder",Resource.status=="active")).all()
                 for reminder in reminders:
                     if reminder.payload.get("due_at") and reminder.payload["due_at"]<=now and not reminder.payload.get("notified"):
