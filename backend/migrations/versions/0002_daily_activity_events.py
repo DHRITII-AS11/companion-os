@@ -97,3 +97,20 @@ def upgrade() -> None:
                 recorded_at=recorded_stamp,
                 schema_version=int(payload.get("schema_version", 1)),
             ))
+
+
+def downgrade() -> None:
+    """Remove the normalized event store; legacy Resource rows remain intact."""
+    bind = op.get_bind()
+    if "daily_activity_events" not in inspect(bind).get_table_names():
+        return
+    existing = {item["name"] for item in inspect(bind).get_indexes("daily_activity_events")}
+    for name in (
+        "ix_daily_activity_occurred",
+        "ix_daily_activity_source_type",
+        "ix_daily_activity_outcome",
+        "ix_daily_activity_events_occurred_at",
+    ):
+        if name in existing:
+            op.drop_index(name, table_name="daily_activity_events")
+    op.drop_table("daily_activity_events")
