@@ -132,32 +132,40 @@ def _event_view(row: ActivityEvent) -> dict:
 
 
 def _activity_events(db: Session, cutoff: datetime, limit: int = 5000) -> list[dict]:
-    # Revocation immediately disables behavioural reads as well as new collection.
+    """Return the newest events across normalized and legacy stores without starving either.
+
+    Legacy timestamps live in JSON, so they cannot be portably filtered or ordered in
+    SQL across the supported SQLite/PostgreSQL dialects. Read the transitional legacy
+    set, normalize timestamps, then perform one stable merge before applying the limit.
+    """
     if not activity_collection_enabled(db):
         return []
+    bounded_limit = max(1, min(int(limit), 5000))
     rows = db.scalars(
         select(ActivityEvent)
         .where(ActivityEvent.occurred_at >= cutoff)
         .order_by(ActivityEvent.occurred_at.desc(), ActivityEvent.id.desc())
-        .limit(limit)
+        .limit(bounded_limit)
     ).all()
     events = [_event_view(row) for row in rows]
     legacy = db.scalars(
         select(Resource).where(Resource.resource_type == "activity_event")
-        .order_by(Resource.id.desc()).limit(limit)
     ).all()
     for row in legacy:
         payload = row.payload or {}
         try:
             stamp = datetime.fromisoformat(str(payload.get("occurred_at", "")).replace("Z", "+00:00"))
-        except ValueError:
+        except (TypeError, ValueError):
             continue
         if stamp.tzinfo is None:
             stamp = stamp.replace(tzinfo=timezone.utc)
         if stamp >= cutoff:
-            events.append({**payload, "id": f"legacy-{row.id}"})
-    events.sort(key=lambda item: str(item.get("occurred_at", "")), reverse=True)
-    return events[:limit]
+            events.append({**payload, "id": f"legacy-{row.id}", "occurred_at": stamp.isoformat()})
+    events.sort(
+        key=lambda item: (str(item.get("occurred_at", "")), str(item.get("id", ""))),
+        reverse=True,
+    )
+    return events[:bounded_limit]
 
 
 
