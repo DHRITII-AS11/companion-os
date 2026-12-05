@@ -1,0 +1,351 @@
+"""Behaviour-aware Daily OS intelligence APIs.
+
+The first vertical slice establishes privacy-conscious activity evidence, learner-state
+aggregation and explainable next-best-action recommendations. It deliberately avoids
+claiming mastery from clicks or time-on-platform.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import Resource
+from app.security import require_local_access
+
+router = APIRouter(prefix="/api/v1/daily-os", tags=["Daily OS Intelligence"])
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso_now() -> str:
+    return utc_now().isoformat()
+
+
+def _resource(db: Session, kind: str, item_id: int) -> Resource:
+    row = db.get(Resource, item_id)
+    if row is None or row.resource_type != kind:
+        raise HTTPException(404, f"{kind.replace('_', ' ').title()} not found")
+    return row
+
+
+def _view(row: Resource) -> dict:
+    return {
+        "id": row.id,
+        "title": row.title,
+        "status": row.status,
+        **(row.payload or {}),
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+class LearnerProfileInput(BaseModel):
+    display_name: str | None = Field(default=None, max_length=80)
+    experience_level: Literal["beginner", "intermediate", "advanced", "exploring"] = "beginner"
+    interests: list[str] = Field(default_factory=list, max_length=30)
+    preferred_learning_modes: list[Literal["reading", "video", "guided", "practice", "project", "challenge", "discussion"]] = Field(default_factory=list, max_length=7)
+    available_minutes_per_day: int = Field(default=90, ge=15, le=960)
+    available_days: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4, 5, 6], max_length=7)
+    constraints: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("interests", "constraints")
+    @classmethod
+    def clean_strings(cls, values: list[str]) -> list[str]:
+        cleaned = list(dict.fromkeys(v.strip()[:80] for v in values if v.strip()))
+        return cleaned
+
+
+class GoalInput(BaseModel):
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(default="", max_length=1200)
+    target_date: datetime | None = None
+    priority: Literal["low", "normal", "high", "critical"] = "normal"
+    skill_tags: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("skill_tags")
+    @classmethod
+    def clean_tags(cls, values: list[str]) -> list[str]:
+        return list(dict.fromkeys(v.strip().casefold()[:64] for v in values if v.strip()))
+
+
+class ActivityEventInput(BaseModel):
+    source: Literal["academy", "quiz", "code_practice", "engineering_arena", "project_forge", "creative_zone", "knowledge_library", "companion", "daily_os", "external"]
+    activity_type: Literal["lesson", "course", "quiz", "coding_problem", "challenge", "project", "creative_work", "reading", "revision", "conversation", "planning", "focus_session", "other"]
+    action: str = Field(min_length=2, max_length=100)
+    outcome: Literal["started", "completed", "passed", "failed", "abandoned", "reviewed", "submitted"] = "completed"
+    skill_tags: list[str] = Field(default_factory=list, max_length=20)
+    duration_seconds: int | None = Field(default=None, ge=0, le=86400)
+    score: float | None = Field(default=None, ge=0, le=100)
+    difficulty: Literal["introductory", "beginner", "intermediate", "advanced", "unknown"] = "unknown"
+    evidence_ref: str | None = Field(default=None, max_length=160)
+    occurred_at: datetime | None = None
+
+    @field_validator("skill_tags")
+    @classmethod
+    def normalize_tags(cls, values: list[str]) -> list[str]:
+        return list(dict.fromkeys(v.strip().casefold()[:64] for v in values if v.strip()))
+
+    @field_validator("occurred_at")
+    @classmethod
+    def require_timezone(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("occurred_at must include a timezone")
+        return value
+
+
+class RecommendationFeedback(BaseModel):
+    feedback: Literal["helpful", "not_relevant", "too_easy", "too_hard", "already_done", "snooze"]
+    note: str = Field(default="", max_length=500)
+
+
+def _profile(db: Session) -> Resource | None:
+    return db.scalar(select(Resource).where(Resource.resource_type == "learner_profile").order_by(Resource.id.asc()))
+
+
+@router.get("/profile")
+def get_profile(db: Session = Depends(get_db), _=Depends(require_local_access)):
+    row = _profile(db)
+    return _view(row) if row else {"configured": False, "experience_level": "beginner", "available_minutes_per_day": 90}
+
+
+@router.put("/profile")
+def save_profile(body: LearnerProfileInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    row = _profile(db)
+    payload = {**body.model_dump(), "configured": True, "updated_at": iso_now()}
+    if row:
+        row.title = body.display_name or "Learner profile"
+        row.payload = payload
+    else:
+        row = Resource(resource_type="learner_profile", title=body.display_name or "Learner profile", status="active", payload=payload)
+        db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _view(row)
+
+
+@router.post("/goals")
+def create_goal(body: GoalInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    target = body.target_date
+    if target and target.tzinfo is None:
+        raise HTTPException(422, "target_date must include a timezone")
+    row = Resource(
+        resource_type="learner_goal",
+        title=body.title,
+        status="active",
+        payload={**body.model_dump(mode="json"), "created_at": iso_now(), "progress": 0},
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return _view(row)
+
+
+@router.get("/goals")
+def list_goals(include_completed: bool = False, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    query = select(Resource).where(Resource.resource_type == "learner_goal")
+    if not include_completed:
+        query = query.where(Resource.status == "active")
+    rows = db.scalars(query.order_by(Resource.updated_at.asc())).all()
+    return [_view(row) for row in rows]
+
+
+@router.post("/activity", status_code=201)
+def record_activity(body: ActivityEventInput, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    """Accept a compact learning signal; never collect raw chat transcripts or source content."""
+    occurred = body.occurred_at or utc_now()
+    payload = body.model_dump(mode="json")
+    payload.update({"occurred_at": occurred.isoformat(), "recorded_at": iso_now(), "schema_version": 1})
+    row = Resource(
+        resource_type="activity_event",
+        title=f"{body.source}:{body.activity_type}:{body.action[:60]}",
+        status="active",
+        payload=payload,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "accepted": True, "occurred_at": occurred.isoformat()}
+
+
+@router.get("/activity")
+def list_activity(
+    days: int = Query(default=30, ge=1, le=365),
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    _=Depends(require_local_access),
+):
+    cutoff = (utc_now() - timedelta(days=days)).isoformat()
+    rows = db.scalars(
+        select(Resource).where(Resource.resource_type == "activity_event").order_by(Resource.id.desc()).limit(limit * 3)
+    ).all()
+    selected = [row for row in rows if (row.payload or {}).get("occurred_at", "") >= cutoff][:limit]
+    return [_view(row) for row in selected]
+
+
+def build_learner_state(db: Session, days: int = 90) -> dict:
+    cutoff = (utc_now() - timedelta(days=days)).isoformat()
+    rows = db.scalars(
+        select(Resource).where(Resource.resource_type == "activity_event").order_by(Resource.id.desc()).limit(5000)
+    ).all()
+    events = [row.payload or {} for row in rows if (row.payload or {}).get("occurred_at", "") >= cutoff]
+    skills: dict[str, dict] = {}
+    sources: dict[str, int] = {}
+    meaningful = 0
+    active_days: set[str] = set()
+    for event in events:
+        source = event.get("source", "unknown")
+        sources[source] = sources.get(source, 0) + 1
+        stamp = str(event.get("occurred_at", ""))[:10]
+        if stamp:
+            active_days.add(stamp)
+        if event.get("outcome") in {"completed", "passed", "failed", "submitted", "reviewed"}:
+            meaningful += 1
+        for tag in event.get("skill_tags", []):
+            state = skills.setdefault(tag, {"assessments": [], "attempts": 0, "completed": 0, "last_activity": None})
+            state["attempts"] += 1
+            if event.get("outcome") in {"completed", "passed", "submitted"}:
+                state["completed"] += 1
+            if event.get("score") is not None:
+                state["assessments"].append(float(event["score"]))
+            if not state["last_activity"] or stamp > state["last_activity"]:
+                state["last_activity"] = stamp
+    skill_views = {}
+    for tag, state in skills.items():
+        scores = state["assessments"]
+        skill_views[tag] = {
+            "assessment_count": len(scores),
+            "average_assessment_score": round(sum(scores) / len(scores), 1) if scores else None,
+            "attempts": state["attempts"],
+            "completed_activities": state["completed"],
+            "last_activity": state["last_activity"],
+            "mastery_status": (
+                "developing" if len(scores) >= 2 and sum(scores) / len(scores) < 65
+                else "promising" if len(scores) >= 2 and sum(scores) / len(scores) >= 80
+                else "insufficient_evidence"
+            ),
+            "confidence": "moderate" if len(scores) >= 3 else "low" if scores else "none",
+        }
+    total_minutes = sum(int(e.get("duration_seconds") or 0) for e in events) // 60
+    return {
+        "window_days": days,
+        "event_count": len(events),
+        "meaningful_activity_count": meaningful,
+        "active_days": len(active_days),
+        "minutes_recorded": total_minutes,
+        "activity_by_source": sources,
+        "skills": skill_views,
+        "evidence_policy": "Time and clicks indicate participation, not mastery. Mastery labels require repeated scored evidence.",
+        "data_quality": "limited" if len(events) < 5 else "emerging" if len(events) < 20 else "established",
+        "generated_at": iso_now(),
+    }
+
+
+@router.get("/learner-state")
+def learner_state(days: int = Query(default=90, ge=7, le=365), db: Session = Depends(get_db), _=Depends(require_local_access)):
+    return build_learner_state(db, days)
+
+
+def _recommend_next(db: Session) -> dict:
+    profile_row = _profile(db)
+    profile = profile_row.payload if profile_row else {}
+    state = build_learner_state(db)
+    goals = db.scalars(
+        select(Resource).where(Resource.resource_type == "learner_goal", Resource.status == "active").order_by(Resource.updated_at.asc())
+    ).all()
+
+    if not profile.get("configured"):
+        return {
+            "action_type": "configure_profile",
+            "title": "Tell Companion OS what you want to achieve",
+            "description": "Set your interests, current experience and realistic daily availability before a personalized plan is created.",
+            "reason": "The system does not yet have enough declared intent to prioritize activities responsibly.",
+            "estimated_minutes": 5,
+            "confidence": "high",
+            "requires_user_confirmation": True,
+        }
+
+    if not goals:
+        return {
+            "action_type": "define_goal",
+            "title": "Choose one meaningful learning or development goal",
+            "description": "Start with one outcome you care about. Companion OS can then break it into skills and activities.",
+            "reason": "Recommendations need a direction; interests alone are not a measurable objective.",
+            "estimated_minutes": 5,
+            "confidence": "high",
+            "requires_user_confirmation": True,
+        }
+
+    skill_gaps = [
+        (tag, info) for tag, info in state["skills"].items()
+        if info["mastery_status"] == "developing"
+    ]
+    if skill_gaps:
+        tag, info = sorted(skill_gaps, key=lambda item: (item[1]["average_assessment_score"], -item[1]["assessment_count"]))[0]
+        return {
+            "action_type": "targeted_practice",
+            "title": f"Strengthen {tag}",
+            "description": f"Complete a short targeted practice set, then reassess the concept. Current evidence shows an average score of {info['average_assessment_score']}% across {info['assessment_count']} assessments.",
+            "reason": "Repeated scored evidence indicates this skill is currently a learning bottleneck.",
+            "skill_tags": [tag],
+            "estimated_minutes": min(30, max(15, profile.get("available_minutes_per_day", 90) // 3)),
+            "confidence": info["confidence"],
+            "requires_user_confirmation": True,
+        }
+
+    if state["event_count"] < 5:
+        return {
+            "action_type": "baseline_diagnostic",
+            "title": "Complete a short baseline activity",
+            "description": "Try a beginner-friendly lesson or diagnostic challenge in one of your selected interests. This gives the system evidence to personalize future recommendations.",
+            "reason": "There is not enough observed participation or assessment evidence to infer your current skill level.",
+            "estimated_minutes": 20,
+            "confidence": "low",
+            "requires_user_confirmation": True,
+        }
+
+    goal = goals[0]
+    tags = (goal.payload or {}).get("skill_tags", [])
+    return {
+        "action_type": "goal_progress",
+        "title": f"Make progress on: {goal.title}",
+        "description": (goal.payload or {}).get("description") or "Choose the next small activity that advances this goal.",
+        "reason": "This action is aligned with your active goal and current learner profile. The system will refine the activity as more assessment evidence arrives.",
+        "skill_tags": tags,
+        "estimated_minutes": min(45, profile.get("available_minutes_per_day", 90)),
+        "confidence": "low" if state["data_quality"] != "established" else "moderate",
+        "requires_user_confirmation": True,
+    }
+
+
+@router.get("/next-action")
+def next_action(db: Session = Depends(get_db), _=Depends(require_local_access)):
+    recommendation = _recommend_next(db)
+    row = Resource(
+        resource_type="daily_recommendation",
+        title=recommendation["title"],
+        status="proposed",
+        payload={**recommendation, "generated_at": iso_now(), "state_snapshot": build_learner_state(db)["data_quality"]},
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"recommendation_id": row.id, **recommendation}
+
+
+@router.post("/recommendations/{recommendation_id}/feedback")
+def recommendation_feedback(recommendation_id: int, body: RecommendationFeedback, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    row = _resource(db, "daily_recommendation", recommendation_id)
+    history = list((row.payload or {}).get("feedback_history", []))
+    history.append({"feedback": body.feedback, "note": body.note.strip(), "recorded_at": iso_now()})
+    row.payload = {**(row.payload or {}), "feedback_history": history[-20:], "latest_feedback": body.feedback}
+    row.status = "dismissed" if body.feedback in {"not_relevant", "already_done"} else "accepted" if body.feedback == "helpful" else "snoozed" if body.feedback == "snooze" else "adjustment_requested"
+    db.commit()
+    return {"recommendation_id": row.id, "status": row.status, "feedback_recorded": True}
