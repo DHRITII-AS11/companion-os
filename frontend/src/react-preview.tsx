@@ -41,7 +41,7 @@ function renderSource(source: string) {
       if (name === "react-dom/client") return { createRoot };
       throw new Error(`Preview import blocked: ${name}`);
     };
-    const execute = new Function("React", "module", "exports", "require", compiled.code);
+    const execute = new Function("React", "module", "exports", "require", compiled.code || "");
     execute(React, module, module.exports, localRequire);
     const Component = module.exports.default || module.exports.App || module.exports;
     if (typeof Component !== "function") {
