@@ -144,3 +144,48 @@ def test_idempotency_keys_are_unique_per_principal_not_globally():
             emit_activity_event(db, owner_id="alice", source="academy", activity_type="lesson",
                                 action="completed", outcome="completed", idempotency_key="lesson:1")
         db.rollback()
+
+
+def test_adaptive_schedule_is_owner_scoped_and_missed_work_reschedules():
+    _as("alice")
+    try:
+        profile = client.put("/api/v1/daily-os/profile", json={
+            "display_name": "Alice", "available_minutes_per_day": 60,
+            "available_days": [0, 1, 2, 3, 4, 5, 6],
+        })
+        assert profile.status_code == 200
+        client.post("/api/v1/daily-os/goals", json={"title": "Build a Python project", "skill_tags": ["python"]})
+        generated = client.post("/api/v1/daily-os/schedule/generate")
+        assert generated.status_code == 200
+        schedule = generated.json()
+        assert schedule["configured"] is True
+        first_block = next(block for day in schedule["days"] for block in day["blocks"])
+        feedback = client.post(
+            f"/api/v1/daily-os/schedule/{schedule['schedule_id']}/items/{first_block['id']}/feedback",
+            json={"feedback": "missed"},
+        )
+        assert feedback.status_code == 200
+        assert any(block.get("rescheduled_from") for day in feedback.json()["schedule"]["days"] for block in day["blocks"])
+
+        _as("bob")
+        assert client.get("/api/v1/daily-os/schedule").json()["configured"] is False
+    finally:
+        app.dependency_overrides.pop(require_local_access, None)
+
+
+def test_recommendation_feedback_evaluation_is_principal_scoped():
+    _as("alice")
+    try:
+        recommendation = client.get("/api/v1/daily-os/next-action").json()
+        response = client.post(
+            f"/api/v1/daily-os/recommendations/{recommendation['recommendation_id']}/feedback",
+            json={"feedback": "helpful"},
+        )
+        assert response.status_code == 200
+        evaluation = client.get("/api/v1/daily-os/recommendations/evaluation").json()
+        assert evaluation["feedback_count"] == 1
+        assert evaluation["helpful_rate"] == 1.0
+        _as("bob")
+        assert client.get("/api/v1/daily-os/recommendations/evaluation").json()["feedback_count"] == 0
+    finally:
+        app.dependency_overrides.pop(require_local_access, None)
