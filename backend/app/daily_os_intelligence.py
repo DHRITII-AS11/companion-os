@@ -265,7 +265,8 @@ def delete_activity_data(db: Session = Depends(get_db), principal=Depends(requir
     normalized = db.scalars(select(ActivityEvent).where(ActivityEvent.owner_id == owner_id)).all()
     legacy = db.scalars(select(Resource).where(Resource.resource_type == "activity_event", Resource.owner_id == owner_id)).all()
     recommendations = db.scalars(select(Resource).where(Resource.resource_type == "daily_recommendation", Resource.owner_id == owner_id)).all()
-    for row in [*normalized, *legacy, *recommendations]:
+    schedules = db.scalars(select(Resource).where(Resource.resource_type == "daily_schedule", Resource.owner_id == owner_id)).all()
+    for row in [*normalized, *legacy, *recommendations, *schedules]:
         db.delete(row)
     consent = _consent(db, owner_id)
     if consent is not None:
@@ -282,6 +283,7 @@ def delete_activity_data(db: Session = Depends(get_db), principal=Depends(requir
         "normalized_events_deleted": len(normalized),
         "legacy_events_deleted": len(legacy),
         "derived_recommendations_deleted": len(recommendations),
+        "derived_schedules_deleted": len(schedules),
         "collection_enabled": False,
     }
 
@@ -465,11 +467,32 @@ def build_learner_state(db: Session, days: int = 90, owner_id: str = "local") ->
             if not state["last_activity"] or stamp > state["last_activity"]:
                 state["last_activity"] = stamp
     skill_views = {}
+    knowledge_gaps = []
     for tag, state in skills.items():
         scores = state["assessments"]
+        average = (sum(scores) / len(scores)) if scores else None
+        last_activity = state["last_activity"]
+        if len(scores) < 2:
+            gap_kind = "insufficient_evidence"
+        elif average < 65:
+            gap_kind = "needs_support"
+        elif last_activity and last_activity < (utc_now() - timedelta(days=21)).date().isoformat():
+            gap_kind = "review_due"
+        else:
+            gap_kind = "monitor"
+        ordered_scores = scores
+        score_trend = None
+        if len(ordered_scores) >= 4:
+            midpoint = len(ordered_scores) // 2
+            score_trend = round(
+                sum(ordered_scores[midpoint:]) / len(ordered_scores[midpoint:])
+                - sum(ordered_scores[:midpoint]) / len(ordered_scores[:midpoint]), 1
+            )
         skill_views[tag] = {
             "assessment_count": len(scores),
-            "average_assessment_score": round(sum(scores) / len(scores), 1) if scores else None,
+            "knowledge_gap": gap_kind,
+            "score_trend": score_trend,
+            "average_assessment_score": round(average, 1) if average is not None else None,
             "attempts": state["attempts"],
             "completed_activities": state["completed"],
             "last_activity": state["last_activity"],
@@ -480,9 +503,14 @@ def build_learner_state(db: Session, days: int = 90, owner_id: str = "local") ->
             ),
             "confidence": "moderate" if len(scores) >= 3 else "low" if scores else "none",
         }
+        if gap_kind != "monitor":
+            knowledge_gaps.append({"skill": tag, "gap": gap_kind, "assessment_count": len(scores),
+                                   "average_score": round(average, 1) if average is not None else None,
+                                   "last_activity": last_activity, "score_trend": score_trend})
     total_minutes = sum(int(e.get("duration_seconds") or 0) for e in events) // 60
     return {
         "window_days": days,
+        "knowledge_gaps": knowledge_gaps,
         "event_count": len(events),
         "meaningful_activity_count": meaningful,
         "active_days": len(active_days),
@@ -532,7 +560,7 @@ def _recommend_next(db: Session, owner_id: str = "local") -> dict:
 
     skill_gaps = [
         (tag, info) for tag, info in state["skills"].items()
-        if info["mastery_status"] == "developing"
+        if info.get("knowledge_gap") in {"needs_support", "review_due"}
     ]
     if skill_gaps:
         tag, info = sorted(skill_gaps, key=lambda item: (item[1]["average_assessment_score"], -item[1]["assessment_count"]))[0]
@@ -598,3 +626,202 @@ def recommendation_feedback(recommendation_id: int, body: RecommendationFeedback
     row.status = "dismissed" if body.feedback in {"not_relevant", "already_done"} else "accepted" if body.feedback == "helpful" else "snoozed" if body.feedback == "snooze" else "adjustment_requested"
     db.commit()
     return {"recommendation_id": row.id, "status": row.status, "feedback_recorded": True}
+
+
+class ScheduleItemFeedback(BaseModel):
+    feedback: Literal["completed", "missed", "skipped"]
+
+
+def _adaptive_schedule_plan(db: Session, owner_id: str, horizon_days: int = 7) -> dict:
+    """Build an explainable, capacity-bounded schedule from goals and observed evidence."""
+    profile_row = _profile(db, owner_id)
+    profile = profile_row.payload if profile_row else {}
+    if not profile.get("configured"):
+        return {"configured": False, "reason": "Configure a learner profile before scheduling.",
+                "days": [], "horizon_days": horizon_days}
+    goals = db.scalars(select(Resource).where(
+        Resource.resource_type == "learner_goal", Resource.owner_id == owner_id,
+        Resource.status == "active"
+    ).order_by(Resource.updated_at.asc())).all()
+    state = build_learner_state(db, owner_id=owner_id)
+    budget = max(15, min(960, int(profile.get("available_minutes_per_day", 90))))
+    allowed_days = set(profile.get("available_days") or range(7))
+    templates = []
+    for skill, info in sorted(state["skills"].items(),
+                              key=lambda pair: (pair[1].get("average_assessment_score") or 101,
+                                                pair[1].get("last_activity") or "")):
+        gap = info.get("knowledge_gap")
+        if gap == "needs_support":
+            templates.append({
+                "action_type": "targeted_practice", "title": f"Strengthen {skill}",
+                "estimated_minutes": min(30, max(15, budget // 3)),
+                "skill_tags": [skill],
+                "reason": "Repeated scored evidence identifies this skill as a current bottleneck."
+            })
+        elif gap in {"insufficient_evidence", "review_due"}:
+            templates.append({
+                "action_type": "diagnostic" if gap == "insufficient_evidence" else "revision",
+                "title": f"{'Check your understanding of' if gap == 'insufficient_evidence' else 'Review'} {skill}",
+                "estimated_minutes": min(20, max(15, budget // 4)),
+                "skill_tags": [skill],
+                "reason": "The available evidence is insufficient or stale; reassess before increasing difficulty."
+            })
+    for goal in goals:
+        payload = goal.payload or {}
+        templates.append({
+            "action_type": "goal_progress", "title": f"Advance: {goal.title}",
+            "estimated_minutes": min(45, max(15, budget // 2)),
+            "skill_tags": payload.get("skill_tags", []),
+            "reason": "This session advances an active learner-defined goal."
+        })
+    if not templates:
+        templates.append({
+            "action_type": "baseline_diagnostic", "title": "Complete a short baseline activity",
+            "estimated_minutes": min(20, budget),
+            "skill_tags": [], "reason": "Collect initial evidence before making stronger recommendations."
+        })
+
+    today = utc_now().date()
+    days = []
+    template_index = 0
+    for offset in range(horizon_days):
+        current = today + timedelta(days=offset)
+        if current.weekday() not in allowed_days:
+            continue
+        blocks = []
+        remaining = budget
+        # At most two focused blocks per day; reserve capacity rather than filling every minute.
+        for _ in range(2):
+            if template_index >= len(templates):
+                break
+            template = templates[template_index]
+            duration = min(int(template["estimated_minutes"]), remaining)
+            if duration < 15:
+                break
+            blocks.append({
+                **template,
+                "id": f"{current.isoformat()}-{len(blocks) + 1}",
+                "estimated_minutes": duration,
+                "status": "planned",
+            })
+            remaining -= duration
+            template_index += 1
+        days.append({
+            "date": current.isoformat(), "weekday": current.strftime("%A"),
+            "available_minutes": budget, "planned_minutes": budget - remaining,
+            "blocks": blocks,
+        })
+    return {
+        "configured": True, "generated_at": iso_now(), "timezone": "UTC",
+        "horizon_days": horizon_days, "daily_capacity_minutes": budget,
+        "scheduled_days": len(days), "days": days,
+        "planning_policy": "Evidence-ranked, goal-aligned, capacity-bounded; unused time is intentionally left free.",
+    }
+
+
+@router.post("/schedule/generate")
+def generate_adaptive_schedule(db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    owner_id = principal["user_id"]
+    plan = _adaptive_schedule_plan(db, owner_id)
+    row = Resource(owner_id=owner_id, resource_type="daily_schedule",
+                   title="Adaptive learning schedule", status="active", payload=plan)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"schedule_id": row.id, **plan}
+
+
+@router.get("/schedule")
+def get_adaptive_schedule(db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    row = db.scalar(select(Resource).where(
+        Resource.resource_type == "daily_schedule", Resource.owner_id == principal["user_id"]
+    ).order_by(Resource.updated_at.desc(), Resource.id.desc()))
+    return {"configured": False, "days": []} if row is None else {"schedule_id": row.id, **(row.payload or {})}
+
+
+@router.post("/schedule/{schedule_id}/items/{item_id}/feedback")
+def schedule_item_feedback(schedule_id: int, item_id: str, body: ScheduleItemFeedback,
+                           db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    owner_id = principal["user_id"]
+    row = _resource(db, "daily_schedule", schedule_id, owner_id)
+    plan = dict(row.payload or {})
+    days = [dict(day) for day in plan.get("days", [])]
+    found = None
+    source_day = None
+    for day in days:
+        for block in day.get("blocks", []):
+            if block.get("id") == item_id:
+                found, source_day = dict(block), day
+                break
+        if found:
+            break
+    if found is None:
+        raise HTTPException(status_code=404, detail="Scheduled item not found")
+    if body.feedback == "missed":
+        source_day["blocks"] = [b for b in source_day["blocks"] if b.get("id") != item_id]
+        moved = False
+        for target_day in days:
+            if target_day["date"] <= source_day["date"]:
+                continue
+            free = int(target_day.get("available_minutes", 0)) - int(target_day.get("planned_minutes", 0))
+            if free >= int(found.get("estimated_minutes", 15)):
+                found["id"] = f"{target_day['date']}-{len(target_day['blocks']) + 1}-r"
+                found["status"] = "planned"
+                found["rescheduled_from"] = source_day["date"]
+                target_day["blocks"].append(found)
+                target_day["planned_minutes"] = int(target_day.get("planned_minutes", 0)) + int(found["estimated_minutes"])
+                moved = True
+                break
+        if not moved:
+            found["status"] = "deferred"
+            source_day["blocks"].append(found)
+    else:
+        found["status"] = body.feedback
+        if body.feedback == "completed":
+            emit_activity_event(
+                db, owner_id=owner_id, source="daily_os", activity_type="planning",
+                action="scheduled_learning_task_completed", outcome="completed",
+                skill_tags=found.get("skill_tags", []),
+                duration_seconds=int(found.get("estimated_minutes", 0)) * 60,
+                difficulty="unknown", evidence_ref=f"schedule:{schedule_id}:{item_id}",
+                idempotency_key=f"schedule:{schedule_id}:{item_id}:completed",
+            )
+    plan["days"] = days
+    plan["updated_at"] = iso_now()
+    row.payload = plan
+    db.commit()
+    return {"schedule_id": schedule_id, "item_id": item_id, "feedback": body.feedback,
+            "schedule": plan}
+
+
+@router.get("/recommendations/evaluation")
+def recommendation_evaluation(db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    owner_id = principal["user_id"]
+    cutoff = utc_now() - timedelta(days=90)
+    rows = db.scalars(select(Resource).where(
+        Resource.resource_type == "daily_recommendation",
+        Resource.owner_id == owner_id,
+        Resource.created_at >= cutoff,
+    )).all()
+    totals = {"helpful": 0, "not_relevant": 0, "too_easy": 0, "too_hard": 0, "already_done": 0, "snooze": 0}
+    by_action = {}
+    for row in rows:
+        payload = row.payload or {}
+        action = payload.get("action_type", "unknown")
+        bucket = by_action.setdefault(action, {"recommendations": 0, "feedback_count": 0, "helpful": 0})
+        bucket["recommendations"] += 1
+        for item in payload.get("feedback_history", []):
+            feedback = item.get("feedback")
+            if feedback in totals:
+                totals[feedback] += 1
+                bucket["feedback_count"] += 1
+                if feedback == "helpful":
+                    bucket["helpful"] += 1
+    feedback_count = sum(totals.values())
+    return {
+        "window_days": 90, "recommendations_evaluated": len(rows),
+        "feedback_count": feedback_count, "feedback_distribution": totals,
+        "helpful_rate": round(totals["helpful"] / feedback_count, 3) if feedback_count else None,
+        "by_action_type": by_action,
+        "evaluation_note": "Explicit user feedback is a quality signal, not proof of learning gain.",
+    }
