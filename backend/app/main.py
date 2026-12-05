@@ -36,7 +36,8 @@ from app.knowledge_library import router as knowledge_library_router
 from app.academy_intelligence import router as academy_intelligence_router
 from app.academy_content import router as academy_content_router
 from app.intelligence_hub import router as intelligence_hub_router
-from app.daily_os_intelligence import router as daily_os_intelligence_router\nfrom app.auth_routes import router as auth_router
+from app.daily_os_intelligence import router as daily_os_intelligence_router
+from app.auth_routes import router as auth_router
 import logging
 import uuid
 
@@ -110,7 +111,8 @@ app.include_router(knowledge_library_router)
 app.include_router(academy_intelligence_router)
 app.include_router(academy_content_router)
 app.include_router(intelligence_hub_router)
-app.include_router(daily_os_intelligence_router)\napp.include_router(auth_router)
+app.include_router(daily_os_intelligence_router)
+app.include_router(auth_router)
 app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=False,allow_methods=["GET","POST","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
 app.add_middleware(RequestSizeLimitMiddleware,max_bytes=settings.max_request_bytes,upload_max_bytes=settings.max_upload_bytes,media_upload_max_bytes=settings.max_media_upload_bytes)
 
