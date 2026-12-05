@@ -250,7 +250,12 @@ def set_activity_consent(body: ActivityConsentInput, db: Session = Depends(get_d
         changed_at=utc_now(),
     ))
     db.commit()
-    return get_activity_consent(db)
+    return {
+        "analytics_enabled": bool(row.analytics_enabled),
+        "retention_days": row.retention_days,
+        "policy_version": row.policy_version,
+        "explicit_consent_required": True,
+    }
 
 
 @router.delete("/activity")
