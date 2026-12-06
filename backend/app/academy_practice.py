@@ -99,6 +99,17 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
          "deliverable": "A pull request or patch, test evidence, and an engineering decision note.",
          "estimated_hours": 4},
     ]
+    misconception_map = {
+        "mcq-01": "mechanism-vs-terminology",
+        "mcq-02": "requirements-before-implementation",
+        "mcq-03": "boundary-condition-reasoning",
+        "mcq-04": "transfer-not-recall",
+    }
+    concept_id = str(lesson.get("concept_id") or title.casefold().replace(" ", "-"))
+    for question in mcqs:
+        question["concept_id"] = concept_id
+        question["misconception_id"] = misconception_map.get(question["id"], "conceptual-reasoning")
+
     return {
         "version": PRACTICE_SHEET_VERSION,
         "title": f"Practice sheet: {title}",
