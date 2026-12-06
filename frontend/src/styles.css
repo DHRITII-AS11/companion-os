@@ -551,3 +551,5 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 .app-error-fallback h1{font:700 22px Manrope,sans-serif}
 .app-error-fallback p{color:var(--sg-muted);line-height:1.6}
 @media(max-width:780px){.overview-home-grid{grid-template-columns:1fr}.overview-feed-panel{grid-column:auto}}
+
+.avatar-stage-fallback{display:grid;place-items:center;padding:22px;text-align:center;font-size:11px;line-height:1.6;color:var(--sg-muted);background:var(--sg-panel);border:1px dashed var(--sg-line);border-radius:14px;min-height:180px}
