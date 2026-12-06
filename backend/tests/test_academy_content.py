@@ -120,7 +120,19 @@ def test_goal_based_course_generation_uses_configured_model_and_validates_shape(
             "title": f"Practical API level {index + 1}",
             "objectives": ["Explain the mechanism", "Implement and test a practical feature"],
             "prerequisites": [],
-            "explanation": "This lesson explains the engineering mechanism, the constraints, the implementation trade-offs and how to validate the result with realistic and boundary-focused tests.",
+            "explanation": "This lesson explains the engineering mechanism, the constraints, the implementation trade-offs and how to validate the result with realistic and boundary-focused tests. It walks through the mechanism, shows why the design works, and compares a realistic alternative under the same constraints.",
+            "teaching_method": "Trace one request from input validation to the persisted result.",
+            "teaching_domain": "web",
+            "mental_model": "Treat the endpoint as a contract boundary between an untrusted client and trusted application state.",
+            "precise_explanation": "The API validates the request shape and values before invoking business logic, then persists only validated state and returns a defined response.",
+            "step_by_step": ["Inspect the request contract.", "Validate required fields and constraints.", "Apply the operation and persist state.", "Return a response and test invalid cases."],
+            "worked_example": {"scenario": "A client submits an invalid identifier", "reasoning": "Reject it before any database mutation."},
+            "common_misconceptions": ["A valid JSON body is not necessarily a valid business request."],
+            "when_to_use": "Apply this boundary whenever external input can change application state.",
+            "tradeoffs": "Strict validation improves reliability but must be aligned with the public API contract.",
+            "transfer_example": "Apply the same validation boundary to an update endpoint with optional fields.",
+            "concept_check": "Explain why validation must happen before persistence.",
+            "recap": "Validate the contract, enforce business rules, persist safe state and test failures.",
             "examples": [{"scenario": "A client sends a request", "approach": "Validate input and return a safe response"}],
             "practice_questions": [{"question": "How would you test invalid input?", "difficulty": "intermediate"}],
             "hints": ["Start with the request contract."],
@@ -147,6 +159,10 @@ def test_goal_based_course_generation_uses_configured_model_and_validates_shape(
         assert course["generation_mode"] == "configured-model-structured-generation"
         assert course["title"] == "Secure API Engineering"
         assert len(course["lessons"]) == 4
+        assert course["lessons"][0]["mental_model"]
+        assert len(course["lessons"][0]["step_by_step"]) >= 3
+        assert course["lessons"][0]["worked_example"]
+        assert course["lessons"][0]["concept_check"]
         assert set(course["lessons"][0]["stage_content"]) == {
             "understand", "visualize", "explore", "investigate", "solve", "practice", "demonstrate"
         }
