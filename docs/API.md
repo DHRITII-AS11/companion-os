@@ -237,6 +237,7 @@ Editing lesson content increments its version and marks any earlier completion a
 ## Current identity, business, proactive and security routes
 
 - `GET /api/v1/auth/me` — return the authenticated principal's non-secret identity.
+- `DELETE /api/v1/integrations/{provider}/disconnect` — remove this principal's saved GitHub, Google, LinkedIn or Meta credential from Companion OS. This does not revoke the remote provider grant; revoke it in the provider account settings.
 - `POST /api/v1/auth/principals` — provision a principal with the master `API_TOKEN`; returns a signed principal token.
 - `POST /api/v1/auth/logout` — revoke all previously issued tokens for the current principal.
 - `POST /api/v1/auth/tokens/rotate` — issue a fresh token for an existing principal using the master credential. In production the master credential is not accepted on normal user API routes.
