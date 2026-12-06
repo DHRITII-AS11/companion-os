@@ -243,3 +243,41 @@ def test_teaching_strategy_selects_a_method_for_the_concept_family():
     assert "worked example" in prompt.lower()
     assert "misconception" in prompt.lower()
     assert "certification" in prompt.lower()
+
+
+def test_starter_catalog_covers_backend_systems_and_advanced_technical_subjects():
+    from app.catalog import STARTER_COURSES
+
+    titles = {title for title, _ in STARTER_COURSES}
+    required = {
+        "Backend Engineering & API Development",
+        "Advanced Backend & Distributed Services",
+        "System Design & Architecture",
+        "Automation & Scripting Engineering",
+        "Deep Learning & Neural Networks",
+        "Linux, Windows, macOS and BSD Systems",
+        "Android OS & Mobile Platform Engineering",
+        "Reverse Engineering & Program Analysis",
+    }
+    assert required.issubset(titles)
+
+
+def test_curated_lessons_include_concept_specific_teaching_fields():
+    from app.academy_content import _curated_lesson
+
+    cases = [
+        ("Backend Engineering & API Development", "HTTP, REST, JSON and API Contracts", "backend_api"),
+        ("System Design & Architecture", "Capacity Estimation and Bottleneck Analysis", "system_design"),
+        ("Automation & Scripting Engineering", "CI/CD Pipeline Automation", "automation"),
+        ("Deep Learning & Neural Networks", "Forward Propagation, Loss and Backpropagation", "deep_learning"),
+        ("Android OS & Mobile Platform Engineering", "Binder IPC, Services and System APIs", "operating_systems"),
+        ("Reverse Engineering & Program Analysis", "Static Analysis, Disassembly and Decompilation", "reverse_engineering"),
+    ]
+    for course, module, expected_domain in cases:
+        lesson = _curated_lesson(course, module, 1)
+        assert lesson["teaching_domain"] == expected_domain
+        assert lesson["mental_model"]
+        assert len(lesson["step_by_step"]) >= 3
+        assert lesson["worked_example"]
+        assert lesson["common_misconceptions"]
+        assert lesson["concept_check"]
