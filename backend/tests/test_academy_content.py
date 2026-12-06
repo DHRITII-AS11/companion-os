@@ -250,7 +250,10 @@ def test_starter_catalog_covers_backend_systems_and_advanced_technical_subjects(
 
     titles = {title for title, _ in STARTER_COURSES}
     required = {
+        "Backend Development Foundations",
         "Backend Engineering & API Development",
+        "API Design & Integration Engineering",
+        "Machine Learning Foundations & Applied ML",
         "Advanced Backend & Distributed Services",
         "System Design & Architecture",
         "Automation & Scripting Engineering",
