@@ -1,3 +1,5 @@
+import hashlib
+
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -114,3 +116,50 @@ def test_project_intent_planner_uses_configured_model_with_bounded_fallback(monk
         assert fallback.status_code == 200
         assert fallback.json()["plan_source"] == "configured-model-assisted"
         assert len(fallback.json()["requirements"]) >= 3
+
+
+def test_project_forge_multifile_c_and_javascript_runs_keep_source_evidence(monkeypatch):
+    import app.academy_workflows as workflows
+
+    calls = []
+    def fake_runner(files, entrypoint, stdin, timeout):
+        calls.append((files, entrypoint, stdin, timeout))
+        return {
+            "status": "passed", "exit_code": 0, "stdout": "multi-file-ok\\n", "stderr": "",
+            "execution_ms": 7, "isolation": "docker-networkless-readonly-resource-limited",
+        }
+
+    monkeypatch.setattr(workflows, "run_c", fake_runner)
+    monkeypatch.setattr(workflows, "run_javascript", fake_runner)
+
+    with TestClient(app) as client:
+        project = _create_project(client)
+        cases = [
+            ("c", "src/main.c", [
+                {"name": "src/main.c", "content": '#include "helper.h"\\nint main(void){return value();}'},
+                {"name": "src/helper.c", "content": '#include "helper.h"\\nint value(void){return 0;}'},
+                {"name": "src/helper.h", "content": "int value(void);"},
+            ]),
+            ("javascript", "src/main.js", [
+                {"name": "src/main.js", "content": "const {value}=require('./helper'); console.log(value);"},
+                {"name": "src/helper.js", "content": "module.exports={value:'multi-file-ok'};"},
+            ]),
+        ]
+        for language, entrypoint, files in cases:
+            response = client.post(f"/api/v4/academy/projects/{project['id']}/run", json={
+                "language": language, "files": files, "entrypoint": entrypoint,
+                "stdin": "", "timeout_seconds": 5,
+            })
+            assert response.status_code == 200
+            execution = response.json()
+            assert execution["status"] == "passed"
+            assert {item["path"] for item in execution["source_files"]} == {item["name"] for item in files}
+            for source in execution["source_files"]:
+                original = next(item["content"] for item in files if item["name"] == source["path"])
+                assert source["sha256"] == hashlib.sha256(original.encode("utf-8")).hexdigest()
+                assert source["bytes"] == len(original.encode("utf-8"))
+
+        saved = next(item for item in client.get("/api/v4/academy/projects").json() if item["id"] == project["id"])
+        assert saved["last_execution"]["language"] == "javascript"
+        assert len(saved["last_execution"]["source_files"]) == 2
+        assert len(calls) == 2
