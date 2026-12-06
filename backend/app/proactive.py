@@ -4,6 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Notification
@@ -62,7 +63,7 @@ def schedule_notification(body: NotificationSchedule, db: Session = Depends(get_
     db.add(row)
     try:
         db.commit()
-    except Exception:
+    except IntegrityError:
         db.rollback()
         row = db.scalar(select(Notification).where(Notification.event_key == event_key))
         if row:
@@ -98,7 +99,6 @@ def snooze(notification_id: int, minutes: int = Query(default=15, ge=5, le=1440)
     row.scheduled_at = now() + timedelta(minutes=minutes)
     row.delivered_at = None
     row.read_at = None
-    row.attempts += 1
     db.commit()
     return view(row)
 
