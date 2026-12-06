@@ -145,6 +145,32 @@ def process_due_notifications(db: Session, owner_id: str, now_at: datetime | Non
             except IntegrityError:
                 pass
         reminder.payload = {**reminder.payload, "notified": True, "notified_at": current.isoformat()}
+    # Deadline awareness creates one in-app nudge 24 hours before an unfinished goal.
+    goals = db.scalars(select(Resource).where(Resource.resource_type == "goal")).all()
+    for goal in goals:
+        if goal.status in {"completed", "done", "archived"}:
+            continue
+        raw_deadline = (goal.payload or {}).get("deadline") or (goal.payload or {}).get("target_date") or (goal.payload or {}).get("due_date")
+        if not raw_deadline:
+            continue
+        try:
+            deadline = datetime.fromisoformat(str(raw_deadline).replace("Z", "+00:00"))
+            if deadline.tzinfo is None:
+                deadline = deadline.replace(tzinfo=timezone.utc)
+            notify_at = deadline.astimezone(timezone.utc) - timedelta(hours=24)
+        except (TypeError, ValueError):
+            continue
+        event_key = "goal-deadline:" + str(goal.id) + ":" + deadline.isoformat()
+        existing = db.scalar(select(Notification).where(Notification.event_key == event_key))
+        if not existing:
+            try:
+                with db.begin_nested():
+                    db.add(Notification(owner_id=owner_id, event_key=event_key, category="goal",
+                        title="Goal deadline approaching", message="Review your next step for: " + goal.title[:150],
+                        status="scheduled", scheduled_at=notify_at, attempts=0))
+                    db.flush()
+            except IntegrityError:
+                pass
     due = db.scalars(select(Notification).where(
         Notification.status == "scheduled", Notification.scheduled_at <= current)).all()
     for notification in due:
