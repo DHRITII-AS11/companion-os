@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db import get_db
-from app.models import Notification
+from app.models import Notification, Resource
 from app.security import require_local_access
 
 router = APIRouter(prefix="/api/v1/proactive", tags=["Proactive Intelligence"])
@@ -109,3 +109,48 @@ def notification_summary(db: Session = Depends(get_db), principal=Depends(requir
     unread = sum(1 for row in rows if row.status == "delivered" and row.read_at is None)
     scheduled = sum(1 for row in rows if row.status == "scheduled")
     return {"unread": unread, "scheduled": scheduled, "total": len(rows)}
+
+
+def process_due_notifications(db: Session, owner_id: str, now_at: datetime | None = None) -> dict:
+    """Materialize due reminders and deliver scheduled in-app notifications idempotently."""
+    current = (now_at or now()).astimezone(timezone.utc)
+    if db.info.get("principal_id") != owner_id:
+        raise PermissionError("Notification processing requires the matching principal context")
+    created = 0
+    delivered = 0
+    reminders = db.scalars(select(Resource).where(
+        Resource.resource_type == "reminder", Resource.status == "active")).all()
+    for reminder in reminders:
+        if reminder.payload.get("notified") or not reminder.payload.get("due_at"):
+            continue
+        try:
+            due_at = datetime.fromisoformat(str(reminder.payload["due_at"]).replace("Z", "+00:00"))
+            if due_at.tzinfo is None:
+                due_at = due_at.replace(tzinfo=timezone.utc)
+            due_at = due_at.astimezone(timezone.utc)
+        except (TypeError, ValueError):
+            continue
+        if due_at > current:
+            continue
+        event_key = "reminder:" + str(reminder.id) + ":" + due_at.isoformat()
+        existing = db.scalar(select(Notification).where(Notification.event_key == event_key))
+        if not existing:
+            try:
+                with db.begin_nested():
+                    db.add(Notification(owner_id=owner_id, event_key=event_key, category="reminder",
+                        title=reminder.title[:180], message=str(reminder.payload.get("message", reminder.title))[:1000],
+                        status="delivered", scheduled_at=due_at, delivered_at=current, attempts=1))
+                    db.flush()
+                created += 1
+            except IntegrityError:
+                pass
+        reminder.payload = {**reminder.payload, "notified": True, "notified_at": current.isoformat()}
+    due = db.scalars(select(Notification).where(
+        Notification.status == "scheduled", Notification.scheduled_at <= current)).all()
+    for notification in due:
+        notification.status = "delivered"
+        notification.delivered_at = current
+        notification.attempts += 1
+        notification.last_error = None
+        delivered += 1
+    return {"reminders_materialized": created, "scheduled_delivered": delivered}
