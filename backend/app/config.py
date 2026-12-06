@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     api_token: str = ""
     principal_token_secret: str = ""
     principal_token_ttl_seconds: int = 86400
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
     trusted_hosts: str = "localhost,127.0.0.1"
     scheduler_enabled: bool = True
     scheduler_interval_seconds: int = 60
