@@ -462,3 +462,23 @@ def test_academy_evidence_rejects_mime_extension_mismatch():
             data={"course_id": "1", "lesson_id": "1", "homework_id": "unknown"},
             files={"file": ("notes.txt", b"not an image", "image/png")})
         assert response.status_code in {404, 415}
+
+
+
+def test_practice_quality_gates_and_adaptive_remediation_identify_missed_concept():
+    from app.academy_practice import build_practice_sheet, score_mcqs, validate_practice_sheet, adaptive_remediation
+
+    lesson = {"title": "Database indexing", "teaching_domain": "databases",
+              "precise_explanation": "An index is an auxiliary data structure that speeds selected lookups.",
+              "common_misconceptions": ["An index makes every query faster."]}
+    sheet = build_practice_sheet(lesson, "Database Engineering")
+    quality = validate_practice_sheet(sheet)
+    assert quality["valid"] is True
+    answers = {question["id"]: question["correct_option"] for question in sheet["mcqs"]}
+    answers["mcq-01"] = "b"
+    scored = score_mcqs(sheet, answers)
+    assert scored["results"][0]["misconception_id"] == "terminology-vs-mechanism"
+    plan = adaptive_remediation(sheet, scored)
+    assert plan["status"] == "targeted_revision_recommended"
+    assert plan["mastery_claim"] is False
+    assert plan["weak_concepts"]
