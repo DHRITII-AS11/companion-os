@@ -22,6 +22,10 @@ class PrincipalProvisionInput(BaseModel):
 @router.post("/principals", status_code=201)
 def provision_principal(body: PrincipalProvisionInput, authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     """Provision a principal only with the configured master API token."""
+    if settings.api_token and len(settings.api_token) < 32:
+        raise HTTPException(status_code=503, detail="API_TOKEN must contain at least 32 characters")
+    if settings.api_token and len(settings.principal_token_secret) >= 32 and hmac.compare_digest(settings.api_token, settings.principal_token_secret):
+        raise HTTPException(status_code=503, detail="API_TOKEN and PRINCIPAL_TOKEN_SECRET must be distinct")
     if not settings.api_token or not authorization or not hmac.compare_digest(authorization, f"Bearer {settings.api_token}"):
         raise HTTPException(status_code=403, detail="Master provisioning credential required")
     if len(settings.principal_token_secret) < 32:
