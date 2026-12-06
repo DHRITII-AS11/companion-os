@@ -74,9 +74,12 @@ def _text_analysis(text: str, prompt: str) -> dict[str, Any]:
     """Evaluate extracted transcript/document text with explicit provenance."""
     if not model_is_configured():
         return {"status": "awaiting_model", "message": "Text extracted; configure a compatible model for rubric-based analysis."}
-    result = complete_json(
-        "You are a supportive but exacting engineering instructor. Evaluate only supplied evidence against the rubric. Return JSON: judgement (meets/partially_meets/does_not_meet/insufficient_evidence), dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Never claim tests ran without proof.",
-        prompt + "\n\nSUBMITTED EVIDENCE:\n" + text[:24000], max_tokens=1400)
+    try:
+        result = complete_json(
+            "You are a supportive but exacting engineering instructor. Evaluate only supplied evidence against the rubric. Return JSON: judgement (meets/partially_meets/does_not_meet/insufficient_evidence), dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Never claim tests ran without proof.",
+            prompt + "\\n\\nSUBMITTED EVIDENCE:\\n" + text[:24000], max_tokens=1400)
+    except Exception as exc:
+        return {"status": "analysis_unavailable", "message": f"Model evaluation unavailable ({type(exc).__name__}); instructor review is required."}
     return normalize_analysis_result(result)
 
 
@@ -90,7 +93,10 @@ def analyze(ext,mime,raw,filename,prompt):
     elif ext in {".png",".jpg",".jpeg",".webp",".gif"}:
         if not model_is_configured(): return {"status":"awaiting_model","message":"Image stored; configure a vision-capable provider for analysis."}
         from app.llm import complete_vision_json
-        result=complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Do not infer unseen work.",prompt,mime,raw)
+        try:
+            result=complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Do not infer unseen work.",prompt,mime,raw)
+        except Exception as exc:
+            return {"status": "analysis_unavailable", "message": f"Vision evaluation unavailable ({type(exc).__name__}); instructor review is required."}
         return normalize_analysis_result(result)
     elif ext in {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac"}:
         if not model_is_configured(): return {"status": "awaiting_model", "message": "Audio stored; configure a speech-capable provider for transcription."}
@@ -130,7 +136,10 @@ def analyze(ext,mime,raw,filename,prompt):
             if not frames: return {"status": "awaiting_video_analyzer", "message": "Video stored; ffmpeg is required for sampled-frame analysis."}
             if not model_is_configured(): return {"status": "awaiting_model", "sampled_frames": len(frames), "message": "Video frames sampled; configure a vision-capable provider."}
             from app.llm import complete_vision_json
-            result = complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Do not infer events between sampled frames.", prompt + f" Video represented by {len(frames)} sampled frames.", "image/jpeg", frames[0], extra_images=frames[1:])
+            try:
+                result = complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Do not infer events between sampled frames.", prompt + f" Video represented by {len(frames)} sampled frames.", "image/jpeg", frames[0], extra_images=frames[1:])
+            except Exception as exc:
+                return {"status": "analysis_unavailable", "sampled_frames": len(frames), "message": f"Video evaluation unavailable ({type(exc).__name__}); instructor review is required."}
             evaluated=normalize_analysis_result(result)
             evaluated["sampled_frames"] = len(frames)
             evaluated["limitations"] = "Sparse frame sampling only; audio and unsampled moments were not assessed."
