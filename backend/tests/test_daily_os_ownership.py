@@ -68,6 +68,9 @@ def test_consent_revocation_and_deletion_only_affect_requesting_principal():
         db.add_all([
             UserIdentity(id="alice", handle="alice", display_name="Alice"),
             UserIdentity(id="bob", handle="bob", display_name="Bob"),
+        ])
+        db.commit()
+        db.add_all([
             ActivityConsent(owner_id="alice", analytics_enabled=True, retention_days=30),
             ActivityConsent(owner_id="bob", analytics_enabled=True, retention_days=90),
             ActivityEvent(owner_id="alice", source="quiz", activity_type="quiz", action="alice",
@@ -106,6 +109,9 @@ def test_retention_uses_each_principals_own_policy():
         db.add_all([
             UserIdentity(id="alice", handle="alice", display_name="Alice"),
             UserIdentity(id="bob", handle="bob", display_name="Bob"),
+        ])
+        db.commit()
+        db.add_all([
             ActivityConsent(owner_id="alice", analytics_enabled=True, retention_days=30),
             ActivityConsent(owner_id="bob", analytics_enabled=True, retention_days=90),
             ActivityEvent(owner_id="alice", source="quiz", activity_type="quiz", action="expired",
