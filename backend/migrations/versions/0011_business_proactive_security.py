@@ -20,6 +20,9 @@ def upgrade():
         op.add_column("user_identities", sa.Column("token_version", sa.Integer(), nullable=False, server_default="0"))
 
     metadata = sa.MetaData()
+    # Reference-only table metadata lets the new tables resolve their FK targets;
+    # user_identities is created by the earlier identity migration.
+    sa.Table("user_identities", metadata, sa.Column("id", sa.String(64), primary_key=True))
     business = sa.Table(
         "business_ledger_entries", metadata,
         sa.Column("id", sa.Integer(), primary_key=True),
