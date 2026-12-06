@@ -38,7 +38,7 @@ cd backend
 python -m venv .venv
 # Windows: .venv\\Scripts\\activate
 # Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-lock.txt  # exact-version CI lock; use requirements.txt for a source-only install
 pip install -r requirements-dev.txt
 cp .env.example .env
 alembic upgrade head
@@ -49,7 +49,7 @@ uvicorn app.main:app --reload --port 8000
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -66,7 +66,9 @@ python -m compileall -q app
 ```bash
 cd frontend
 npm ci
+npm ci
 npm run build
+npm run test:e2e
 ```
 
 The latest recorded successful CI run at commit `2933d16f321458fed09ca9d815f8a6efc8bce56c` reported 237 backend tests passed, 3 skipped, 3 live Docker sandbox checks passed (Python, C and JavaScript), 5 SQLite migration tests passed, PostgreSQL migration integration passed and the frontend production build passed. This is a repository verification checkpoint, not a claim that target-machine runtimes or external services have been tested.
