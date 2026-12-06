@@ -19,7 +19,7 @@ def personal_analytics(days: int = Query(default=90, ge=7, le=365),
     consent = db.scalar(select(ActivityConsent).where(ActivityConsent.owner_id == owner_id))
     enabled = bool(consent and consent.analytics_enabled)
     cutoff = now - timedelta(days=days)
-    events = db.scalars(select(ActivityEvent).where(ActivityEvent.occurred_at >= cutoff)
+    events = db.scalars(select(ActivityEvent).where(ActivityEvent.occurred_at >= cutoff, ActivityEvent.occurred_at <= now)
                         .order_by(ActivityEvent.occurred_at.asc())).all() if enabled else []
     daily = Counter()
     by_source = Counter()
@@ -37,7 +37,8 @@ def personal_analytics(days: int = Query(default=90, ge=7, le=365),
     day_list = [(now.date() - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
     active = [day for day in day_list if daily[day] > 0]
     streak = 0
-    for offset in range(days):
+    start_offset = 0 if daily[now.date().isoformat()] else 1
+    for offset in range(start_offset, days):
         day = (now.date() - timedelta(days=offset)).isoformat()
         if daily[day]:
             streak += 1
@@ -45,7 +46,7 @@ def personal_analytics(days: int = Query(default=90, ge=7, le=365),
             break
     previous_cutoff = cutoff - timedelta(days=days)
     previous_events = db.scalars(select(ActivityEvent).where(ActivityEvent.occurred_at >= previous_cutoff,
-                                                               ActivityEvent.occurred_at < cutoff)).all() if enabled else []
+                                                               ActivityEvent.occurred_at < cutoff, ActivityEvent.occurred_at <= cutoff)).all() if enabled else []
     delta = len(events) - len(previous_events)
     goals = db.scalars(select(Resource).where(Resource.resource_type == "goal").order_by(Resource.updated_at.desc())).all()
     goal_views = []
