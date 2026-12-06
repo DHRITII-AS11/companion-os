@@ -14,7 +14,7 @@ DOMAIN_RULES = (
     ("system_design", ("system design", "architecture", "distributed", "cloud native", "platform"), ["Programming fundamentals", "Networking basics", "Database fundamentals"], "Translate requirements into a resilient architecture and defend its scaling and failure trade-offs."),
     ("automation", ("automation", "scripting", "ci/cd", "infrastructure as code"), ["One scripting language", "Shell and filesystem basics"], "Build repeatable, observable and safe automation with idempotency, permissions and recovery."),
     ("deep_learning", ("deep learning", "neural", "generative ai", "llm", "machine learning", "ai & machine"), ["Python", "Linear algebra", "Probability and statistics"], "Build, evaluate and explain data-driven models without confusing metrics with generalisation."),
-    ("operating_systems", ("operating system", "linux", "windows", "macos", "bsd", "android"), ["C or systems programming basics", "Computer architecture", "Binary and process fundamentals"], "Explain operating-system abstractions and trace execution, memory, I/O and security boundaries."),
+    ("operating_systems", ("android os", "operating system", "linux", "windows", "macos", "bsd", "android"), ["C or systems programming basics", "Computer architecture", "Binary and process fundamentals"], "Explain operating-system abstractions and trace execution, memory, I/O and security boundaries."),
     ("reverse_engineering", ("reverse engineering", "program analysis"), ["C basics", "Computer architecture", "Assembly fundamentals"], "Analyse authorised binaries using reproducible static and dynamic evidence."),
     ("networking", ("network", "internet protocol"), ["Binary arithmetic", "Operating-system basics"], "Explain packet delivery and diagnose network behaviour across layers."),
     ("database", ("database", "storage", "data engineering", "analytics"), ["Programming basics", "Data modelling basics"], "Model, query and operate data systems with integrity, performance and recovery guarantees."),
@@ -43,10 +43,13 @@ PROJECT_LADDERS = {
 
 def _domain(course_title: str) -> str:
     text = course_title.casefold()
-    for key, needles, _prereqs, _outcome in DOMAIN_RULES:
-        if any(needle in text for needle in needles):
-            return key
-    return "general_cs"
+    matches = [(len(needle), key) for key, needles, _prereqs, _outcome in DOMAIN_RULES
+               for needle in needles if needle in text]
+    if not matches:
+        return "general_cs"
+    # Prefer the most specific phrase: "distributed systems" must outrank the
+    # broad word "backend", and "Android OS" must outrank "platform".
+    return max(matches, key=lambda item: item[0])[1]
 
 def _lab_for(domain: str, module: str, index: int) -> dict:
     topic = module.strip()
