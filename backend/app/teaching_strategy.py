@@ -205,6 +205,32 @@ _VOCABULARY = {
         ("Function", "A reusable block of code that performs a defined operation.", "A function is a callable program unit with parameters and a return or side-effect contract.", "Functions break large problems into testable pieces."),
         ("Control flow", "The order in which a program chooses and executes its instructions.", "Control flow is the execution path through branches, loops, calls and returns.", "It explains why some code runs and other code does not."),
     ],
+
+    "system_design": [
+        ("Latency", "How long one operation takes from start to finish.", "Latency is the time elapsed between an operation being initiated and its completion.", "It shapes user experience and tail-performance objectives."),
+        ("Throughput", "How many operations a system completes in a given time.", "Throughput is the rate of completed work per unit time.", "It helps estimate capacity and identify saturation."),
+        ("Bottleneck", "The part of a system that limits the speed of the whole system.", "A bottleneck is a constrained resource or stage that caps end-to-end throughput.", "Optimising a non-bottleneck often produces little system-level improvement."),
+        ("Cache", "A faster place to keep copies of data that is expensive to fetch or compute.", "A cache stores reusable results to reduce access latency or backend work.", "It improves speed but introduces freshness and invalidation concerns."),
+        ("SLO", "A measurable reliability target promised for a service.", "A Service Level Objective is a target value for a service-level indicator over a defined window.", "It makes reliability trade-offs measurable."),
+    ],
+    "ai_ml": [
+        ("Dataset", "The collection of examples used to build or evaluate a model.", "A dataset is a structured set of observations and associated features or labels.", "Data quality and representativeness constrain model quality."),
+        ("Feature", "A measurable input value the model uses to make a prediction.", "A feature is an input variable or representation supplied to a learning algorithm.", "Poor or leaking features can make evaluation misleading."),
+        ("Training", "The process of adjusting model parameters using examples.", "Training optimises model parameters against an objective over a training dataset.", "It is different from using an already-trained model to make predictions."),
+        ("Inference", "Using a trained model to produce an output for new input.", "Inference is the execution of a model forward computation outside parameter optimisation.", "Production inference has latency, cost and reliability constraints."),
+        ("Overfitting", "When a model memorises training examples and struggles with new ones.", "Overfitting occurs when a model fits idiosyncrasies of training data and generalises poorly.", "It explains why held-out evaluation is essential."),
+    ],
+    "mathematics": [
+        ("Variable", "A symbol that stands for a value that may change.", "A variable is a symbolic quantity in a mathematical expression or model.", "It lets us express relationships generally rather than for one number."),
+        ("Derivative", "A measure of how quickly a quantity changes when its input changes.", "A derivative is the instantaneous rate of change of a function with respect to a variable.", "It is used in optimisation, motion and sensitivity analysis."),
+        ("Matrix", "A rectangular arrangement of numbers that can represent a transformation or data table.", "A matrix is a two-dimensional array of scalars with defined algebraic operations.", "Matrices represent linear transformations and many ML computations."),
+        ("Probability", "A number describing how likely an event is, from impossible to certain.", "Probability is a measure on events satisfying non-negativity, normalisation and additivity axioms.", "It helps reason about uncertainty and random outcomes."),
+    ],
+    "web": [
+        ("DOM", "The browser's structured representation of a web page.", "The Document Object Model represents an HTML or XML document as a tree of nodes.", "JavaScript uses it to inspect and update page content."),
+        ("Request", "A message a client sends to ask a server for data or an action.", "An HTTP request contains a method, target, headers and optional body.", "Understanding requests helps trace a user action across the stack."),
+        ("Persistence", "Keeping data so it remains available after a process or page closes.", "Persistence is the durable storage of state beyond the lifetime of an execution context.", "It separates saved application state from temporary UI state."),
+    ],
 }
 
 
