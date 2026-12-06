@@ -210,7 +210,7 @@ test("major workspace screens pass WCAG 2.1 A/AA axe checks", async ({ page }) =
     await page.goto(path);
     await expect(page.locator("#main-content")).toBeVisible();
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-    expect(results.violations, `Accessibility violations on ${path}`).toEqual([]);
+    expect(results.violations).toEqual([]);
   }
 });
 
