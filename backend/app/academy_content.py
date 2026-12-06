@@ -435,20 +435,30 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
         raise HTTPException(422, "Learning goal must contain at least eight non-whitespace characters")
     source = None
     source_context = ""
+    source_chunks: list[dict[str, Any]] = []
     source_refs: list[dict[str, Any]] = []
     if body.source_document_id is not None:
         source = db.get(Resource, body.source_document_id)
         if not source or source.resource_type != "knowledge_document":
             raise HTTPException(404, "Source document not found in your Knowledge Library")
-        chunks = source.payload.get("chunks", [])[:8]
+        all_chunks = [chunk for chunk in source.payload.get("chunks", []) if isinstance(chunk, dict)]
+        # Retrieve source passages relevant to the learner's goal instead of blindly taking
+        # the first pages of a long document. Keep a deterministic first-chunk fallback.
+        try:
+            from app.knowledge_library import _rank
+            source_chunks = _rank(goal, all_chunks, limit=8)
+        except Exception:
+            source_chunks = []
+        if not source_chunks:
+            source_chunks = all_chunks[:8]
         source_context = "\n\n".join(
             f"[{source.title} · page {chunk.get('page', 1)} · {chunk.get('id', 'chunk')}]\n{str(chunk.get('text', ''))[:1400]}"
-            for chunk in chunks if isinstance(chunk, dict)
+            for chunk in source_chunks
         )[:10000]
         source_refs = [
             {"label": f"{source.title} · page {chunk.get('page', 1)} · {chunk.get('id', 'chunk')}",
              "document_id": source.id, "chunk_id": chunk.get("id"), "page": chunk.get("page", 1)}
-            for chunk in chunks[:5] if isinstance(chunk, dict)
+            for chunk in source_chunks[:5]
         ]
 
     lessons = None
@@ -489,7 +499,6 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
     if lessons is None:
         lessons = _course_fallback_lessons(goal, body.learner_level, body.lesson_count)
         if source is not None:
-            source_chunks = source.payload.get("chunks", [])
             for index, item in enumerate(lessons):
                 if not source_chunks:
                     break
