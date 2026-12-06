@@ -127,3 +127,28 @@ def test_bulk_mutations_cannot_change_or_delete_shared_catalogue():
 
     with SessionLocal() as db:
         assert db.get(Resource, shared_id) is not None
+
+
+def test_personal_workspace_bootstrap_adopts_legacy_local_and_isolates_new_principals():
+    from app.bootstrap import seed_personal_workspace
+
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id="local", handle="local", display_name="Local"),
+            UserIdentity(id="workspace-user", handle="workspace-user", display_name="Workspace User"),
+            Resource(owner_id=None, resource_type="workspace", title="Legacy workspace", payload={}),
+        ])
+        db.commit()
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "local"
+        local_workspace = seed_personal_workspace(db, "local")
+        assert local_workspace.title == "Legacy workspace"
+        assert local_workspace.owner_id == "local"
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "workspace-user"
+        user_workspace = seed_personal_workspace(db, "workspace-user")
+        assert user_workspace.owner_id == "workspace-user"
+        assert user_workspace.id != local_workspace.id
+        assert db.scalars(select(Resource).where(Resource.resource_type == "workspace")).all() == [user_workspace]
