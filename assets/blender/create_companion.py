@@ -1,0 +1,363 @@
+"""Generate a stylized 3D Companion OS avatar with an armature and facial viseme shape keys.
+
+Run:
+  blender --background --python assets/blender/create_companion.py -- --output assets/companion.glb
+
+Designed for Blender 4.x. The output is a starter production asset, not a final bespoke character sculpt.
+"""
+from __future__ import annotations
+import argparse
+import math
+import os
+import sys
+import json
+import bpy
+from mathutils import Vector
+
+
+def arguments():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", default=os.path.abspath("companion.glb"))
+    parser.add_argument("--profile", default="", help="Optional JSON character identity profile")
+    return parser.parse_args(argv)
+
+
+def clear_scene():
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    for datablocks in (bpy.data.meshes, bpy.data.curves, bpy.data.materials, bpy.data.cameras, bpy.data.lights, bpy.data.armatures):
+        for block in list(datablocks):
+            if block.users == 0: datablocks.remove(block)
+
+
+def material(name, color, roughness=0.58, metallic=0.0):
+    mat = bpy.data.materials.new(name)
+    mat.diffuse_color = (*color, 1.0)
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
+    return mat
+
+
+def sphere(name, location, scale, mat, segments=24, rings=16):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, location=location)
+    obj = bpy.context.object; obj.name = name; obj.scale = scale
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    obj.data.materials.append(mat)
+    for polygon in obj.data.polygons: polygon.use_smooth = True
+    return obj
+
+
+def cylinder_between(name, start, end, radius, mat, vertices=16):
+    a, b = Vector(start), Vector(end); direction = b - a
+    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=direction.length, location=(a + b) / 2)
+    obj = bpy.context.object; obj.name = name
+    obj.rotation_mode = "QUATERNION"; obj.rotation_quaternion = direction.to_track_quat("Z", "Y")
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    obj.data.materials.append(mat)
+    bevel = obj.modifiers.new("Soft edges", "BEVEL"); bevel.width = radius * 0.22; bevel.segments = 3
+    obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
+    return obj
+
+
+def build_rig():
+    arm_data = bpy.data.armatures.new("Companion_Skeleton")
+    rig = bpy.data.objects.new("Companion_Rig", arm_data); bpy.context.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig; rig.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bones = {
+        "root": ((0, 0, 0.05), (0, 0, 0.65), None),
+        "spine": ((0, 0, 0.65), (0, 0, 1.62), "root"),
+        "neck": ((0, 0, 1.62), (0, 0, 1.92), "spine"),
+        "head": ((0, 0, 1.92), (0, 0, 2.65), "neck"),
+    }
+    for side, sign in (("L", -1), ("R", 1)):
+        bones[f"upper_arm.{side}"] = ((sign*.34, 0, 1.52), (sign*.61, 0, 1.12), "spine")
+        bones[f"lower_arm.{side}"] = ((sign*.61, 0, 1.12), (sign*.65, 0, .76), f"upper_arm.{side}")
+        bones[f"hand.{side}"] = ((sign*.65, 0, .76), (sign*.66, 0, .59), f"lower_arm.{side}")
+        # Three-segment finger chains and an opposable thumb for hand posing.
+        finger_offsets = {"thumb": sign*.08, "index": sign*.035, "middle": 0.0, "ring": -sign*.035, "pinky": -sign*.07}
+        for finger, offset in finger_offsets.items():
+            x = sign*.66 + offset
+            z0 = .66 if finger != "thumb" else .69
+            z1 = .61 if finger != "thumb" else .64
+            z2 = .56 if finger != "thumb" else .60
+            z3 = .51 if finger != "thumb" else .56
+            parent = f"hand.{side}"
+            for segment, (start_z, end_z) in enumerate(((z0,z1),(z1,z2),(z2,z3)), start=1):
+                name = f"finger.{finger}.{segment:02d}.{side}"
+                bones[name] = ((x, -.015, start_z), (x, -.02, end_z), parent)
+                parent = name
+        bones[f"thigh.{side}"] = ((sign*.19, 0, .78), (sign*.21, 0, .43), "root")
+        bones[f"shin.{side}"] = ((sign*.21, 0, .43), (sign*.21, 0, .14), f"thigh.{side}")
+        bones[f"foot.{side}"] = ((sign*.21, 0, .14), (sign*.21, -.25, .08), f"shin.{side}")
+    for name, (head, tail, parent) in bones.items():
+        bone = arm_data.edit_bones.new(name); bone.head = head; bone.tail = tail
+        if parent: bone.parent = arm_data.edit_bones[parent]; bone.use_connect = False
+    bpy.ops.object.mode_set(mode="OBJECT")
+    rig.show_in_front = True
+    rig.data.display_type = "OCTAHEDRAL"
+    return rig, bones
+
+
+def nearest_segment_weights(mesh_obj, rig, bone_segments):
+    groups = {name: mesh_obj.vertex_groups.new(name=name) for name in bone_segments}
+    segments = {name: (Vector(head), Vector(tail)) for name, (head, tail, _parent) in bone_segments.items()}
+    for vertex in mesh_obj.data.vertices:
+        point = vertex.co
+        distances = []
+        for name, (a, b) in segments.items():
+            line = b - a
+            t = max(0.0, min(1.0, (point - a).dot(line) / max(line.length_squared, 1e-8)))
+            closest = a + t * line
+            distances.append(((point - closest).length, name))
+        distances.sort(key=lambda item: item[0])
+        first = distances[0]
+        groups[first[1]].add([vertex.index], 1.0, "REPLACE")
+        if len(distances) > 1 and distances[1][0] - first[0] < 0.12:
+            second = distances[1]
+            groups[first[1]].add([vertex.index], 0.78, "REPLACE")
+            groups[second[1]].add([vertex.index], 0.22, "REPLACE")
+    modifier = mesh_obj.modifiers.new("Companion Armature", "ARMATURE")
+    modifier.object = rig
+    mesh_obj.parent = rig
+
+
+def parent_to_bone(obj, rig, bone_name):
+    world = obj.matrix_world.copy(); obj.parent = rig; obj.parent_type = "BONE"; obj.parent_bone = bone_name; obj.matrix_world = world
+
+
+def hex_rgb(value, fallback):
+    try:
+        value = str(value).lstrip("#")
+        if len(value) != 6: return fallback
+        return tuple(int(value[index:index+2], 16) / 255 for index in (0, 2, 4))
+    except (TypeError, ValueError): return fallback
+
+
+def make_body(rig, bone_segments, profile=None):
+    profile = profile or {}
+    palette = profile.get("palette", ["#83b9c8", "#263348"])
+    outfit_color = hex_rgb(palette[0] if palette else "#83b9c8", (0.24, 0.57, 0.61))
+    hair_description = str(profile.get("hair", "midnight blue")).lower()
+    hair_colors = {"blue":(0.055,0.085,0.15),"black":(0.025,0.03,0.05),"pink":(0.68,0.28,0.48),"purple":(0.28,0.16,0.42),"blonde":(0.72,0.53,0.22),"white":(0.78,0.82,0.88),"red":(0.48,0.08,0.08),"brown":(0.28,0.14,0.08)}
+    hair_color = next((color for key,color in hair_colors.items() if key in hair_description), (0.055,0.085,0.15))
+    eye_description = str(profile.get("eyes", "violet")).lower()
+    eye_colors = {"violet":(0.34,0.19,0.62),"purple":(0.34,0.19,0.62),"blue":(0.08,0.34,0.68),"green":(0.08,0.48,0.32),"brown":(0.28,0.13,0.06),"amber":(0.64,0.34,0.06),"gray":(0.34,0.42,0.48)}
+    iris_color = next((color for key,color in eye_colors.items() if key in eye_description), (0.10,0.43,0.55))
+    style = str(profile.get("style", "anime")).lower()
+    presentation = str(profile.get("presentation", "feminine")).lower()
+    outfit_description = str(profile.get("outfit", "tutor outfit")).lower()
+    shoulder_width = .47 if presentation == "masculine" else .43
+    waist_width = .33 if presentation == "masculine" else .29
+    skin = material("Skin · warm porcelain", (0.91, 0.67, 0.57), .72)
+    cloth = material("Outfit · profile palette", outfit_color, .46)
+    dark_cloth = material("Outfit · deep accent", tuple(channel * .48 for channel in outfit_color), .58)
+    hair = material("Hair · profile identity", hair_color, .5)
+    eye_white = material("Eyes · warm white", (0.96, 0.97, 0.95), .28)
+    iris = material("Iris · profile color", iris_color, .25)
+    pupil = material("Pupil", (0.012, 0.025, 0.04), .18)
+    highlight = material("Eye highlight", (1.0, 1.0, 1.0), .12)
+    mouth_mat = material("Mouth interior", (0.16, 0.035, 0.055), .8)
+    parts = []
+    # Main silhouette and outfit.
+    parts += [sphere("Torso", (0, 0, 1.22), (shoulder_width, .27, .59), cloth)]
+    parts += [sphere("Waist", (0, 0, .78), (waist_width, .23, .25), dark_cloth)]
+    if "dress" in outfit_description or "skirt" in outfit_description:
+        parts += [sphere("Outfit.Skirt", (0, .015, .82), (.39, .29, .30), cloth, 32, 20)]
+    if "coat" in outfit_description or "long jacket" in outfit_description:
+        parts += [sphere("Outfit.LongCoat", (0, .035, 1.08), (.46, .30, .56), cloth, 32, 20)]
+    if "hoodie" in outfit_description:
+        parts += [sphere("Outfit.Hood", (0, .16, 1.68), (.22, .18, .20), dark_cloth, 24, 16)]
+    if "uniform" in outfit_description or "suit" in outfit_description or "tie" in outfit_description:
+        parts += [sphere("Outfit.Tie", (0, -.292, 1.38), (.045, .025, .20), dark_cloth, 16, 12)]
+    parts += [sphere("Neck", (0, 0, 1.76), (.14, .14, .20), skin)]
+    head_scale = (0.46, .37, .54) if style in {"anime", "cartoon"} else (.43, .36, .52)
+    parts += [sphere("Head", (0, -.005, 2.25), head_scale, skin, 32, 24)]
+    # Outfit details create a readable stylized silhouette rather than a plain torso sphere.
+    parts += [sphere("Collar.L", (-.105, -.245, 1.66), (.12, .045, .15), cloth)]
+    parts += [sphere("Collar.R", (.105, -.245, 1.66), (.12, .045, .15), cloth)]
+    parts += [sphere("Jacket.Lapel.L", (-.17, -.257, 1.42), (.11, .045, .31), dark_cloth)]
+    parts += [sphere("Jacket.Lapel.R", (.17, -.257, 1.42), (.11, .045, .31), dark_cloth)]
+    parts += [sphere("Waist.Belt", (0, -.235, .84), (.27, .045, .055), dark_cloth)]
+    parts += [sphere("Belt.Buckle", (0, -.282, .84), (.055, .025, .055), material("Buckle", (.72,.56,.25), .28, .45))]
+    for button_z in (1.38, 1.23, 1.08):
+        parts.append(sphere(f"Jacket.Button.{button_z}", (0, -.286, button_z), (.025, .018, .025), material("Button", (.88,.77,.52), .35, .15), 12, 8))
+    # Arms, legs and hands as connected, overlapping segments.
+    for side, sign in (("L", -1), ("R", 1)):
+        parts += [sphere(f"Shoulder.{side}", (sign*.37, 0, 1.48), (.19, .20, .20), cloth)]
+        parts += [cylinder_between(f"UpperArm.{side}", (sign*.40, 0, 1.45), (sign*.61, 0, 1.12), .105, skin)]
+        parts += [sphere(f"Elbow.{side}", (sign*.61, 0, 1.11), (.105, .105, .105), skin)]
+        parts += [cylinder_between(f"Forearm.{side}", (sign*.61, 0, 1.10), (sign*.65, 0, .77), .085, skin)]
+        parts += [sphere(f"Palm.{side}", (sign*.66, -.005, .68), (.105, .09, .13), skin)]
+        finger_offsets = {"thumb": sign*.08, "index": sign*.035, "middle": 0.0, "ring": -sign*.035, "pinky": -sign*.07}
+        for finger, offset in finger_offsets.items():
+            x = sign*.66 + offset
+            z0 = .66 if finger != "thumb" else .69
+            z1 = .61 if finger != "thumb" else .64
+            z2 = .56 if finger != "thumb" else .60
+            z3 = .51 if finger != "thumb" else .56
+            radius = .025 if finger != "thumb" else .029
+            parts += [cylinder_between(f"Finger.{finger}.01.{side}", (x, -.015, z0), (x, -.02, z1), radius, skin, 12)]
+            parts += [sphere(f"FingerJoint.{finger}.01.{side}", (x, -.02, z1), (radius, radius, radius), skin, 12, 8)]
+            parts += [cylinder_between(f"Finger.{finger}.02.{side}", (x, -.02, z1), (x, -.025, z2), radius*.92, skin, 12)]
+            parts += [sphere(f"FingerJoint.{finger}.02.{side}", (x, -.025, z2), (radius*.92, radius*.92, radius*.92), skin, 12, 8)]
+            parts += [cylinder_between(f"Finger.{finger}.03.{side}", (x, -.025, z2), (x, -.03, z3), radius*.82, skin, 12)]
+            parts += [sphere(f"Fingertip.{finger}.{side}", (x, -.03, z3), (radius*.9, radius*.9, radius*.9), skin, 12, 8)]
+        parts += [cylinder_between(f"Thigh.{side}", (sign*.18, 0, .80), (sign*.21, 0, .43), .15, dark_cloth)]
+        parts += [sphere(f"Knee.{side}", (sign*.21, 0, .42), (.13, .13, .13), dark_cloth)]
+        parts += [cylinder_between(f"Shin.{side}", (sign*.21, 0, .40), (sign*.21, 0, .13), .105, skin)]
+        parts += [sphere(f"Shoe.{side}", (sign*.21, -.12, .10), (.14, .27, .10), dark_cloth)]
+    # Apply all transforms and join into one skinned body mesh.
+    for obj in parts:
+        bpy.context.view_layer.objects.active = obj; obj.select_set(True)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        obj.select_set(False)
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in parts: obj.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    body = bpy.context.object; body.name = "Companion_Body_Skinned"
+    nearest_segment_weights(body, rig, bone_segments)
+    # Hair cap and locks follow the head bone.
+    hair_cap = sphere("Hair_Cap", (0, .005, 2.48), (.455, .385, .36), hair, 32, 20); parent_to_bone(hair_cap, rig, "head")
+    # Forelock strands and side locks follow the head bone; curly profiles get extra curls.
+    for index, x in enumerate((-.22, -.11, 0.0, .11, .22)):
+        bang = sphere(f"Hair_Bang.{index}", (x, -.285, 2.48 - abs(x)*.25), (.095, .10, .23 if "long" in hair_description else .16), hair, 16, 12)
+        bang.rotation_euler[1] = x * .35; parent_to_bone(bang, rig, "head")
+    for side, sign in (("L", -1), ("R", 1)):
+        lock_length = .43 if "long" in hair_description else .25
+        lock = sphere(f"Hair_Lock.{side}", (sign*.34, -.10, 2.18), (.14, .20, lock_length), hair); parent_to_bone(lock, rig, "head")
+        if "curl" in hair_description:
+            for curl_index in range(3):
+                curl = sphere(f"Hair_Curl.{side}.{curl_index}", (sign*(.36 + curl_index*.035), -.07, 2.42-curl_index*.15), (.105,.13,.11), hair, 16, 12)
+                parent_to_bone(curl, rig, "head")
+        eye = sphere(f"EyeWhite.{side}", (sign*.17, -.326, 2.29), (.105, .055, .145), eye_white, 24, 16); parent_to_bone(eye, rig, "head")
+        eye.shape_key_add(name="Basis")
+        blink = eye.shape_key_add(name="blink")
+        for vertex in blink.data: vertex.co.z *= .12
+        iris_obj = sphere(f"Iris.{side}", (sign*.17, -.375, 2.285), (.066, .025, .094), iris); parent_to_bone(iris_obj, rig, "head")
+        pupil_obj = sphere(f"Pupil.{side}", (sign*.17, -.397, 2.28), (.034, .016, .061), pupil); parent_to_bone(pupil_obj, rig, "head")
+        glint = sphere(f"EyeGlint.{side}", (sign*.15, -.412, 2.32), (.018, .01, .024), highlight, 12, 8); parent_to_bone(glint, rig, "head")
+        brow = cylinder_between(f"Eyebrow.{side}", (sign*.08, -.34, 2.49), (sign*.26, -.32, 2.47), .025, hair, 12); parent_to_bone(brow, rig, "head")
+        ear = sphere(f"Ear.{side}", (sign*.425, -.005, 2.25), (.075,.10,.12), skin, 16, 12); parent_to_bone(ear, rig, "head")
+    nose = sphere("Nose", (0, -.36, 2.21), (.045,.065,.07), skin, 16, 12); parent_to_bone(nose, rig, "head")
+    # A separate mouth mesh with named viseme morph targets for the browser runtime.
+    mouth = sphere("Mouth_Visemes", (0, -.355, 2.105), (.082, .025, .035), mouth_mat, 24, 12)
+    basis = mouth.shape_key_add(name="Basis")
+    for name, sx, sz, shift in (("viseme_aa", .78, 2.8, 0), ("viseme_ee", 1.55, .65, 0), ("viseme_oh", .72, 2.1, 0), ("viseme_fv", 1.1, .45, -.006), ("viseme_mbp", .9, .12, 0), ("viseme_rest", 1.0, .18, 0), ("smile", 1.25, .55, .008), ("happy", 1.28, .62, .012), ("sad", .92, .42, -.012), ("angry", .92, .24, -.008), ("surprised", .82, 2.7, 0), ("thinking", .95, .3, -.004)):
+        key = mouth.shape_key_add(name=name)
+        for index, vertex in enumerate(key.data):
+            source = basis.data[index].co
+            vertex.co.x = source.x * sx
+            vertex.co.y = source.y
+            vertex.co.z = source.z * sz + shift
+    parent_to_bone(mouth, rig, "head")
+    return body, mouth
+
+
+def animate_idle(rig, mouth):
+    bpy.context.scene.frame_start = 1; bpy.context.scene.frame_end = 40
+    rig.animation_data_create()
+    idle = bpy.data.actions.new("Companion_Idle")
+    rig.animation_data.action = idle
+    head = rig.pose.bones.get("head")
+    left_arm = rig.pose.bones.get("upper_arm.L")
+    right_arm = rig.pose.bones.get("upper_arm.R")
+    for frame, angle in ((1, 0.0), (20, 0.035), (40, 0.0)):
+        rig.frame_set(frame)
+        head.rotation_mode = "XYZ"; head.rotation_euler[1] = angle; head.keyframe_insert(data_path="rotation_euler", frame=frame)
+        left_arm.rotation_mode = "XYZ"; left_arm.rotation_euler[1] = math.sin(frame / 40 * math.pi * 2) * .035; left_arm.keyframe_insert(data_path="rotation_euler", frame=frame)
+        right_arm.rotation_mode = "XYZ"; right_arm.rotation_euler[1] = -math.sin(frame / 40 * math.pi * 2) * .035; right_arm.keyframe_insert(data_path="rotation_euler", frame=frame)
+    idle.use_fake_user = True
+    # Small mouth animation clip demonstrates the morph channel in the exported asset.
+    mouth.data.shape_keys.animation_data_create()
+    talk = bpy.data.actions.new("Companion_Talk_Demo")
+    mouth.data.shape_keys.animation_data.action = talk
+    key = mouth.data.shape_keys.key_blocks.get("viseme_aa")
+    for frame, value in ((1, 0.0), (8, 0.9), (14, 0.1), (20, 0.0)):
+        key.value = value; key.keyframe_insert(data_path="value", frame=frame)
+    talk.use_fake_user = True
+
+
+def setup_scene():
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items.keys() else "BLENDER_EEVEE"
+    scene.render.resolution_x = 900; scene.render.resolution_y = 900; scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.world.color = (.035, .05, .075)
+    bpy.ops.object.camera_add(location=(3.8, -7.5, 2.45))
+    camera = bpy.context.object; camera.name = "Companion_Camera"
+    camera.rotation_euler = (Vector((0, 0, 1.42)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.data.lens = 52; scene.camera = camera
+    for name, location, energy, size in (("Key", (3, -4, 5), 650, 4), ("Fill", (-4, -2, 2.8), 380, 4), ("Rim", (0, 3, 4), 700, 3)):
+        bpy.ops.object.light_add(type="AREA", location=location)
+        light = bpy.context.object; light.name = name; light.data.energy = energy; light.data.shape = "DISK"; light.data.size = size
+        light.rotation_euler = (Vector((0, 0, 1.4)) - light.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, 0))
+    floor = bpy.context.object; floor.name = "Studio_Floor"; floor.data.materials.append(material("Studio floor", (.035, .055, .075), .9))
+    scene.render.filepath = os.path.abspath("companion_preview.png")
+    scene.view_settings.view_transform = "AgX"
+
+
+def main():
+    args = arguments(); clear_scene()
+    profile = {}
+    if args.profile and os.path.isfile(args.profile):
+        with open(args.profile, "r", encoding="utf-8") as source:
+            profile = json.load(source)
+    rig, bones = build_rig()
+    body, mouth = make_body(rig, bones, profile)
+    animate_idle(rig, mouth)
+    setup_scene()
+    # Reusable gesture actions; downstream timeline adapters can select these named clips.
+    for action_name, poses in {
+        "Companion_Wave": ((1, 0.0), (8, -0.8), (16, 0.45), (24, -0.55), (32, 0.0)),
+        "Companion_Present": ((1, 0.0), (12, -0.35), (28, -0.35), (40, 0.0)),
+        "Companion_Point": ((1, 0.0), (10, -0.65), (28, -0.65), (40, 0.0)),
+        "Companion_Think": ((1, 0.0), (12, 0.22), (30, 0.22), (40, 0.0)),
+    }.items():
+        action = bpy.data.actions.new(action_name)
+        rig.animation_data.action = action
+        arm = rig.pose.bones.get("upper_arm.R")
+        if arm:
+            arm.rotation_mode = "XYZ"
+            for frame, angle in poses:
+                rig.frame_set(frame)
+                arm.rotation_euler[1] = angle
+                arm.keyframe_insert(data_path="rotation_euler", frame=frame)
+        action.use_fake_user = True
+    rig.animation_data.action = bpy.data.actions.get("Companion_Idle")
+    # Export every reusable action as an NLA strip; otherwise GLB may only retain the active action.
+    rig.animation_data.action = None
+    for action in list(bpy.data.actions):
+        if action.name.startswith("Companion_") and action.name != "Companion_Talk_Demo":
+            track = rig.animation_data.nla_tracks.new(); track.name = action.name
+            strip = track.strips.new(action.name, int(action.frame_range[0]), action)
+            strip.blend_type = "REPLACE"; strip.extrapolation = "NOTHING"
+    shape_keys = mouth.data.shape_keys
+    if shape_keys and shape_keys.animation_data:
+        shape_keys.animation_data.action = None
+        for action in list(bpy.data.actions):
+            if action.name == "Companion_Talk_Demo":
+                track = shape_keys.animation_data.nla_tracks.new(); track.name = action.name
+                track.strips.new(action.name, int(action.frame_range[0]), action)
+    bpy.ops.object.select_all(action="DESELECT")
+    rig.select_set(True)
+    for obj in bpy.context.scene.objects:
+        if obj.type == "MESH" and obj.name != "Studio_Floor": obj.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+    blend_path = os.path.splitext(os.path.abspath(args.output))[0] + ".blend"
+    bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(args.output), export_format="GLB", export_animations=True,
+                              export_skins=True, export_morph=True, export_nla_strips=True, export_selected=True, export_apply=False, export_materials="EXPORT")
+    print(f"Companion asset exported: {os.path.abspath(args.output)}")
+    print(f"Blender source saved: {blend_path}")
+
+
+if __name__ == "__main__":
+    main()

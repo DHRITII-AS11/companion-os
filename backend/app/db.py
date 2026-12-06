@@ -1,0 +1,118 @@
+"""SQLAlchemy engine, request-scoped sessions and principal-aware resource isolation."""
+from sqlalchemy import create_engine, event, or_, select
+from sqlalchemy.orm import DeclarativeBase, sessionmaker, with_loader_criteria
+from app.config import settings
+
+class Base(DeclarativeBase):
+    pass
+
+opts = {"pool_pre_ping": True}
+if settings.database_url.startswith("sqlite"):
+    opts["connect_args"] = {"check_same_thread": False}
+engine = create_engine(settings.database_url, **opts)
+if settings.database_url.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
+        # SQLite parses FK declarations but does not enforce them by default.
+        dbapi_connection.execute("PRAGMA foreign_keys=ON")
+
+from sqlalchemy.orm import Session as SQLAlchemySession
+
+class PrincipalScopedSession(SQLAlchemySession):
+    """Prevent identity-map hits from bypassing tenant criteria after context changes.
+
+    Request sessions should have one principal. This defensive refresh also makes
+    internal sessions safe if a maintenance workflow deliberately changes context.
+    """
+    def get(self, entity, ident, **kwargs):
+        principal_id = self.info.get("principal_id")
+        if principal_id:
+            from app.models import (
+                Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
+                ActivityEvent, ActivityConsent, ActivityConsentHistory,
+                BusinessLedgerEntry, Notification, SecurityAuditEvent,
+            )
+            scoped_entities = {
+                Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
+                ActivityEvent, ActivityConsent, ActivityConsentHistory,
+                BusinessLedgerEntry, Notification, SecurityAuditEvent,
+            }
+            if entity in scoped_entities:
+                # Force a SELECT so do_orm_execute's principal criteria are applied;
+                # a cached object must never be returned across principal contexts.
+                kwargs["populate_existing"] = True
+        return super().get(entity, ident, **kwargs)
+
+
+SessionLocal = sessionmaker(bind=engine, class_=PrincipalScopedSession, autoflush=False, autocommit=False)
+
+# Only explicitly classified catalogue/feed resources may be shared. Unknown null-owner
+# resource types fail closed for authenticated principals.
+SHARED_RESOURCE_TYPES = ("course", "lesson", "feed_item", "challenge", "intel_item", "integration")
+@event.listens_for(SessionLocal, "do_orm_execute")
+def _scope_owned_resources(execute_state):
+    if not (execute_state.is_select or execute_state.is_update or execute_state.is_delete):
+        return
+    principal_id = execute_state.session.info.get("principal_id")
+    if not principal_id:
+        return
+    from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
+                            ActivityEvent, ActivityConsent, ActivityConsentHistory,
+                            BusinessLedgerEntry, Notification, SecurityAuditEvent)
+    resource_criteria = (
+        (lambda row: row.owner_id == principal_id)
+        if (execute_state.is_update or execute_state.is_delete)
+        else (lambda row: or_(row.owner_id == principal_id, (row.owner_id.is_(None) & row.resource_type.in_(SHARED_RESOURCE_TYPES))))
+    )
+    execute_state.statement = execute_state.statement.options(
+        with_loader_criteria(Resource, resource_criteria, include_aliases=True),
+        with_loader_criteria(Conversation, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(Memory, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(Workflow, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(Message, lambda row: row.conversation.has(Conversation.owner_id == principal_id), include_aliases=True),
+        with_loader_criteria(WorkflowStep, lambda row: row.workflow_id.in_(select(Workflow.id).where(Workflow.owner_id == principal_id)), include_aliases=True),
+        with_loader_criteria(ActivityEvent, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(ActivityConsent, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(ActivityConsentHistory, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(BusinessLedgerEntry, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(Notification, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(SecurityAuditEvent, lambda row: row.owner_id == principal_id, include_aliases=True),
+    )
+
+@event.listens_for(SessionLocal, "before_flush")
+def _assign_resource_owner(session, _flush_context, _instances):
+    principal_id = session.info.get("principal_id")
+    if not principal_id:
+        return
+    from app.models import (Resource, Conversation, Message, Memory, Workflow, WorkflowStep,
+                            ActivityEvent, ActivityConsent, ActivityConsentHistory,
+                            BusinessLedgerEntry, Notification)
+    for row in session.new:
+        if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory,
+                                                   BusinessLedgerEntry, Notification)) and row.owner_id is None:
+            row.owner_id = principal_id
+    # Child rows without their own owner column must be attached only to a
+    # parent owned by the active principal. This protects future routes too.
+    for row in session.new:
+        if isinstance(row, Message):
+            parent = row.conversation or session.get(Conversation, row.conversation_id)
+            if parent is None or parent.owner_id != principal_id:
+                raise PermissionError("Messages can only be created inside the active principal's conversations")
+        elif isinstance(row, WorkflowStep):
+            parent = next((item for item in session.new if isinstance(item, Workflow) and item.id == row.workflow_id), None)
+            if parent is None and row.workflow_id is not None:
+                parent = session.get(Workflow, row.workflow_id)
+            if parent is None or parent.owner_id != principal_id:
+                raise PermissionError("Workflow steps can only be created inside the active principal's workflows")
+    # Shared catalogue rows are readable but immutable from ordinary principal sessions.
+    for row in (*session.dirty, *session.deleted):
+        if isinstance(row, Resource) and row.owner_id is None and row.resource_type in SHARED_RESOURCE_TYPES:
+            if row in session.deleted or session.is_modified(row, include_collections=True):
+                raise PermissionError("Shared catalogue resources are read-only")
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()

@@ -1,0 +1,222 @@
+"""Dedicated workspace/task and Creator Studio editorial workflows."""
+from __future__ import annotations
+from datetime import datetime, timezone
+from urllib.parse import urlsplit
+from typing import Literal
+from fastapi import APIRouter, Depends, HTTPException, File, Form, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.db import get_db
+from app.models import Resource
+from app.security import require_local_access
+from app.business_intelligence import enforce_usage_limit
+from app.daily_os_intelligence import emit_activity_event
+from app.integrations import publish_linkedin_text_post, publish_youtube_video, publish_instagram_image
+
+router = APIRouter(prefix="/api/v1/productivity", tags=["Workspaces & Creator Studio"])
+
+def now() -> str: return datetime.now(timezone.utc).isoformat()
+def _row(db: Session, kind: str, item_id: int) -> Resource:
+    row = db.get(Resource, item_id)
+    if not row or row.resource_type != kind: raise HTTPException(404, f"{kind.replace('_',' ').title()} not found")
+    return row
+def _view(row: Resource):
+    return {"id": row.id, "title": row.title, "status": row.status, **row.payload, "created_at": row.created_at.isoformat() if row.created_at else None, "updated_at": row.updated_at.isoformat() if row.updated_at else None}
+
+class WorkspaceCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=180)
+    description: str = Field(default="", max_length=3000)
+    template: Literal["general", "engineering", "learning", "creator", "career"] = "general"
+
+class TaskCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=180)
+    description: str = Field(default="", max_length=4000)
+    priority: Literal["low", "medium", "high", "urgent"] = "medium"
+    due_date: str | None = Field(default=None, max_length=40)
+
+class TaskPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=180)
+    description: str | None = Field(default=None, max_length=4000)
+    status: Literal["todo", "in_progress", "blocked", "done"] | None = None
+    priority: Literal["low", "medium", "high", "urgent"] | None = None
+    due_date: str | None = Field(default=None, max_length=40)
+
+class DraftCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=180)
+    platform: Literal["LinkedIn", "YouTube", "Instagram", "X", "Blog", "GitHub", "General"] = "General"
+    body: str = Field(default="", max_length=20000)
+    audience: str = Field(default="", max_length=500)
+
+class DraftPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=3, max_length=180)
+    body: str | None = Field(default=None, max_length=20000)
+    platform: Literal["LinkedIn", "YouTube", "Instagram", "X", "Blog", "GitHub", "General"] | None = None
+    audience: str | None = Field(default=None, max_length=500)
+
+class Transition(BaseModel):
+    state: Literal["draft", "review", "ready", "published", "archived"]
+    notes: str = Field(default="", max_length=4000)
+
+class SocialPublishRequest(BaseModel):
+    confirm_publish: bool = False
+
+class ManualPublishRequest(BaseModel):
+    confirm_publish: bool = False
+    external_url: str | None = Field(default=None,max_length=2048)
+    notes: str = Field(default="",max_length=2000)
+
+class InstagramPublishRequest(BaseModel):
+    confirm_publish: bool = False
+    image_url: str = Field(min_length=8,max_length=2048)
+
+@router.get("/workspaces")
+def workspaces(db: Session = Depends(get_db), _=Depends(require_local_access)):
+    rows = db.scalars(select(Resource).where(Resource.resource_type == "workspace").order_by(Resource.updated_at.desc())).all()
+    return [_view(row) for row in rows]
+
+@router.post("/workspaces")
+def workspace_create(body: WorkspaceCreate, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    enforce_usage_limit(db, "workspaces_total")
+    row = Resource(resource_type="workspace", title=body.title, status="active", payload={"description": body.description, "template": body.template, "created_at": now()})
+    db.add(row); db.commit(); db.refresh(row)
+    return _view(row)
+
+@router.get("/workspaces/{workspace_id}/tasks")
+def workspace_tasks(workspace_id: int, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    _row(db, "workspace", workspace_id)
+    rows = db.scalars(select(Resource).where(Resource.resource_type == "task").order_by(Resource.updated_at.desc())).all()
+    return [_view(row) for row in rows if row.payload.get("workspace_id") == workspace_id]
+
+@router.post("/workspaces/{workspace_id}/tasks")
+def task_create(workspace_id: int, body: TaskCreate, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    _row(db, "workspace", workspace_id)
+    enforce_usage_limit(db, "tasks_per_month")
+    row = Resource(resource_type="task", title=body.title, status="todo", payload={**body.model_dump(), "workspace_id": workspace_id, "created_at": now(), "updated_at": now()})
+    db.add(row); db.commit(); db.refresh(row)
+    return _view(row)
+
+@router.patch("/workspaces/{workspace_id}/tasks/{task_id}")
+def task_update(workspace_id: int, task_id: int, body: TaskPatch, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    _row(db, "workspace", workspace_id)
+    row = _row(db, "task", task_id)
+    if row.payload.get("workspace_id") != workspace_id: raise HTTPException(404, "Task does not belong to this workspace")
+    data = body.model_dump(exclude_unset=True)
+    row.title = data.pop("title", row.title)
+    row.payload = {**row.payload, **data, "updated_at": now()}
+    row.status = data.get("status", row.status)
+    db.commit(); db.refresh(row)
+    return _view(row)
+
+@router.get("/creator/drafts")
+def drafts(db: Session = Depends(get_db), _=Depends(require_local_access)):
+    rows = db.scalars(select(Resource).where(Resource.resource_type == "content_draft").order_by(Resource.updated_at.desc())).all()
+    return [_view(row) for row in rows]
+
+@router.post("/creator/drafts")
+def draft_create(body: DraftCreate, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    enforce_usage_limit(db, "creator_drafts_per_month")
+    payload = {**body.model_dump(), "editorial_state": "draft", "publication_state": "not_published", "revision": 1, "revisions": [], "created_at": now(), "updated_at": now()}
+    row = Resource(owner_id=principal["user_id"], resource_type="content_draft", title=body.title, status="draft", payload=payload)
+    db.add(row); db.flush()
+    emit_activity_event(db, owner_id=principal["user_id"], source="creative_zone", activity_type="creative_work",
+                        action="creator_draft_created", outcome="started",
+                        evidence_ref=f"creator-draft:{row.id}:revision:1",
+                        idempotency_key=f"creator-draft:{row.id}:revision:1")
+    db.commit(); db.refresh(row)
+    return _view(row)
+
+@router.patch("/creator/drafts/{draft_id}")
+def draft_update(draft_id: int, body: DraftPatch, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    row = _row(db, "content_draft", draft_id)
+    if row.status in {"published", "archived"}: raise HTTPException(409, "Published or archived drafts are immutable")
+    data = body.model_dump(exclude_unset=True)
+    history = list(row.payload.get("revisions", []))
+    history.append({"revision": row.payload.get("revision", 1), "saved_at": row.payload.get("updated_at", now()), "title": row.title, "body": row.payload.get("body", "")})
+    row.title = data.pop("title", row.title)
+    was_ready=row.status=="ready"
+    row.payload = {**row.payload, **data, "revision": int(row.payload.get("revision", 1)) + 1, "revisions": history[-50:], "updated_at": now()}
+    if was_ready:
+        row.status="review"
+        row.payload={**row.payload,"editorial_state":"review","review_invalidated_at":now(),"review_invalidation_reason":"Content changed after review; a new review is required."}
+    emit_activity_event(db, owner_id=principal["user_id"], source="creative_zone", activity_type="creative_work",
+                        action="creator_draft_revision_saved", outcome="submitted",
+                        evidence_ref=f"creator-draft:{row.id}:revision:{row.payload.get('revision', 1)}",
+                        idempotency_key=f"creator-draft:{row.id}:revision:{row.payload.get('revision', 1)}")
+    db.commit(); db.refresh(row)
+    return _view(row)
+
+@router.post("/creator/drafts/{draft_id}/transition")
+def draft_transition(draft_id: int, body: Transition, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    row = _row(db, "content_draft", draft_id)
+    current, target = row.status, body.state
+    allowed = {"draft": {"review", "archived"}, "review": {"draft", "ready", "archived"}, "ready": {"review", "archived"}, "published": {"archived"}, "archived": set()}
+    if target not in allowed.get(current, set()): raise HTTPException(409, f"Invalid editorial transition: {current} → {target}")
+    if target == "review" and len(str(row.payload.get("body", "")).strip()) < 20: raise HTTPException(409, "Add at least 20 characters before review")
+    if target == "ready" and not body.notes.strip(): raise HTTPException(409, "Review notes are required before marking a draft ready")
+    row.status = target
+    row.payload = {**row.payload, "editorial_state": target, "publication_state": "published" if target == "published" else row.payload.get("publication_state", "not_published"), "transition_notes": body.notes, "updated_at": now()}
+    outcome = {"draft": "started", "review": "submitted", "ready": "reviewed", "published": "completed", "archived": "abandoned"}[target]
+    emit_activity_event(db, owner_id=principal["user_id"], source="creative_zone", activity_type="creative_work",
+                        action=f"creator_draft_{target}", outcome=outcome,
+                        evidence_ref=f"creator-draft:{row.id}:revision:{row.payload.get('revision', 1)}",
+                        idempotency_key=f"creator-draft:{row.id}:transition:{target}:revision:{row.payload.get('revision', 1)}")
+    db.commit(); db.refresh(row)
+    return _view(row)
+
+
+@router.post("/creator/drafts/{draft_id}/publish-linkedin")
+def creator_publish_linkedin(draft_id: int, body: SocialPublishRequest, db: Session=Depends(get_db), _=Depends(require_local_access)):
+    row=_row(db,"content_draft",draft_id)
+    if not body.confirm_publish: raise HTTPException(409,"Explicit confirmation is required before publishing externally")
+    if row.status!="ready": raise HTTPException(409,"Only reviewed Ready drafts can be published")
+    if row.payload.get("platform")!="LinkedIn": raise HTTPException(422,"This publisher currently supports LinkedIn text posts only")
+    result=publish_linkedin_text_post(db,str(row.payload.get("body", "")))
+    row.status="published";row.payload={**row.payload,"editorial_state":"published","publication_state":"published","published_at":now(),"publication_result":result,"updated_at":now()}
+    db.commit();db.refresh(row)
+    return {"draft":_view(row),"publication":result}
+
+
+@router.post("/creator/drafts/{draft_id}/mark-published")
+def creator_mark_manually_published(draft_id: int, body: ManualPublishRequest, db: Session=Depends(get_db), _=Depends(require_local_access)):
+    row=_row(db,"content_draft",draft_id)
+    if not body.confirm_publish: raise HTTPException(409,"Explicit confirmation is required to record a manual external publication")
+    if row.status!="ready": raise HTTPException(409,"Only reviewed Ready drafts can be marked published")
+    external_url=body.external_url
+    if external_url:
+        parsed=urlsplit(external_url)
+        if parsed.scheme not in {"https","http"} or not parsed.hostname or parsed.username or parsed.password:
+            raise HTTPException(422,"External publication URL must be a valid HTTP(S) URL without embedded credentials")
+    row.status="published";row.payload={**row.payload,"editorial_state":"published","publication_state":"manually_confirmed","published_at":now(),"external_url":external_url,"publication_notes":body.notes,"updated_at":now()}
+    db.commit();db.refresh(row)
+    return _view(row)
+
+
+@router.post("/creator/drafts/{draft_id}/publish-youtube")
+def creator_publish_youtube(draft_id: int, file: UploadFile=File(...), title: str=Form(...), description: str=Form(default=""), privacy_status: str=Form(default="private"), confirm_publish: bool=Form(default=False), db: Session=Depends(get_db), _=Depends(require_local_access)):
+    row=_row(db,"content_draft",draft_id)
+    if not confirm_publish: raise HTTPException(409,"Explicit confirmation is required before uploading a video")
+    if row.status!="ready": raise HTTPException(409,"Only reviewed Ready drafts can be published")
+    if row.payload.get("platform")!="YouTube": raise HTTPException(422,"Only YouTube drafts can use the video uploader")
+    if file.content_type not in {"video/mp4","video/quicktime","video/webm"}: raise HTTPException(415,"Supported video types: MP4, MOV and WebM")
+    file.file.seek(0,2);size=file.file.tell();file.file.seek(0)
+    if size>250*1024*1024: raise HTTPException(413,"Video exceeds the 250 MB upload limit")
+    header=file.file.read(16);file.file.seek(0)
+    valid_signature=(file.content_type in {"video/mp4","video/quicktime"} and len(header)>=12 and header[4:8]==b"ftyp") or (file.content_type=="video/webm" and header.startswith(b"\x1aE\xdf\xa3"))
+    if not valid_signature: raise HTTPException(415,"Video bytes do not match the declared MP4, MOV or WebM type")
+    result=publish_youtube_video(db,title,description,file.file,file.content_type,size,privacy_status)
+    row.status="published";row.payload={**row.payload,"editorial_state":"published","publication_state":"published","published_at":now(),"publication_result":result,"updated_at":now()}
+    db.commit();db.refresh(row)
+    return {"draft":_view(row),"publication":result}
+
+
+@router.post("/creator/drafts/{draft_id}/publish-instagram")
+def creator_publish_instagram(draft_id: int, body: InstagramPublishRequest, db: Session=Depends(get_db), _=Depends(require_local_access)):
+    row=_row(db,"content_draft",draft_id)
+    if not body.confirm_publish: raise HTTPException(409,"Explicit confirmation is required before publishing to Instagram")
+    if row.status!="ready": raise HTTPException(409,"Only reviewed Ready drafts can be published")
+    if row.payload.get("platform")!="Instagram": raise HTTPException(422,"Only Instagram drafts can use the image publisher")
+    result=publish_instagram_image(db,str(row.payload.get("body", "")),body.image_url)
+    row.status="published";row.payload={**row.payload,"editorial_state":"published","publication_state":"published","published_at":now(),"publication_result":result,"updated_at":now()}
+    db.commit();db.refresh(row)
+    return {"draft":_view(row),"publication":result}

@@ -1,0 +1,217 @@
+import { useEffect, useRef } from "react";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+
+type VisemeCue = { atMs: number; durationMs?: number; viseme: "aa" | "ee" | "oh" | "fv" | "mbp" | "rest" };
+type SpeechCue = { at_ms?: number; char_index?: number; line_numbers?: number[]; step_index?: number | null };
+type SpeakDetail = { text: string; lang?: string; audioUrl?: string; visemes?: VisemeCue[]; speechCues?: SpeechCue[]; emotion?: string; gesture?: string };
+const VISEMES: Record<string, string[]> = {
+  aa: ["a", "ah", "are", "ar"], ee: ["e", "i", "ee", "y"], oh: ["o", "oh", "u", "w"],
+  fv: ["f", "v"], mbp: ["m", "b", "p"], rest: ["s", "t", "k", "d", "g", "n", "l", "r"]
+};
+function visemeFor(text: string): string {
+  const token = text.toLowerCase().replace(/[^a-z]/g, "");
+  if (!token) return "rest";
+  const char = token[0];
+  for (const [viseme, letters] of Object.entries(VISEMES)) if (letters.includes(char)) return viseme;
+  return "rest";
+}
+
+/** Three.js companion viewport with GLB morph-target support and browser speech viseme animation. */
+export default function Companion3D() {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = host.current; if (!element) return;
+    const scene = new THREE.Scene(); scene.background = new THREE.Color("#101923");
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100); camera.position.set(0, 1.35, 5.2);
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    } catch {
+      element.classList.add("avatar-stage-fallback");
+      element.setAttribute("role", "img");
+      element.setAttribute("aria-label", "3D companion preview unavailable in this browser. Companion chat remains available.");
+      element.textContent = "3D preview unavailable · Companion chat remains available";
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+    element.appendChild(renderer.domElement);
+    scene.add(new THREE.HemisphereLight(0xddeeff, 0x536070, 2.1));
+    const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 5, 4); scene.add(key);
+    const avatar = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color: 0xf0c7b5, roughness: .72 });
+    const hair = new THREE.MeshStandardMaterial({ color: 0x263348, roughness: .58 });
+    const cloth = new THREE.MeshStandardMaterial({ color: 0x83b9c8, roughness: .48 });
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.43, .7, 6, 12), cloth); torso.position.y = -.45; avatar.add(torso);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(.13, .15, .24, 16), skin); neck.position.y = .15; avatar.add(neck);
+    const head = new THREE.Group(); const face = new THREE.Mesh(new THREE.SphereGeometry(.57, 32, 24), skin); face.scale.set(.84, 1, .78); head.add(face);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(.59, 32, 20, 0, Math.PI * 2, 0, Math.PI * .53), hair); cap.position.y = .12; head.add(cap);
+    const proceduralEyes: THREE.Mesh[] = [];
+    [-.19, .19].forEach(x => { const eye = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 10), new THREE.MeshStandardMaterial({ color: 0x1c2634 })); eye.position.set(x, -.04, .43); head.add(eye); proceduralEyes.push(eye); });
+    // Procedural mouth provides a visible fallback when no authored face rig is loaded.
+    const mouth = new THREE.Mesh(new THREE.SphereGeometry(.075, 20, 12), new THREE.MeshStandardMaterial({ color: 0x713d49, roughness: .9 }));
+    mouth.scale.set(1.35, .18, .18); mouth.position.set(0, -.27, .438); head.add(mouth);
+    head.position.y = .82; avatar.add(head); scene.add(avatar);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(1.65, 48), new THREE.MeshStandardMaterial({ color: 0x253744, roughness: .9 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -1.12; scene.add(floor);
+    const resize = () => { const w = element.clientWidth || 300, h = element.clientHeight || 260; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); }; resize();
+    const observer = new ResizeObserver(resize); observer.observe(element);
+    let frame = 0, model: THREE.Object3D | null = null, mixer: THREE.AnimationMixer | null = null, raf = 0, mouthTarget = 0, speakingUntil = 0;
+    const animationClock = new THREE.Clock();
+    let activeAudio: HTMLAudioElement | null = null, activeCues: VisemeCue[] = [], lastCueIndex = -2;
+    let activeSpeechCues: SpeechCue[] = [], lastSpeechCueIndex = -1;
+    const dispatchSpeechCue = (cue: SpeechCue) => window.dispatchEvent(new CustomEvent("companion-speech-cue", { detail: cue }));
+    const morphMeshes: THREE.Mesh[] = [];
+    const animationActions = new Map<string, THREE.AnimationAction>();
+    let blinkUntil = 0, nextBlinkAt = performance.now() + 1800;
+    const setViseme = (viseme: string) => {
+      const openness: Record<string, number> = { aa: .95, ee: .32, oh: .7, fv: .18, mbp: .04, rest: .08 };
+      mouthTarget = openness[viseme] ?? .1;
+      morphMeshes.forEach(mesh => {
+        const dict = mesh.morphTargetDictionary, influences = mesh.morphTargetInfluences;
+        if (!dict || !influences) return;
+        Object.entries(dict).forEach(([name, index]) => {
+          const key = name.toLowerCase();
+          if (/viseme|mouth|jaw/.test(key)) {
+            const amount = /aa|open|jawopen/.test(key) ? mouthTarget : /oh|round/.test(key) ? (viseme === "oh" ? .85 : .05) : /ee|wide/.test(key) ? (viseme === "ee" ? .75 : .05) : mouthTarget * .45;
+            influences[index] = amount;
+          }
+        });
+      });
+    };
+    const applyExpression = (emotion: string) => {
+      const expressionNames: Record<string, string[]> = { happy: ["smile", "happy"], excited: ["smile", "excited"], sad: ["sad"], angry: ["angry"], surprised: ["surprised"], thinking: ["thinking"], friendly: ["smile"] };
+      morphMeshes.forEach(mesh => {
+        const dict = mesh.morphTargetDictionary, influences = mesh.morphTargetInfluences;
+        if (!dict || !influences) return;
+        Object.entries(dict).forEach(([name, index]) => {
+          const key = name.toLowerCase();
+          if (/smile|happy|sad|angry|surprised|thinking/.test(key)) influences[index] = (expressionNames[emotion] || []).some(token => key.includes(token)) ? .75 : 0;
+        });
+      });
+    };
+    const applyGesture = (gesture: string) => {
+      const action = animationActions.get(gesture.toLowerCase());
+      if (!action) return;
+      animationActions.forEach(item => item.fadeOut(.12));
+      if (gesture.toLowerCase() === "idle") { action.reset().fadeIn(.12).play(); return; }
+      action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true; action.reset().fadeIn(.12).play();
+      const onFinished = (event: any) => {
+        if (event.action !== action) return;
+        mixer?.removeEventListener("finished", onFinished);
+        const idle = animationActions.get("idle");
+        if (idle) { idle.reset().fadeIn(.18).play(); }
+      };
+      mixer?.addEventListener("finished", onFinished);
+    };
+    const voiceActivity = (event: Event) => {
+      const active = Boolean((event as CustomEvent<{active?:boolean}>).detail?.active);
+      if (active) { window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; activeCues = []; setViseme("rest"); applyExpression("listening"); }
+      else if (Date.now() > speakingUntil) applyExpression("neutral");
+    };
+    const interruptSpeech = () => {
+      window.speechSynthesis?.cancel();
+      activeAudio?.pause(); activeAudio = null; activeCues = []; lastCueIndex = -2;
+      activeSpeechCues = []; lastSpeechCueIndex = -1; speakingUntil = 0;
+      setViseme("rest"); applyExpression("listening"); applyGesture("idle");
+    };
+    const speech = (event: Event) => {
+      const detail = (event as CustomEvent<SpeakDetail>).detail;
+      if (!detail?.text && !detail?.audioUrl) return;
+      if (detail.emotion) applyExpression(detail.emotion);
+      if (detail.gesture) applyGesture(detail.gesture);
+      window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=(detail.speechCues||[]).filter(c=>Number.isFinite(c.at_ms)||Number.isFinite(c.char_index)).sort((a,b)=>(a.at_ms??a.char_index??0)-(b.at_ms??b.char_index??0)).slice(0,30); lastSpeechCueIndex=-1;
+      const cues = (detail.visemes || []).filter(cue => Number.isFinite(cue.atMs) && cue.atMs >= 0 &&
+        ["aa", "ee", "oh", "fv", "mbp", "rest"].includes(cue.viseme) &&
+        (cue.durationMs === undefined || (Number.isFinite(cue.durationMs) && cue.durationMs > 0)))
+        .sort((a, b) => a.atMs - b.atMs).slice(0, 4000);
+      if (detail.audioUrl && cues.length) {
+        try {
+          const audioUrl = new URL(detail.audioUrl, window.location.href);
+          if (!["https:", "http:", "blob:"].includes(audioUrl.protocol)) throw new Error("Unsupported audio URL protocol");
+          activeAudio = new Audio(audioUrl.toString()); activeCues = cues;
+          activeAudio.onended = () => { activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=[]; lastSpeechCueIndex=-1; setViseme("rest"); applyExpression("neutral"); applyGesture("idle"); };
+          activeAudio.onerror = () => { activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=[]; lastSpeechCueIndex=-1; setViseme("rest"); applyExpression("neutral"); applyGesture("idle"); };
+          activeAudio.play().catch(() => { activeAudio = null; activeCues = []; activeSpeechCues=[]; lastSpeechCueIndex=-1; setViseme("rest"); });
+          return;
+        } catch { /* Fall through to browser speech when the supplied audio timeline is unusable. */ }
+      }
+      if (!detail.text || !("speechSynthesis" in window)) return;
+      const utterance = new SpeechSynthesisUtterance(detail.text); utterance.lang = detail.lang || "en-IN";
+      utterance.onboundary = e => {
+        const spoken = detail.text.slice(e.charIndex, e.charIndex + Math.max(1, e.charLength || 1));
+        setViseme(visemeFor(spoken)); speakingUntil = performance.now() + 180;
+        while(lastSpeechCueIndex+1<activeSpeechCues.length && (activeSpeechCues[lastSpeechCueIndex+1].char_index??Number.MAX_SAFE_INTEGER)<=e.charIndex){lastSpeechCueIndex++;dispatchSpeechCue(activeSpeechCues[lastSpeechCueIndex]);}
+      };
+      utterance.onend = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
+      utterance.onerror = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
+      window.speechSynthesis.speak(utterance);
+    };
+    const onModel = (event: Event) => {
+      const file = (event as CustomEvent<File>).detail; if (!file) return;
+      const url = URL.createObjectURL(file);
+      new GLTFLoader().load(url, gltf => {
+        if (model) {
+          scene.remove(model);
+          model.traverse(object => {
+            if (object instanceof THREE.Mesh) {
+              object.geometry.dispose();
+              const materials = Array.isArray(object.material) ? object.material : [object.material];
+              materials.forEach(material => material.dispose());
+            }
+          });
+        }
+        mixer?.stopAllAction(); mixer = null;
+        const loadedModel = gltf.scene as THREE.Object3D;
+        model = loadedModel; loadedModel.scale.setScalar(1.2); loadedModel.position.y = -1.05; scene.add(loadedModel); avatar.visible = false;
+        morphMeshes.length = 0;
+        loadedModel.traverse(object => { if ((object as THREE.Mesh).isMesh && (object as THREE.Mesh).morphTargetDictionary) morphMeshes.push(object as THREE.Mesh); });
+        mixer = new THREE.AnimationMixer(loadedModel); animationClock.start();
+        animationActions.clear();
+        gltf.animations.forEach(clip => {
+          const action = mixer!.clipAction(clip);
+          const name = clip.name.toLowerCase();
+          if (/idle/.test(name)) animationActions.set("idle", action);
+          if (/wave/.test(name)) animationActions.set("wave", action);
+          if (/present/.test(name)) animationActions.set("presenting", action);
+          if (/point/.test(name)) animationActions.set("point", action);
+          if (/think/.test(name)) { animationActions.set("think", action); animationActions.set("thinking", action); }
+        });
+        const idleClip = gltf.animations.find(clip => /idle/i.test(clip.name)) || gltf.animations[0];
+        if (idleClip) mixer.clipAction(idleClip).reset().play();
+        URL.revokeObjectURL(url);
+      }, undefined, () => URL.revokeObjectURL(url));
+    };
+    const animate = () => {
+      frame += .012; const now = performance.now();
+      mixer?.update(animationClock.getDelta());
+      if (now >= nextBlinkAt) { blinkUntil = now + 120; nextBlinkAt = now + 2200 + Math.random() * 2600; }
+      const blinkAmount = now < blinkUntil ? 1 : 0;
+      proceduralEyes.forEach(eye => { eye.scale.y = THREE.MathUtils.damp(eye.scale.y, blinkAmount ? .12 : 1, 35, 1 / 60); });
+      morphMeshes.forEach(mesh => {
+        const dict = mesh.morphTargetDictionary, influences = mesh.morphTargetInfluences;
+        if (!dict || !influences) return;
+        Object.entries(dict).forEach(([name, index]) => { if (name.toLowerCase().includes("blink")) influences[index] = blinkAmount; });
+      });
+      avatar.position.y = Math.sin(frame) * .035; avatar.rotation.y = Math.sin(frame * .45) * .12; head.rotation.y = Math.sin(frame * .65) * .035;
+      if (activeAudio && activeCues.length) {
+        const timeMs = activeAudio.currentTime * 1000;
+        let cueIndex = -1;
+        for (let i = 0; i < activeCues.length; i++) { if (activeCues[i].atMs <= timeMs) cueIndex = i; else break; }
+        const cue = cueIndex >= 0 ? activeCues[cueIndex] : null;
+        const active = cue && (cue.durationMs === undefined || timeMs <= cue.atMs + cue.durationMs);
+        const nextIndex = active ? cueIndex : -1;
+        if (nextIndex !== lastCueIndex) { setViseme(active ? cue!.viseme : "rest"); lastCueIndex = nextIndex; }
+        while(lastSpeechCueIndex+1<activeSpeechCues.length && (activeSpeechCues[lastSpeechCueIndex+1].at_ms??Number.MAX_SAFE_INTEGER)<=timeMs){lastSpeechCueIndex++;dispatchSpeechCue(activeSpeechCues[lastSpeechCueIndex]);}
+      } else if (now > speakingUntil && mouthTarget !== .08) setViseme("rest");
+      mouth.scale.y = THREE.MathUtils.damp(mouth.scale.y, .18 + mouthTarget * .85, 15, 1 / 60);
+      renderer.render(scene, camera); raf = requestAnimationFrame(animate);
+    }; animate();
+    window.addEventListener("companion-load-model", onModel); window.addEventListener("companion-speak", speech); window.addEventListener("companion-interrupt", interruptSpeech); window.addEventListener("companion-voice-activity", voiceActivity);
+    return () => {
+      cancelAnimationFrame(raf); window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; mixer?.stopAllAction(); mixer = null; observer.disconnect();
+      window.removeEventListener("companion-load-model", onModel); window.removeEventListener("companion-speak", speech); window.removeEventListener("companion-interrupt", interruptSpeech); window.removeEventListener("companion-voice-activity", voiceActivity);
+      renderer.dispose(); renderer.domElement.remove(); scene.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach(m => m.dispose()); } });
+    };
+  }, []);
+  return <div className="avatar-stage" ref={host} aria-label="3D companion with speech-driven mouth animation" />;
+}
