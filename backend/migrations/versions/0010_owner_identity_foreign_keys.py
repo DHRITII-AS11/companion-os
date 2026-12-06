@@ -13,6 +13,7 @@ depends_on = None
 
 OWNED_TABLES = (
     "resources",
+    "daily_activity_events",
     "conversations",
     "memories",
     "workflows",
