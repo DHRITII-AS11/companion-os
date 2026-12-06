@@ -1,3 +1,5 @@
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -119,3 +121,74 @@ def test_knowledge_upload_uses_separate_large_body_limit():
     with TestClient(app) as client:
         response=client.post("/api/v1/academy/knowledge",files={"file":("large-but-valid.docx",raw,"application/vnd.openxmlformats-officedocument.wordprocessingml.document")})
         assert response.status_code==200
+
+
+def test_scanned_pdf_ocr_fallback_preserves_page_and_chunk_provenance(monkeypatch):
+    import pypdf
+    import app.knowledge_library as library
+
+    class ScannedPage:
+        def extract_text(self):
+            return ""
+        @property
+        def images(self):
+            return [object()]
+
+    class FakeReader:
+        pages = [ScannedPage()]
+
+    monkeypatch.setattr(pypdf, "PdfReader", lambda *_args, **_kwargs: FakeReader())
+    monkeypatch.setattr(library, "_ocr_pdf_pages", lambda _raw, indexes: {
+        index: "A scanned page contains extracted OCR text about database normalization and functional dependencies."
+        for index in indexes
+    })
+    extracted, pages = library._extract("scanned-notes.pdf", b"test-pdf-bytes")
+    assert "functional dependencies" in extracted
+    assert pages[0]["extraction_method"] == "tesseract-ocr"
+    chunks = library._chunks(pages)
+    assert chunks and chunks[0]["extraction_method"] == "tesseract-ocr"
+
+
+def test_scanned_pdf_ocr_missing_runtime_is_reported_as_optional_dependency(monkeypatch):
+    import pypdf
+    import app.knowledge_library as library
+
+    class ScannedPage:
+        def extract_text(self):
+            return ""
+        @property
+        def images(self):
+            return [object()]
+
+    class FakeReader:
+        pages = [ScannedPage()]
+
+    monkeypatch.setattr(pypdf, "PdfReader", lambda *_args, **_kwargs: FakeReader())
+    def missing_ocr(_raw, _indexes):
+        raise HTTPException(503, "Tesseract OCR binary is not installed")
+    monkeypatch.setattr(library, "_ocr_pdf_pages", missing_ocr)
+    with pytest.raises(HTTPException) as error:
+        library._extract("scanned-notes.pdf", b"test-pdf-bytes")
+    assert error.value.status_code == 503
+    assert "Tesseract" in error.value.detail
+
+
+def test_scanned_pdf_ocr_page_limit_fails_before_running_ocr(monkeypatch):
+    import pypdf
+    import app.knowledge_library as library
+
+    class ScannedPage:
+        def extract_text(self):
+            return ""
+        @property
+        def images(self):
+            return [object()]
+
+    class FakeReader:
+        pages = [ScannedPage() for _ in range(library.MAX_OCR_PAGES + 1)]
+
+    monkeypatch.setattr(pypdf, "PdfReader", lambda *_args, **_kwargs: FakeReader())
+    monkeypatch.setattr(library, "_ocr_pdf_pages", lambda *_args: pytest.fail("OCR must not run over the page budget"))
+    with pytest.raises(HTTPException) as error:
+        library._extract("large-scanned-notes.pdf", b"test-pdf-bytes")
+    assert error.value.status_code == 413
