@@ -19,7 +19,7 @@ def upgrade():
         sa.Column("id", sa.Integer(), primary_key=True),
         sa.Column("owner_id", sa.String(length=64), sa.ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("entry_type", sa.String(length=16), nullable=False),
-        sa.Column("amount_minor", sa.Integer(), nullable=False),
+        sa.Column("amount_minor", sa.BigInteger(), nullable=False),
         sa.Column("currency", sa.String(length=3), nullable=False, server_default="INR"),
         sa.Column("category", sa.String(length=48), nullable=False),
         sa.Column("description", sa.String(length=240), nullable=False),
