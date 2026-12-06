@@ -11,6 +11,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.security import require_local_access
@@ -324,15 +325,27 @@ def project_audio(project_id: int, db: Session = Depends(get_db), _=Depends(requ
     return FileResponse(path, media_type="audio/wav", filename=f"character-project-{project_id}.wav")
 
 @router.post("/avatar/speak")
-def avatar_speak(body: SpeechRequest, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def avatar_speak(body: SpeechRequest, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     try: character = service.get_character(db, body.character_id)
     except ValueError as exc: raise HTTPException(404, str(exc))
-    try: return {"character_id": body.character_id, **service.synthesize_speech(body.text, character.payload, body.language)}
+    try:
+        result = service.synthesize_speech(body.text, character.payload, body.language)
+        if result.get("audio_id"):
+            db.add(Resource(resource_type="character_asset", title=result["audio_id"],
+                            payload={"asset_type": "audio", "character_id": body.character_id,
+                                     "created_at": service.utc_now()}))
+            db.commit()
+        return {"character_id": body.character_id, **result}
     except ValueError as exc: raise HTTPException(422, str(exc))
 
 @router.get("/audio/{audio_id}.wav")
-def audio_get(audio_id: str, _=Depends(require_local_access)):
+def audio_get(audio_id: str, db: Session = Depends(get_db), _=Depends(require_local_access)):
     if not uuid_pattern(audio_id): raise HTTPException(400, "Invalid audio ID")
+    asset = db.scalar(select(Resource).where(
+        Resource.resource_type == "character_asset", Resource.title == audio_id,
+        Resource.payload["asset_type"].as_string() == "audio",
+    ))
+    if not asset: raise HTTPException(404, "Audio asset not found")
     path = service.AUDIO_DIR / f"{audio_id}.wav"
     if not path.is_file(): raise HTTPException(404, "Audio asset not found")
     return FileResponse(path, media_type="audio/wav", filename=f"speech-{audio_id}.wav")
@@ -374,7 +387,8 @@ def tutor_respond(body: TutorRequest, db: Session = Depends(get_db), _=Depends(r
 
 
 @router.post("/avatar/align")
-async def avatar_align(file: UploadFile = File(...), transcript: str = Form(...), language: str = Form("en"), _=Depends(require_local_access)):
+async def avatar_align(file: UploadFile = File(...), transcript: str = Form(...), language: str = Form("en"),
+                       db: Session = Depends(get_db), principal=Depends(require_local_access)):
     if file.content_type not in {"audio/wav", "audio/x-wav", "audio/wave", "application/octet-stream"}:
         raise HTTPException(415, "Forced alignment currently accepts PCM WAV audio only")
     raw = await file.read(25 * 1024 * 1024 + 1)
@@ -383,7 +397,11 @@ async def avatar_align(file: UploadFile = File(...), transcript: str = Form(...)
     if len(transcript) > 12000 or len(language) > 20:
         raise HTTPException(422, "Transcript or language value exceeds the supported limit")
     try:
-        return service.forced_align_audio(raw, transcript, language)
+        result = service.forced_align_audio(raw, transcript, language)
+        db.add(Resource(resource_type="character_asset", title=result["alignment_id"],
+                        payload={"asset_type": "alignment", "created_at": service.utc_now()}))
+        db.commit()
+        return result
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     except RuntimeError as exc:
@@ -391,9 +409,15 @@ async def avatar_align(file: UploadFile = File(...), transcript: str = Form(...)
 
 
 @router.get("/alignment/{alignment_id}.TextGrid")
-def alignment_textgrid(alignment_id: str, _=Depends(require_local_access)):
+def alignment_textgrid(alignment_id: str, db: Session = Depends(get_db), _=Depends(require_local_access)):
     if not uuid_pattern(alignment_id):
         raise HTTPException(400, "Invalid alignment ID")
+    asset = db.scalar(select(Resource).where(
+        Resource.resource_type == "character_asset", Resource.title == alignment_id,
+        Resource.payload["asset_type"].as_string() == "alignment",
+    ))
+    if not asset:
+        raise HTTPException(404, "Alignment asset not found")
     path = service.AUDIO_DIR / f"alignment_{alignment_id}" / "aligned.TextGrid"
     if not path.is_file():
         raise HTTPException(404, "Alignment asset not found")
