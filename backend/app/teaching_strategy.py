@@ -18,7 +18,7 @@ _PROFILES: list[tuple[str, tuple[str, ...], str, list[str], str, str]] = [
      ["workflow state diagram", "shell/Python script walkthrough", "retry/idempotency table", "failure-injection exercise"],
      "Automation is not just a script that works once; safe permissions, secrets, retries, duplicate events and recovery are core design concerns.",
      "Explain what happens if the workflow is run twice, interrupted midway or given malformed input."),
-    ("operating_systems", ("operating system", "linux kernel", "windows kernel", "windows internals", "macos", "darwin", "xnu", "bsd", "freebsd", "openbsd", "netbsd", "android os", "aosp", "kernel", "system call", "device driver"),
+    ("operating_systems", ("linux kernel", "windows kernel", "windows internals", "macos", "darwin", "xnu", "bsd", "freebsd", "openbsd", "netbsd", "android os", "aosp", "kernel", "system call", "device driver"),
      "Teach the OS as layers and stateful subsystems: trace a process, memory operation, syscall or device event across user space, kernel and hardware boundaries.",
      ["layered architecture diagram", "process/thread state trace", "virtual-memory address walkthrough", "syscall or IPC sequence"],
      "Students often confuse an OS distribution, userland, kernel and hardware abstraction layer; make ownership and boundaries explicit.",
@@ -54,7 +54,7 @@ _PROFILES: list[tuple[str, tuple[str, ...], str, list[str], str, str]] = [
      ["intuitive quantity model", "stepwise derivation", "geometric or numeric interpretation", "worked calculation with conditions"],
      "Students often apply formulas without checking assumptions, signs, domains or what the result means.",
      "Explain what each term represents and check whether the result satisfies the original conditions."),
-    ("systems", ("operating system", " os ", "computer architecture", "coa", "network", "networking", "distributed", "concurrency", "thread", "process", "memory", "cpu", "protocol"),
+    ("systems", ("operating system", "operating systems", " os ", "computer architecture", "coa", "network", "networking", "distributed", "concurrency", "thread", "process", "memory", "cpu", "protocol"),
      "Teach the system as interacting components over time: establish architecture, trace one event, show state/resource changes, then analyse failures and trade-offs.",
      ["component/sequence diagram", "event or request trace", "resource/state table", "failure-mode comparison"],
      "Students often learn component names but not the causal flow between them. Require a trace across component boundaries.",
@@ -83,6 +83,11 @@ _PROFILES: list[tuple[str, tuple[str, ...], str, list[str], str, str]] = [
 
 def teaching_profile(goal: str, title: str = "") -> dict[str, Any]:
     text = f" {goal} {title} ".casefold()
+    # Android spans app framework, ART, Binder, HAL and Linux; classify it before generic API keywords.
+    if any(term in text for term in ("android", "aosp", "binder ipc", "art runtime")):
+        profile = next(item for item in _PROFILES if item[0] == "operating_systems")
+        return {"domain": profile[0], "method": profile[2], "example_styles": profile[3],
+                "misconception_focus": profile[4], "concept_check_style": profile[5]}
     for domain, keywords, method, example_styles, misconception, check in _PROFILES:
         if any(keyword in text for keyword in keywords):
             return {"domain": domain, "method": method, "example_styles": example_styles,
