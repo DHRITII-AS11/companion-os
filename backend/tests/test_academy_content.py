@@ -506,7 +506,7 @@ def test_curated_and_fallback_lessons_define_domain_vocabulary_for_beginners():
 
 
 
-def test_academy_performance_endpoint_compares_repeated_attempts():
+def test_academy_performance_endpoint_compares_repeated_attempts(monkeypatch):
     with TestClient(app) as client:
         client.post("/api/v1/academy/courses/catalog/seed", json={})
         course = next(item for item in client.get("/api/v1/academy/courses").json()
@@ -520,9 +520,18 @@ def test_academy_performance_endpoint_compares_repeated_attempts():
         full_sheet = __import__("app.academy_practice", fromlist=["build_practice_sheet"]).build_practice_sheet(lesson, course["title"])
         wrong = {question["id"]: next(option["id"] for option in question["options"] if option["id"] != question["correct_option"]) for question in full_sheet["mcqs"]}
         second = client.post(f"/api/v1/academy/courses/{course['id']}/lessons/{lesson['id']}/assessments",
-            json={"mcq_answers": wrong})
+            json={"mcq_answers": wrong, "written_answers": {"written-01": "The concept works by tracing the mechanism and checking assumptions."}})
         assert second.status_code == 200, second.text
         assert second.json()["performance_comparison"]["direction"] == "declined"
+        assert second.json()["review_status"] == "pending"
+        from app.config import settings
+        monkeypatch.setattr(settings, "academy_reviewer_ids", "local")
+        review = client.post(f"/api/v1/academy/evidence/{second.json()['submission_id']}/review",
+            json={"judgement": "partially_meets", "dimension_scores": {"reasoning": 2},
+                  "feedback": "Your answer identifies the mechanism but needs a clearer boundary case and a testable example.",
+                  "next_steps": ["Add a worked example", "Test one edge case"]})
+        assert review.status_code == 200, review.text
+        assert review.json()["submission_type"] == "academy_assessment_submission"
         assert second.json()["adaptive_plan"]["status"] == "targeted_revision_recommended"
         trend = client.get("/api/v1/academy/performance")
         assert trend.status_code == 200, trend.text
