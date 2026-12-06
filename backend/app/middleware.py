@@ -20,8 +20,9 @@ class RequestSizeLimitMiddleware:
         received = 0
         path=scope.get("path", "")
         is_knowledge_upload = scope.get("method") == "POST" and path == "/api/v1/academy/knowledge"
+        is_academy_evidence_upload = scope.get("method") == "POST" and path == "/api/v1/academy/evidence/submit"
         is_media_upload = scope.get("method") == "POST" and path.startswith("/api/v1/productivity/creator/drafts/") and path.endswith("/publish-youtube")
-        request_limit = self.media_upload_max_bytes if is_media_upload else self.upload_max_bytes if is_knowledge_upload else self.max_bytes
+        request_limit = self.media_upload_max_bytes if is_media_upload else self.upload_max_bytes if (is_knowledge_upload or is_academy_evidence_upload) else self.max_bytes
 
         async def limited_receive():
             nonlocal received
