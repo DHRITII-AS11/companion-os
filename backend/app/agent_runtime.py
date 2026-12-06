@@ -170,7 +170,7 @@ def _execute(db: Session, tool: str, args: dict[str, Any]) -> dict[str, Any]:
             raise ValueError("Reminder due_at must be an ISO-8601 datetime with timezone") from exc
         if parsed_due.tzinfo is None or not 3 <= len(title) <= 180 or len(note) > 2000:
             raise ValueError("Reminder title, timezone-aware due_at or note is invalid")
-        row = Resource(resource_type="reminder", title=title, status="active", payload={"due_at": parsed_due.isoformat(), "note": note, "created_by_agent": True, "created_at": _now()})
+        row = Resource(resource_type="reminder", title=title, status="active", payload={"due_at": parsed_due.isoformat(), "message": note or title, "created_by_agent": True, "created_at": _now()})
     elif tool == "workspace.task.create":
         workspace_id = args.get("workspace_id")
         if not isinstance(workspace_id, int):
