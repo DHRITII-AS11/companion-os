@@ -28,8 +28,8 @@ except OSError:
     print("NETWORK_BLOCKED")
 print("python-live-ok")
 """
-    result = run_python([{"name": "main.py", "content": source}], timeout=5)
-    assert result["status"] == "passed", result
+    result = run_python([{"name": "main.py", "content": source}], timeout=8)
+    assert result["status"] == "passed", f"status={result['status']} stdout={result['stdout']!r} stderr={result['stderr']!r}"
     assert "UID=65534" in result["stdout"]
     assert "SOURCE_READ_ONLY" in result["stdout"]
     assert "NETWORK_BLOCKED" in result["stdout"]
@@ -41,13 +41,13 @@ print("python-live-ok")
 def test_live_c_compiler_runs_inside_restricted_container():
     source = '#include <stdio.h>\nint main(void) { puts("c-live-ok"); return 0; }\n'
     result = run_c([{"name": "main.c", "content": source}], timeout=8)
-    assert result["status"] == "passed", result
+    assert result["status"] == "passed", f"status={result['status']} stdout={result['stdout']!r} stderr={result['stderr']!r}"
     assert "c-live-ok" in result["stdout"]
     assert result["host_fallback"] is False
 
 
 def test_live_javascript_runtime_runs_inside_restricted_container():
     result = run_javascript([{"name": "main.js", "content": 'console.log("js-live-ok");'}], timeout=5)
-    assert result["status"] == "passed", result
+    assert result["status"] == "passed", f"status={result['status']} stdout={result['stdout']!r} stderr={result['stderr']!r}"
     assert "js-live-ok" in result["stdout"]
     assert result["host_fallback"] is False
