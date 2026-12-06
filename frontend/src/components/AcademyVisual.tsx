@@ -7,7 +7,7 @@ export default function AcademyVisual({cue="",alt="",domain=""}:Props){
  else if(/database|sql|index|transaction|query plan/.test(text)){labels=["Query","Planner","Index / scan","Rows"];title="Database query lifecycle";}
  else if(/dns|tcp|tls|network|packet/.test(text)){labels=["DNS","TCP","TLS","HTTP"];title="Network request layers";}
  else if(/security|auth|permission|threat|encryption/.test(text)){labels=["Identity","Permission","Policy check","Resource"];title="Security decision boundary";}
- else if(/automation|workflow|pipeline|ci\\/cd|orchestrat/.test(text)){labels=["Trigger","Validate","Execute","Verify"];title="Automation workflow";}
+ else if(/automation|workflow|pipeline|ci\/cd|orchestrat/.test(text)){labels=["Trigger","Validate","Execute","Verify"];title="Automation workflow";}
  else if(/reverse|disassembl|binary|decompil/.test(text)){labels=["Binary","Disassemble","Hypothesis","Cross-check"];title="Reverse engineering workflow";}
  else if(/memory|page|virtual|address|kernel|system call/.test(text)){labels=["Application","System call","Kernel","Hardware"];title="Operating system boundary flow";}
  else if(/tree|graph|travers|node/.test(text)){labels=["Start node","Visit neighbours","Track state","Finish"];title="Graph traversal flow";}
