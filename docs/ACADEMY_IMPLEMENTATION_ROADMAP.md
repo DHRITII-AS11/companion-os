@@ -24,17 +24,19 @@ This document maps the recovered `Pasted text(20261205-082914).txt` requirements
 
 | Requirement from recovered specification | Implementation | Status |
 |---|---|---|
-| Skill Universe and hierarchical skill paths | 11 persistent paths, including integrated full-stack and ten engineering-track paths | Implemented-local |
+| Skill Universe and hierarchical skill paths | 11 curated persistent paths plus goal- and Knowledge-Library-grounded generated paths, all using the same seven-stage capability and prerequisite graph | Implemented-local; generated model sequencing is credential-gated |
 | Seven stages per concept | Understand, Visualize, Explore, Investigate, Solve, Practice, Demonstrate | Implemented-local |
 | Prerequisite and unlock graph | Ordered stage gates, prerequisite-based skill unlocking and seed repair without progress reset | Implemented-local |
 | XP, achievements and fair rewards | One-time rewards for accepted challenges and pattern discovery; achievements tied to demonstrated activity | Implemented-local |
-| AI Mentor | Deterministic contextual guidance plus optional configured-model assistance; hints, debug, pseudocode, review, interview and voice modes | Bounded / model credential-gated |
+| AI Tutor / Mentor | Context-aware tutoring from the selected skill, learning objective and current stage; persistent follow-up chat; mentor, hint, debug, architect, code-review and challenge modes; RAG context from the Knowledge Library | Bounded / model credential-gated; deterministic local fallback does not claim LLM reasoning |
 | Assessment and mastery | Hidden-test challenge grading, track-specific rubrics, Academy-to-Arena assessment bridge and human practical-project review | Bounded; open-ended review is human-gated |
 | Adaptive learner profile | Evidence-weighted skill/track scores, confidence, weakness signals and recommended actions | Implemented-local |
 | Skill Decay Awareness | Time-since-verified-use refreshers; idempotent refresh request; no XP or progress loss | Implemented-local |
 | Free exploration and replay | Challenge catalog, editorial after first attempt, daily challenge and repeat practice | Implemented-local |
-| Course and lesson repository | Course CRUD, versioned lesson CRUD and atomic ordering, structured objectives/prerequisites/examples/practice/hints/references, reflection-based progress and stale-completion invalidation after content edits | Implemented-local; completion is explicitly self-reported |
-| Knowledge Library | PDF/DOCX/TXT/Markdown/CSV ingestion, chunk retrieval, grounded QA, path generation and source-derived quizzes | Implemented-local; optional parsers/model gated |
+| Course and lesson repository | Platform-owned starter catalogue with idempotently materialized lessons; goal-driven generated courses with relevant source-document retrieval; explicit chapter groups, ordered lessons, objectives, examples, engineering scenarios, solution approaches, seven-stage guides, exercises, references and reflection-based progress; each generated course also creates a prerequisite-locked skill path in the shared progression engine | Implemented-local; model generation is credential-gated; completion is explicitly self-reported |
+| AI-generated learning paths and roadmaps | Generate a progressive skill graph from a goal, target outcome, level and optional Knowledge Library source; schema-validated prerequisites feed the existing capability progression and evidence lifecycle | Implemented-local; model sequencing is credential-gated; fallback is clearly labelled |
+| Knowledge Library | PDF/DOCX/TXT/Markdown/CSV ingestion, chunk retrieval, grounded QA, source-derived skill paths and quizzes, and course/roadmap generation grounded in uploaded material | Implemented-local; optional parsers/model gated |
+| Practice Studio | Source-based written quizzes, server-enforced timed mock tests, hidden-test coding challenges, a dedicated Practice Hub, Mission Control assignments, and Project Forge capstones | Implemented-local; timed-test scoring is advisory, mission review is human-entered, and code execution is Docker-gated |
 
 ## Engineering and project delivery
 
@@ -77,3 +79,8 @@ A feature is not called complete merely because a route or screen exists. The re
 - Academy command centre provides entry points into the existing learning, visualisation, practice, engineering and proof workflows.
 - The seven-stage learning progression is surfaced as a shared journey indicator. Existing API-backed progression remains authoritative.
 - Remaining work includes browser validation, responsive QA on real devices, deeper dedicated Visual Lab and Revision Center experiences, full subject-specific simulation coverage, and end-to-end evidence/mentor synchronization. Do not mark those deferred items complete until implemented and tested.
+
+
+## Teaching quality priority — current direction
+
+The current Academy iteration prioritizes concept understanding and effective teaching over certification or credential workflows. Teaching strategy is selected by concept family: trace-based instruction for algorithms, derivation for mathematics, event/state walkthroughs for systems, data modelling for databases, pipeline reasoning for AI/ML, trust-boundary reasoning for security, and end-to-end request tracing for web engineering. Model-generated lessons include mental models, precise explanations, stepwise reasoning, worked examples, misconception contrasts, usage boundaries, trade-offs, transfer tasks, concept checks and recaps. The deterministic fallback remains clearly labelled as a teaching scaffold rather than a fully authored subject explanation.

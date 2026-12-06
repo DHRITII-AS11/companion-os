@@ -38,6 +38,9 @@ from app.incident_lab import router as incident_lab_router
 from app.knowledge_library import router as knowledge_library_router
 from app.academy_intelligence import router as academy_intelligence_router
 from app.academy_content import router as academy_content_router
+from app.academy_evidence import router as academy_evidence_router
+from app.academy_performance import router as academy_performance_router
+from app.academy_generation import router as academy_generation_router
 from app.intelligence_hub import router as intelligence_hub_router
 from app.daily_os_intelligence import router as daily_os_intelligence_router, emit_activity_event
 from app.daily_os_ml import router as daily_os_ml_router
@@ -147,6 +150,9 @@ app.include_router(incident_lab_router)
 app.include_router(knowledge_library_router)
 app.include_router(academy_intelligence_router)
 app.include_router(academy_content_router)
+app.include_router(academy_evidence_router)
+app.include_router(academy_performance_router)
+app.include_router(academy_generation_router)
 app.include_router(intelligence_hub_router)
 app.include_router(daily_os_intelligence_router)
 app.include_router(daily_os_ml_router)
@@ -416,7 +422,7 @@ def academy_path(path_id:int,db:Session=Depends(get_db),_=Depends(require_local_
 def academy_skill(skill_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
     try:
         node=academy_get_node(db,skill_id)
-        return {**academy_node_view(node),"stage_content":node.payload.get("stage_content",{}),"evidence":node.payload.get("evidence",[]),"submission":node.payload.get("submission")}
+        return {**academy_node_view(node),"stage_content":node.payload.get("stage_content",{}),"evidence":node.payload.get("evidence",[]),"submission":node.payload.get("submission"),"generated_by":node.payload.get("generated_by"),"generation_mode":node.payload.get("generation_mode"),"source_document_id":node.payload.get("source_document_id"),"source_excerpt":node.payload.get("source_excerpt")}
     except ValueError as exc: raise HTTPException(404,str(exc))
 
 @app.post("/api/v1/academy/skills/{skill_id}/stages/{stage}/complete")
