@@ -182,3 +182,6 @@ def test_platform_course_catalog_materializes_shared_lessons_idempotently():
         assert detail.status_code == 200
         assert len(detail.json()["lessons"]) >= 4
         assert detail.json()["lessons"][0]["generated_by"] == "platform-course-catalog"
+        assert client.patch(f"/api/v1/academy/courses/{curated['id']}", json={"description": "tamper"}).status_code == 409
+        lesson_id = detail.json()["lessons"][0]["id"]
+        assert client.patch(f"/api/v1/academy/courses/{curated['id']}/lessons/{lesson_id}", json={"explanation": "This should not mutate shared catalogue content."}).status_code == 409
