@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.models import UserIdentity
-from app.security import issue_principal_token
+from app.security import issue_principal_token, require_local_access
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 
@@ -52,6 +52,16 @@ def provision_principal(body: PrincipalProvisionInput, authorization: str | None
         seed_personal_workspace(db, identity.id)
     finally:
         db.info.pop("principal_id", None)
-    token = issue_principal_token(identity.id)
+    token = issue_principal_token(identity.id, token_version=identity.token_version)
     return {"user_id": identity.id, "handle": identity.handle, "display_name": identity.display_name,
             "access_token": token, "token_type": "bearer", "expires_in": settings.principal_token_ttl_seconds}
+
+
+@router.post("/logout")
+def revoke_current_sessions(principal=Depends(require_local_access), db: Session = Depends(get_db)):
+    identity = db.get(UserIdentity, principal["user_id"])
+    if identity is None or not identity.is_active:
+        raise HTTPException(status_code=401, detail="Principal is inactive or unknown")
+    identity.token_version += 1
+    db.commit()
+    return {"revoked": True, "message": "All previously issued principal tokens are now invalid."}
