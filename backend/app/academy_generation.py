@@ -95,6 +95,8 @@ def generate_learning_path(
     _=Depends(require_local_access),
 ):
     goal = body.goal.strip()
+    if len(goal) < 8:
+        raise HTTPException(422, "Learning goal must contain at least eight non-whitespace characters")
     source = None
     source_context = ""
     if body.source_document_id is not None:
