@@ -28,6 +28,7 @@ test("primary navigation changes the active destination", async ({ page }) => {
 
 test("growth goal creation persists through a browser reload", async ({ page }) => {
   const goalTitle = "Ship a tested learning dashboard";
+  await page.goto("/");
   const browserApiProbe = await page.evaluate(async () => {
     try {
       const response = await fetch("http://127.0.0.1:8000/health");
@@ -42,7 +43,6 @@ test("growth goal creation persists through a browser reload", async ({ page }) 
     if (request.url().includes("127.0.0.1:8000")) browserFailures.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText}`);
   });
   page.on("pageerror", (error) => browserFailures.push(`pageerror: ${error.message}`));
-  await page.goto("/");
   const growth = page.locator(".sidebar nav button[aria-label=\"Growth\"]");
   await growth.scrollIntoViewIfNeeded();
   await growth.click();
