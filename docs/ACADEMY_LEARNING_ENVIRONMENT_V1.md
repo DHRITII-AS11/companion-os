@@ -63,3 +63,20 @@ Academy prioritizes teaching quality and learner understanding over certificatio
 Model-authored lessons should include a mental model, precise explanation, stepwise mechanism, worked example, misconceptions, usage conditions, trade-offs, transfer task, concept check and recap. The UI renders these as readable teaching sections rather than opaque JSON. The deterministic no-provider path supplies a domain-sensitive teaching plan and explicitly identifies itself as a scaffold; it does not claim to be a fully authored subject explanation.
 
 Certification and credential workflows are not the current objective. The primary quality target is whether the learner can understand, explain, apply and transfer the concept.
+
+
+## Expanded technical curriculum catalogue
+
+The platform-owned starter catalogue now has dedicated tracks for:
+
+- Computer and developer foundations; programming languages and runtime internals; computer science core and mathematics; data structures and algorithms.
+- Frontend and web engineering; backend engineering and API development; advanced backend and distributed services; databases and storage systems; software testing and quality engineering.
+- System design and architecture; networking and Internet protocols; cloud-native and platform engineering; automation and scripting.
+- Machine learning; deep learning and neural networks; generative AI and LLM engineering; data engineering and analytics; AI agent engineering.
+- Operating-system internals; Linux, Windows, macOS and BSD systems; Android OS and mobile platform engineering; embedded systems and hardware/software.
+- Reverse engineering and program analysis, taught only with authorized binaries and lab samples.
+- Cybersecurity, industrial engineering and startup practices, and career readiness.
+
+These are independent course tracks with explicit module lists, not merely keywords inside a broad web-development course. The catalogue seeder is idempotent: newly added course titles and modules are materialized on the next startup or catalogue seed call without deleting learner-owned courses or existing progress.
+
+The teaching profile layer includes dedicated approaches for backend/API contracts, system-design trade-offs, safe automation, OS internals, Android platform layers, reverse engineering evidence, and deep-learning tensor/gradient walkthroughs. Curated lessons now expose the same teaching fields as generated lessons. Their deterministic explanations remain structured teaching scaffolds and should be expanded with model-authored, source-verified content when an AI provider is configured.
