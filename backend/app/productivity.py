@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Resource
 from app.security import require_local_access
+from app.business_intelligence import enforce_usage_limit
 from app.daily_os_intelligence import emit_activity_event
 from app.integrations import publish_linkedin_text_post, publish_youtube_video, publish_instagram_image
 
@@ -75,7 +76,8 @@ def workspaces(db: Session = Depends(get_db), _=Depends(require_local_access)):
     return [_view(row) for row in rows]
 
 @router.post("/workspaces")
-def workspace_create(body: WorkspaceCreate, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def workspace_create(body: WorkspaceCreate, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    enforce_usage_limit(db, "workspaces_total")
     row = Resource(resource_type="workspace", title=body.title, status="active", payload={"description": body.description, "template": body.template, "created_at": now()})
     db.add(row); db.commit(); db.refresh(row)
     return _view(row)
@@ -87,8 +89,9 @@ def workspace_tasks(workspace_id: int, db: Session = Depends(get_db), _=Depends(
     return [_view(row) for row in rows if row.payload.get("workspace_id") == workspace_id]
 
 @router.post("/workspaces/{workspace_id}/tasks")
-def task_create(workspace_id: int, body: TaskCreate, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def task_create(workspace_id: int, body: TaskCreate, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     _row(db, "workspace", workspace_id)
+    enforce_usage_limit(db, "tasks_per_month")
     row = Resource(resource_type="task", title=body.title, status="todo", payload={**body.model_dump(), "workspace_id": workspace_id, "created_at": now(), "updated_at": now()})
     db.add(row); db.commit(); db.refresh(row)
     return _view(row)
@@ -112,6 +115,7 @@ def drafts(db: Session = Depends(get_db), _=Depends(require_local_access)):
 
 @router.post("/creator/drafts")
 def draft_create(body: DraftCreate, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    enforce_usage_limit(db, "creator_drafts_per_month")
     payload = {**body.model_dump(), "editorial_state": "draft", "publication_state": "not_published", "revision": 1, "revisions": [], "created_at": now(), "updated_at": now()}
     row = Resource(owner_id=principal["user_id"], resource_type="content_draft", title=body.title, status="draft", payload=payload)
     db.add(row); db.flush()
