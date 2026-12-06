@@ -17,7 +17,7 @@ from app.academy_practice import build_practice_sheet
 from app.llm import model_is_configured, complete_json
 router=APIRouter(prefix="/api/v1/academy/evidence",tags=["Academy Assignment Evidence"])
 MAX_BYTES=12*1024*1024
-TYPES={".txt":"text/plain",".md":"text/markdown",".pdf":"application/pdf",".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".py":"text/x-python",".js":"text/javascript",".ts":"text/typescript",".java":"text/x-java-source",".c":"text/x-c",".cpp":"text/x-c++",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".mp3":"audio/mpeg",".wav":"audio/wav",".m4a":"audio/mp4",".mp4":"video/mp4",".webm":"video/webm"}
+TYPES={".txt":"text/plain",".md":"text/markdown",".pdf":"application/pdf",".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".py":"text/x-python",".js":"text/javascript",".ts":"text/typescript",".java":"text/x-java-source",".c":"text/x-c",".cpp":"text/x-c++",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".gif":"image/gif",".mp3":"audio/mpeg",".wav":"audio/wav",".m4a":"audio/mp4",".ogg":"audio/ogg",".aac":"audio/aac",".flac":"audio/flac",".mp4":"video/mp4",".webm":"video/webm",".mov":"video/quicktime",".mkv":"video/x-matroska"}
 def stamp(): return datetime.now(timezone.utc).isoformat()
 def reviewer(principal):
     allowed={x.strip() for x in settings.academy_reviewer_ids.split(",") if x.strip()}
@@ -27,11 +27,15 @@ def valid_signature(ext, raw):
     if ext == ".png": return raw.startswith(bytes([137,80,78,71,13,10,26,10]))
     if ext in {".jpg", ".jpeg"}: return raw.startswith(bytes([255,216,255]))
     if ext == ".webp": return raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"
+    if ext == ".gif": return raw.startswith((b"GIF87a", b"GIF89a"))
     if ext == ".docx": return raw.startswith(b"PK")
     if ext == ".wav": return raw.startswith(b"RIFF") and raw[8:12] == b"WAVE"
     if ext == ".mp3": return raw.startswith(b"ID3") or raw[:2] in (bytes([255,251]),bytes([255,243]),bytes([255,242]))
     if ext in {".m4a", ".mp4"}: return len(raw)>12 and raw[4:8] == b"ftyp"
-    if ext == ".webm": return raw.startswith(bytes([26,69,223,163]))
+    if ext == ".webm" or ext == ".mkv": return raw.startswith(bytes([26,69,223,163]))
+    if ext == ".ogg": return raw.startswith(b"OggS")
+    if ext == ".flac": return raw.startswith(b"fLaC")
+    if ext == ".aac": return raw[:2] in (bytes([255,241]), bytes([255,249]))
     return True
 
 
@@ -42,11 +46,11 @@ def analyze(ext,mime,raw,filename,prompt):
     elif ext in {".pdf",".docx"}:
         from app.knowledge_library import _extract
         text,_=_extract(filename,raw)
-    elif ext in {".png",".jpg",".jpeg",".webp"}:
+    elif ext in {".png",".jpg",".jpeg",".webp",".gif"}:
         if not model_is_configured(): return {"status":"awaiting_model","message":"Image stored; configure a vision-capable provider for analysis."}
         from app.llm import complete_vision_json
         return {"status":"analysed","result":complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence, strengths, gaps, confidence (0-1), next_steps. Do not infer unseen work.",prompt,mime,raw)}
-    elif ext in {".mp3", ".wav", ".m4a"}:
+    elif ext in {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac"}:
         if not model_is_configured(): return {"status": "awaiting_model", "message": "Audio stored; configure a speech-capable provider for transcription."}
         import httpx
         endpoint = settings.ai_base_url.rstrip("/") + "/audio/transcriptions"
@@ -61,7 +65,7 @@ def analyze(ext,mime,raw,filename,prompt):
         evaluated["transcript"] = transcript[:30000]
         evaluated["limitations"] = "Transcript-based content assessment only; vocal delivery and non-speech audio were not assessed."
         return evaluated
-    elif ext in {".mp4", ".webm"}:
+    elif ext in {".mp4", ".webm", ".mov", ".mkv"}:
         import subprocess, tempfile
         with tempfile.TemporaryDirectory(prefix="academy-video-") as directory:
             source = os.path.join(directory, "submission" + ext)
