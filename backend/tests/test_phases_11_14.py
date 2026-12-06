@@ -139,6 +139,7 @@ def test_logout_revokes_all_previously_issued_principal_tokens(monkeypatch):
     from app.config import settings
     from app.security import issue_principal_token
     monkeypatch.setattr(settings, "principal_token_secret", "R" * 48)
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
     token = issue_principal_token("local", token_version=0)
     headers = {"Authorization": "Bearer " + token}
     with TestClient(app) as client:
@@ -146,6 +147,11 @@ def test_logout_revokes_all_previously_issued_principal_tokens(monkeypatch):
         revoked = client.post("/api/v1/auth/logout", headers=headers)
         assert revoked.status_code == 200 and revoked.json()["revoked"] is True
         assert client.get("/api/v1/status", headers=headers).status_code == 401
+        rotated = client.post("/api/v1/auth/tokens/rotate", json={"handle": "local"},
+            headers={"Authorization": "Bearer " + "M" * 48})
+        assert rotated.status_code == 200
+        fresh_headers = {"Authorization": "Bearer " + rotated.json()["access_token"]}
+        assert client.get("/api/v1/status", headers=fresh_headers).status_code == 200
 
 
 def test_subscription_charge_webhook_reconciles_recurring_revenue_once(monkeypatch):
