@@ -1,6 +1,6 @@
 """Persistent resources, conversations, memories and workflow execution records."""
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
@@ -149,7 +149,7 @@ class BusinessLedgerEntry(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False, index=True)
     entry_type: Mapped[str] = mapped_column(String(16), nullable=False)
-    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
     category: Mapped[str] = mapped_column(String(48), nullable=False)
     description: Mapped[str] = mapped_column(String(240), nullable=False)
