@@ -43,6 +43,45 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
                               "delta":round(current-previous,1) if previous is not None else None,
                               "direction":"baseline" if previous is None else "improved" if current>previous else "declined" if current<previous else "unchanged",
                               "lessons_with_history":len(previous_values),"lessons_assessed":len(values)})
+    evidence_rows=db.scalars(select(Resource).where(Resource.resource_type=="academy_homework_evidence",
+        Resource.owner_id==principal["user_id"]).order_by(Resource.created_at.asc())).all()
+    skill_evidence=defaultdict(lambda:{"types":set(),"judgements":[],"mcq_scores":[],"reviewed_artifacts":0})
+    for row in rows:
+        payload=row.payload or {}; key=(payload.get("course_id"),payload.get("lesson_id"))
+        item=skill_evidence[key]
+        if isinstance(payload.get("mcq"),dict):
+            item["types"].add("mcq")
+            item["mcq_scores"].append(payload["mcq"].get("percentage",0))
+        if payload.get("written_answers"): item["types"].add("written")
+        if payload.get("homework_submissions"): item["types"].add("text_homework")
+        review=payload.get("review") or {}
+        if review.get("judgement"):
+            item["judgements"].append(review["judgement"])
+            item["reviewed_artifacts"]+=1
+    for row in evidence_rows:
+        payload=row.payload or {}; key=(payload.get("course_id"),payload.get("lesson_id"))
+        item=skill_evidence[key]
+        mime=payload.get("mime_type","")
+        modality=("image" if mime.startswith("image/") else "video" if mime.startswith("video/") else
+                  "audio" if mime.startswith("audio/") else "document" if mime in {"application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document"} else "code_or_text")
+        item["types"].add(modality)
+        review=payload.get("review") or {}
+        if review.get("judgement"):
+            item["judgements"].append(review["judgement"])
+            item["reviewed_artifacts"]+=1
+    skill_model=[]
+    for (course_id,lesson_id),item in skill_evidence.items():
+        judgements=item["judgements"]
+        independent_types=item["types"]-{"mcq"}
+        meets="meets" in judgements
+        partial="partially_meets" in judgements
+        verified=meets and bool(independent_types) and len(item["types"])>=2
+        status="demonstrated_with_reviewed_evidence" if verified else "partial_evidence" if partial or independent_types else "assessment_only"
+        skill_model.append({"course_id":course_id,"lesson_id":lesson_id,"evidence_types":sorted(item["types"]),
+            "reviewed_artifact_count":item["reviewed_artifacts"],"review_judgements":judgements,
+            "average_mcq_score":round(sum(item["mcq_scores"])/len(item["mcq_scores"]),1) if item["mcq_scores"] else None,
+            "evidence_status":status,"mastery_claim":False,
+            "notice":"This evidence summary is advisory. A reviewed artifact plus independent evidence is stronger than quiz completion, but is not an accredited or universally calibrated mastery certification."})
     recent=[{"submission_id":row.id,"course_id":row.payload.get("course_id"),"lesson_id":row.payload.get("lesson_id"),
              "score":row.payload.get("mcq",{}).get("percentage"),"submitted_at":row.payload.get("submitted_at"),
              "coach_feedback":row.payload.get("coach_feedback")} for row in rows[-20:]][::-1]
@@ -51,6 +90,7 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
                        "latest_attempt_comparison":latest_comparison,
                        "coach_feedback":performance_coach(latest_comparison) if latest_comparison else None},
             "courses":sorted(course_trends,key=lambda item:item["course_id"] or 0),
+            "skill_evidence":sorted(skill_model,key=lambda item:(item["course_id"] or 0,item["lesson_id"] or 0)),
             "lessons":sorted(lessons,key=lambda item:(item["course_id"] or 0,item["lesson_id"] or 0)),
             "recent_attempts":recent,
             "notice":"Scores compare MCQ percentages, not validated mastery. Different topics and difficulty levels may not be directly equivalent."}
