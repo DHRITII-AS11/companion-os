@@ -20,6 +20,10 @@ LATER_MIGRATIONS = {
     "daily_activity_consent",
     "daily_activity_consent_history",
     "user_identities",
+    "business_ledger_entries",
+    "notifications",
+    "security_audit_events",
+    "rate_limit_buckets",
 }
 
 
