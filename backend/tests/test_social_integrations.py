@@ -68,7 +68,7 @@ def test_youtube_resumable_upload_requires_ready_draft_and_streams_video(monkeyp
     with SessionLocal() as db:
         existing=db.query(Resource).filter(Resource.resource_type=="integration_secret",Resource.title=="google-token").first()
         if existing: db.delete(existing);db.commit()
-        db.add(Resource(resource_type="integration_secret",title="google-token",status="connected",payload={"ciphertext":integrations.encrypt_token("google-access-token"),"profile_id":"google-user","expires_at":time.time()+3600,"provider":"google"}))
+        db.add(Resource(owner_id="local",resource_type="integration_secret",title="google-token",status="connected",payload={"ciphertext":integrations.encrypt_token("google-access-token"),"profile_id":"google-user","expires_at":time.time()+3600,"provider":"google"}))
         db.commit()
     init_calls=[];upload_calls=[]
     class InitResponse(FakeResponse):
