@@ -20,6 +20,11 @@ Base: `/api/v1`
 
 Supported resource types are declared in `backend/app/catalog.py`. Credential-like fields are rejected from generic JSON payloads. Protected routes resolve an active principal. In development/test, the reserved `local` principal can be used without a bearer token only when `API_TOKEN` is unset. In production, `API_TOKEN` is reserved for principal provisioning and token rotation; protected user routes require a signed principal access token created with `PRINCIPAL_TOKEN_SECRET`.
 
+## Academy — generated learning paths
+
+- `POST /api/v1/academy/generation/learning-path` — generate a learner learning path from `goal`, `target_outcome`, `learner_level`, `node_count` and optional `source_document_id`. A configured model returns schema-validated skill nodes and prerequisite edges; if the provider is unavailable or output is invalid, Academy creates a clearly labelled deterministic scaffold. Generated nodes enter the same seven-stage skill progression and proof-of-skill review lifecycle as curated paths.
+- `GET /api/v1/academy/paths` and `GET /api/v1/academy/paths/{path_id}` — browse generated and platform-curated learning paths.
+
 ## Academy — capability progression
 
 - `GET /api/v1/academy/paths` — list seeded learning paths.
