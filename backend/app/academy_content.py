@@ -65,8 +65,19 @@ def course_view(db: Session, row: Resource, include_lessons: bool = False) -> di
     lessons = lessons_for(db, row.id)
     progress = progress_for(db, row.id)
     completed_ids = {item.payload.get("lesson_id") for item in progress if item.status == "completed" and item.payload.get("lesson_version") == next((l.payload.get("version", 1) for l in lessons if l.id == item.payload.get("lesson_id")), None)}
+    chapter_groups: dict[tuple[int, str], list[Resource]] = {}
+    for lesson in lessons:
+        chapter_order = int(lesson.payload.get("chapter_order", 0) or 0)
+        chapter_title = str(lesson.payload.get("chapter_title") or "Course lessons")
+        chapter_groups.setdefault((chapter_order, chapter_title), []).append(lesson)
+    chapters = [
+        {"id": f"{order}:{title}", "title": title, "order": order,
+         "lesson_count": len(items), "lesson_ids": [item.id for item in items]}
+        for (order, title), items in sorted(chapter_groups.items(), key=lambda entry: entry[0][0])
+    ]
     result = {"id": row.id, "title": row.title, "status": row.status, **row.payload,
-              "lesson_count": len(lessons), "completed_lessons": len(completed_ids),
+              "lesson_count": len(lessons), "chapter_count": len(chapters), "chapters": chapters,
+              "completed_lessons": len(completed_ids),
               "progress_percent": round(len(completed_ids) / max(1, len(lessons)) * 100) if lessons else 0,
               "created_at": row.created_at.isoformat() if row.created_at else None,
               "updated_at": row.updated_at.isoformat() if row.updated_at else None}
@@ -536,8 +547,13 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
              "document_id": ref["document_id"], "chunk_id": ref["chunk_id"], "page": ref["page"]}
             for ref in source_refs[:3]
         ]
+        chapter_order = min(2, (index * 3) // max(1, len(lessons)))
+        chapter_title = ("Foundations" if chapter_order == 0 else
+                         "Applied Engineering" if chapter_order == 1 else
+                         "Capstone & Production")
         payload = {
             **item, "course_id": course.id, "order": index, "version": 1,
+            "chapter_order": chapter_order, "chapter_title": chapter_title,
             "skill_tags": [goal[:80]], "references": references,
             "generated_at": stamp, "created_at": stamp, "updated_at": stamp,
         }
@@ -677,8 +693,13 @@ def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require
             if module_title.casefold() in existing_titles:
                 continue
             lesson_data = _curated_lesson(title, module_title, index)
+            chapter_order = index // 2
+            chapter_title = ("Foundations" if chapter_order == 0 else
+                             "Applied Engineering" if chapter_order == 1 else
+                             "Capstone & Production")
             payload = {
                 **lesson_data, "course_id": course.id, "order": index, "version": 1,
+                "chapter_order": chapter_order, "chapter_title": chapter_title,
                 "skill_tags": [title, module_title], "generated_by": "platform-course-catalog",
                 "created_at": now(), "updated_at": now(),
             }
