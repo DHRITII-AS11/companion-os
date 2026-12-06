@@ -1,0 +1,58 @@
+import { test, expect } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  // Keep the browser suite deterministic and focused on the real built UI.
+  // API contracts and persistence are exercised independently by backend tests.
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let body: unknown = [];
+    if (path.endsWith("/analytics")) body = { resources: 0, conversations: 0, memories: 0, workflows: 0 };
+    if (path.endsWith("/implementation")) body = [];
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+});
+
+test("built application loads with accessible primary navigation", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle(/Companion OS/i);
+  const navigation = page.getByRole("navigation");
+  await expect(navigation).toBeVisible();
+  await expect(navigation.getByRole("button", { name: /Overview/ })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: /Academy/ })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: /Settings/ })).toBeVisible();
+});
+
+test("primary navigation changes the active destination", async ({ page }) => {
+  await page.goto("/");
+  const academy = page.getByRole("navigation").getByRole("button", { name: /Academy/ });
+  await academy.click();
+  await expect(academy).toHaveAttribute("aria-current", "page");
+
+  const settings = page.getByRole("navigation").getByRole("button", { name: /Settings/ });
+  await settings.click();
+  await expect(settings).toHaveAttribute("aria-current", "page");
+  await expect(academy).not.toHaveAttribute("aria-current", "page");
+});
+
+test("navigation is keyboard operable", async ({ page }) => {
+  await page.goto("/");
+  const settings = page.getByRole("navigation").getByRole("button", { name: /Settings/ });
+  await settings.focus();
+  await page.keyboard.press("Enter");
+  await expect(settings).toHaveAttribute("aria-current", "page");
+});
+
+test("application shell remains usable at a narrow viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator(".app-shell")).toBeVisible();
+  const dimensions = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
+});
