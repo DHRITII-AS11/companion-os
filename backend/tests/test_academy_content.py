@@ -93,6 +93,11 @@ def test_goal_based_course_generation_creates_full_practical_curriculum(monkeypa
         assert course["generation_mode"] == "deterministic-scaffold"
         assert course["generated_by"] == "academy-course-generator"
         assert course["lesson_count"] == 6
+        assert course["curriculum"]["concept_graph"]["validation"]["valid"] is True
+        assert course["curriculum"]["concept_graph"]["entry_requirements"]
+        assert all(lesson["concept_id"] for lesson in course["lessons"])
+        readiness = client.get(f"/api/v1/academy/courses/{course['id']}/curriculum/readiness")
+        assert readiness.status_code == 200, readiness.text
         assert course["chapter_count"] == 3
         assert [chapter["title"] for chapter in course["chapters"]] == ["Foundations", "Applied Engineering", "Capstone & Production"]
         assert len(course["lessons"]) == 6
