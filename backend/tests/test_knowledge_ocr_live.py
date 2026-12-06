@@ -18,7 +18,7 @@ def test_scanned_pdf_page_is_ocr_indexed_with_provenance():
     image = Image.new("RGB", (1600, 450), "white")
     draw = ImageDraw.Draw(image)
     font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 64)
-    draw.text((70, 150), "COMPANION OCR TEST: DATABASE NORMALIZATION", fill="black", font=font)
+    draw.text((70, 150), "DATABASE NORMALIZATION", fill="black", font=font)
     image_stream = BytesIO()
     image.save(image_stream, format="PNG")
 
