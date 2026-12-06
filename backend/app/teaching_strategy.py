@@ -345,8 +345,10 @@ def audit_vocabulary_coverage(lesson: dict[str, Any]) -> dict[str, Any]:
         match = next((item for item in bank if item[0].casefold() == acronym.casefold()), None)
         if match:
             acronym_cards.append({"term": acronym, "plain_language": match[1], "technical_definition": match[2]})
-    return {"complete": not missing and not acronym_matches, "missing_known_terms": missing,
-            "unresolved_acronyms": acronym_matches, "acronym_explanations": acronym_cards,
+    explained_acronyms = {item["term"] for item in acronym_cards}
+    unresolved_acronyms = [item for item in acronym_matches if item not in explained_acronyms]
+    return {"complete": not missing and not unresolved_acronyms, "missing_known_terms": missing,
+            "unresolved_acronyms": unresolved_acronyms, "acronym_explanations": acronym_cards,
             "notice": "This audit covers known domain glossary terms and acronym patterns; human review is still required for unfamiliar jargon."}
 
 
