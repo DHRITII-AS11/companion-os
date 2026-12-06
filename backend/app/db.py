@@ -24,8 +24,13 @@ def _scope_owned_resources(execute_state):
         return
     from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
                             ActivityEvent, ActivityConsent, ActivityConsentHistory)
+    resource_criteria = (
+        (lambda row: row.owner_id == principal_id)
+        if (execute_state.is_update or execute_state.is_delete)
+        else (lambda row: or_(row.owner_id == principal_id, (row.owner_id.is_(None) & row.resource_type.in_(SHARED_RESOURCE_TYPES))))
+    )
     execute_state.statement = execute_state.statement.options(
-        with_loader_criteria(Resource, lambda row: or_(row.owner_id == principal_id, (row.owner_id.is_(None) & row.resource_type.in_(SHARED_RESOURCE_TYPES))), include_aliases=True),
+        with_loader_criteria(Resource, resource_criteria, include_aliases=True),
         with_loader_criteria(Conversation, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Memory, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Workflow, lambda row: row.owner_id == principal_id, include_aliases=True),
