@@ -29,6 +29,7 @@
 
 - [x] Core dashboard and navigation actions invoke real application workflows.
 - [x] Growth goal and reminder forms validate input and call the resource API.
+- [x] Mission form prevents empty submissions and runs the guided mission workflow.
 - [x] Daily OS navigation is passed through the URL-aware navigation handler.
 - [x] Daily feed generation prevents duplicate submission while in progress and reports failures.
 - [x] Notification popover exposes expanded state, a named region, Escape dismissal and focus restoration.
@@ -56,6 +57,7 @@
 - [x] Notification region state and keyboard dismissal with focus restoration.
 - [x] Error and success announcements through live regions.
 - [x] Reduced-motion preference respected.
+- [x] 3D companion gracefully degrades with an accessible fallback when WebGL is unavailable.
 - [x] Responsive layout smoke test at a 390px viewport.
 - [x] Dark and light theme text contrast corrections, verified by axe WCAG 2.1 A/AA scans.
 
@@ -63,7 +65,7 @@
 
 The frontend CI job runs the UX contract smoke script, Playwright browser tests with Chromium, axe accessibility scans and the production TypeScript/Vite build.
 
-Covered browser workflows include (16 Playwright cases):
+Covered browser workflows include (17 Playwright cases):
 
 1. Navigation URL state, active route and browser back/forward.
 2. Persisted dashboard goals, projects, reminders and learning items.
@@ -81,6 +83,7 @@ Covered browser workflows include (16 Playwright cases):
 14. Unknown navigation hashes recover to Overview and announce the fallback.
 15. Growth goal/reminder form validation and persisted API submissions.
 16. Mission form prevents empty submissions and executes the guided mission workflow.
+17. 3D companion fallback when WebGL is unavailable.
 
 The UX contract smoke script also verifies the 18 navigation destinations and critical routing, API and accessibility contracts.
 
