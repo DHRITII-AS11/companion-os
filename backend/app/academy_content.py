@@ -402,6 +402,7 @@ def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int
             len(str(raw.get("mental_model", "")).strip()) >= 40
             and len(str(raw.get("precise_explanation", "")).strip()) >= 60
             and len(step_by_step) >= 3
+            and isinstance(worked_example, (dict, str))
             and bool(worked_example)
             and bool(misconceptions)
             and len(str(raw.get("when_to_use", "")).strip()) >= 20
