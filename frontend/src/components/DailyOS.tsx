@@ -54,6 +54,54 @@ export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps)
       onNotice(enabled ? "Behavioural evidence collection enabled." : "Behavioural evidence collection disabled.");
     } catch (e: any) { onError(e.message); }
   };
+  const saveRetention = async (days: number) => {
+    try {
+      const result = await api.put<any>("/api/v1/daily-os/consent", {
+        analytics_enabled: consent.analytics_enabled,
+        retention_days: days,
+        policy_version: "daily-os-v1"
+      });
+      setConsent(result);
+      onNotice(`Behavioural evidence retention set to ${days} days.`);
+    } catch (e: any) { onError(e.message); }
+  };
+  const exportPrivacyData = () => {
+    const payload = {
+      exported_at: new Date().toISOString(),
+      product: "Companion OS",
+      scope: "Current principal's learner profile, goals, consent and currently visible 30-day activity evidence",
+      consent,
+      profile,
+      goals,
+      activity
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `companion-os-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    onNotice("Your visible learner data export has been prepared.");
+  };
+  const erasePrivacyData = async () => {
+    if (!window.confirm("Permanently delete this principal's behavioural activity evidence, derived recommendations, schedules and trained learner model? This cannot be undone.")) return;
+    try {
+      const result = await api.delete<any>("/api/v1/daily-os/activity");
+      setConsent((current: any) => ({ ...current, analytics_enabled: false }));
+      setActivity([]);
+      setState(null);
+      setRecommendation(null);
+      setSchedule(null);
+      setModelEvaluation({ trained: false, reason: "Model removed with behavioural evidence." });
+      setFocusStartedAt(null);
+      setFocusElapsed(0);
+      onNotice(`Activity data erased. ${result.normalized_events_deleted + result.legacy_events_deleted} event records removed; collection disabled.`);
+      await refresh();
+    } catch (e: any) { onError(e.message); }
+  };
   const saveProfile = async () => {
     try {
       const payload = { ...profile, interests: String(profile.interests || "").split(",").map((x: string) => x.trim()).filter(Boolean) };
@@ -111,7 +159,7 @@ export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps)
 
   return <div className="daily-os-page">
     <div className="page-heading"><div><div className="eyebrow">PERSONAL INTELLIGENCE · LEARNER STATE · ADAPTIVE PLAN</div><h1>Daily OS</h1><p>A consent-first operating layer that turns verified activity into explainable next steps.</p></div><button className="secondary-button" onClick={refresh} disabled={busy}><RefreshCw size={14}/> Refresh</button></div>
-    <section className="surface-card daily-os-consent"><div><div className="eyebrow">PRIVACY CONTROL</div><h3><ShieldCheck size={17}/> Behavioural evidence</h3><p>Collection is off by default. Only compact learning signals are stored; chat transcripts, source code and lesson content are excluded.</p></div><div className="daily-os-consent-actions"><span className={consent.analytics_enabled ? "state active" : "state"}>{consent.analytics_enabled ? "OPTED IN" : "DISABLED"}</span><button className={consent.analytics_enabled ? "secondary-button" : "primary-button"} onClick={() => updateConsent(!consent.analytics_enabled)}>{consent.analytics_enabled ? "Disable collection" : "Enable collection"}</button></div></section>
+    <section className="surface-card daily-os-consent"><div><div className="eyebrow">PRIVACY CONTROL</div><h3><ShieldCheck size={17}/> Behavioural evidence</h3><p>Collection is off by default. Only compact learning signals are stored; chat transcripts, source code and lesson content are excluded.</p><small className="micro-note">Retention policy is principal-scoped. Revoking consent stops new collection; erasure permanently removes existing activity evidence and its derived learner artefacts.</small></div><div className="daily-os-consent-actions"><span className={consent.analytics_enabled ? "state active" : "state"}>{consent.analytics_enabled ? "OPTED IN" : "DISABLED"}</span><button className={consent.analytics_enabled ? "secondary-button" : "primary-button"} onClick={() => updateConsent(!consent.analytics_enabled)}>{consent.analytics_enabled ? "Disable collection" : "Enable collection"}</button></div><div className="daily-os-privacy-actions"><label className="daily-os-field">Keep behavioural evidence<select aria-label="Evidence retention period" value={consent.retention_days || 365} onChange={e => saveRetention(Number(e.target.value))}><option value={30}>30 days</option><option value={90}>90 days</option><option value={180}>180 days</option><option value={365}>365 days</option><option value={730}>2 years</option><option value={1095}>3 years</option><option value={3650}>10 years</option></select></label><div className="daily-os-feedback"><button className="secondary-button" onClick={exportPrivacyData}>Export visible data</button><button className="text-button danger-text" onClick={erasePrivacyData}>Erase activity data</button></div></div></section>
     <div className="daily-os-kpis">
       <article className="surface-card"><Activity size={17}/><b>{state?.event_count ?? "—"}</b><small>Evidence events · 90 days</small></article>
       <article className="surface-card"><TrendingUp size={17}/><b>{state?.active_days ?? "—"}</b><small>Active days</small></article>
