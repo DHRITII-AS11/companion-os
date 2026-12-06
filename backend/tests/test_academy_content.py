@@ -702,3 +702,18 @@ def test_homework_evidence_signature_checks_include_gif_and_audio_video_containe
     assert valid_signature(".flac", b"fLaC" + b"payload")
     assert valid_signature(".mkv", bytes([26, 69, 223, 163]) + b"payload")
     assert not valid_signature(".gif", b"not-a-gif")
+
+
+
+def test_evidence_ai_judgement_schema_rejects_invalid_scores_and_confidence():
+    from app.academy_evidence import normalize_analysis_result
+
+    valid = normalize_analysis_result({"judgement": "meets", "dimension_scores": {"accuracy": 4},
+        "confidence": 0.9, "strengths": ["Clear explanation"], "gaps": [], "next_steps": []})
+    invalid_score = normalize_analysis_result({"judgement": "meets", "dimension_scores": {"accuracy": 8},
+        "confidence": 0.9})
+    invalid_confidence = normalize_analysis_result({"judgement": "meets", "dimension_scores": {},
+        "confidence": 4})
+    assert valid["status"] == "analysed"
+    assert invalid_score["status"] == "analysis_unavailable"
+    assert invalid_confidence["status"] == "analysis_unavailable"
