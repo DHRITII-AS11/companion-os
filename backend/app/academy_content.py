@@ -11,7 +11,7 @@ from app.models import Resource
 from app.catalog import STARTER_COURSES
 from app.security import require_local_access
 from app.daily_os_intelligence import emit_activity_event
-from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt
+from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt, vocabulary_cards
 from app.academy_curriculum import course_blueprint
 from app.academy_practice import build_practice_sheet, score_mcqs, validate_practice_sheet, adaptive_remediation
 
@@ -467,6 +467,7 @@ def _course_fallback_lessons(goal: str, level: str, count: int) -> list[dict[str
         plan = fallback_teaching_plan(goal, title, level)
         result.append({
             "title": title,
+            "vocabulary": vocabulary_cards(goal, title),
             "objectives": [f"Explain the role of {title.lower()} in {goal}.",
                            f"Trace or derive the core mechanism using an example from {goal}.",
                            "Apply the idea to a changed situation and explain its limits."],
@@ -781,6 +782,7 @@ def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[st
     }
     return {
         "title": module_title,
+        "vocabulary": vocabulary_cards(course_title, module_title),
         "human_intro": f"👋 Let's make {module_title} feel practical. We'll start with the problem it solves, unpack the mechanism, then use it in a realistic {course_title.lower()} task.",
         "visual_cue": f"Create a short annotated animation showing the key state changes in {module_title}.",
         "visual_alt_text": f"Animated step-by-step explanation of {module_title}.",
