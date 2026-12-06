@@ -1,5 +1,5 @@
 """SQLAlchemy engine, request-scoped sessions and principal-aware resource isolation."""
-from sqlalchemy import create_engine, event, or_
+from sqlalchemy import create_engine, event, or_, select
 from sqlalchemy.orm import DeclarativeBase, sessionmaker, with_loader_criteria
 from app.config import settings
 
