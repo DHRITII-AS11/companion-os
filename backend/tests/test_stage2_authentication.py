@@ -305,3 +305,35 @@ def test_weak_or_reused_master_credentials_fail_closed(monkeypatch):
     with TestClient(app) as client:
         response = client.get("/api/v1/status", headers={"Authorization": f"Bearer {'S' * 48}"})
         assert response.status_code == 503
+
+
+def test_child_rows_remain_isolated_when_session_principal_changes():
+    from app.models import Conversation, Message, Workflow, WorkflowStep
+
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id="child-alpha", handle="child-alpha", display_name="Child Alpha"),
+            UserIdentity(id="child-beta", handle="child-beta", display_name="Child Beta"),
+        ])
+        db.commit()
+        alpha_conversation = Conversation(owner_id="child-alpha", title="Alpha private conversation")
+        beta_conversation = Conversation(owner_id="child-beta", title="Beta private conversation")
+        alpha_workflow = Workflow(owner_id="child-alpha", title="Alpha workflow", objective="Private objective")
+        beta_workflow = Workflow(owner_id="child-beta", title="Beta workflow", objective="Private objective")
+        db.add_all([alpha_conversation, beta_conversation, alpha_workflow, beta_workflow])
+        db.commit()
+        alpha_message = Message(conversation_id=alpha_conversation.id, role="user", content="Alpha private message")
+        beta_message = Message(conversation_id=beta_conversation.id, role="user", content="Beta private message")
+        alpha_step = WorkflowStep(workflow_id=alpha_workflow.id, sequence=1, agent_key="tutor", instruction="Alpha private step")
+        beta_step = WorkflowStep(workflow_id=beta_workflow.id, sequence=1, agent_key="tutor", instruction="Beta private step")
+        db.add_all([alpha_message, beta_message, alpha_step, beta_step])
+        db.commit()
+        alpha_message_id, alpha_step_id = alpha_message.id, alpha_step.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "child-alpha"
+        assert db.get(Message, alpha_message_id).content == "Alpha private message"
+        assert db.get(WorkflowStep, alpha_step_id).instruction == "Alpha private step"
+        db.info["principal_id"] = "child-beta"
+        assert db.get(Message, alpha_message_id) is None
+        assert db.get(WorkflowStep, alpha_step_id) is None
