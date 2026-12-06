@@ -70,3 +70,33 @@ def test_daily_os_evidence_and_consent_are_isolated_by_principal():
         assert len(events) == 1 and events[0].source == "arena"
         assert db.scalar(select(ActivityConsent)).owner_id == "daily-beta"
         assert len(db.scalars(select(ActivityConsentHistory)).all()) == 1
+
+
+
+def test_shared_catalogue_resources_are_read_only_for_principals():
+    with SessionLocal() as db:
+        db.add(UserIdentity(id="catalog-user", handle="catalog-user", display_name="Catalog User"))
+        shared = Resource(owner_id=None, resource_type="course", title="Immutable course", payload={})
+        db.add(shared)
+        db.commit()
+        shared_id = shared.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "catalog-user"
+        row = db.get(Resource, shared_id)
+        row.title = "Tampered course"
+        try:
+            db.commit()
+            assert False, "Expected shared catalogue mutation to be rejected"
+        except PermissionError:
+            db.rollback()
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "catalog-user"
+        row = db.get(Resource, shared_id)
+        db.delete(row)
+        try:
+            db.commit()
+            assert False, "Expected shared catalogue deletion to be rejected"
+        except PermissionError:
+            db.rollback()
