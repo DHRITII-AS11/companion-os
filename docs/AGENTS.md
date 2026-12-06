@@ -6,7 +6,7 @@ Each mission stores an objective, ordered steps, assigned specialist, instructio
 
 ## Capability registry
 
-`backend/app/agent_runtime.py` owns the active role-to-tool allowlist. Read capabilities include local resource search, saved-memory retrieval, growth analytics and Academy path inspection. Bounded write capabilities include creating a task in an existing workspace, creating an editable Academy course outline and creating an unpublished Creator draft. Inputs are validated and every successful tool invocation is audited.
+`backend/app/agent_runtime.py` owns the active role-to-tool allowlist. Read capabilities include local resource search, saved-memory retrieval, growth analytics and Academy path inspection. Bounded write capabilities include creating workspaces, tasks, measurable goals, timezone-aware reminders, editable Academy course outlines and unpublished Creator drafts. Direct write invocation and plan execution require explicit confirmation; specialist allowlists, bounded inputs and audit records are enforced.
 
 The runtime does not expose shell, arbitrary Python, unrestricted filesystem, generic network, payment, credential or external publishing tools. Publishing and payment remain separate user-facing workflows with their own explicit confirmation and credential boundaries. `backend/app/agent_tools.py` contains the earlier read-only helper implementation; the active registry and plan routes are in `agent_runtime.py`.
 
