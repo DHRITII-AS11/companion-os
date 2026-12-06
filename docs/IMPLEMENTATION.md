@@ -449,3 +449,18 @@ The implementation tracker now contains **22 phases**. Latest backend verificati
 - Added lifecycle documentation, including the single-user/local-mode boundary, deletion scope, legacy migration sequence and outstanding instrumentation gates.
 - Added tests for idempotent erasure and exact retention-cutoff semantics.
 - CI checkpoint for this tranche: pending.
+
+
+### Daily OS — authentication, principal ownership and adaptive planning
+
+- Added signed HS256/HMAC principal bearer tokens with issuer, audience, issued-at, not-before and expiry validation. Principal resolution requires an active identity-registry row; unknown and disabled principals are rejected.
+- Added master-token-protected principal provisioning. Production configuration now requires a distinct `PRINCIPAL_TOKEN_SECRET` of at least 32 characters, separate from `API_TOKEN`.
+- Added migration `0005_daily_os_user_ownership`: legacy learner profiles, goals, recommendations, schedules and activity records are assigned to the `local` principal; normalized events and consent records gain owner scope; event idempotency is principal-scoped.
+- Daily OS endpoints now resolve the authenticated principal for profile, goals, consent, activity capture/read, learner-state aggregation, next action, recommendation feedback, adaptive schedule generation/read/feedback, recommendation evaluation, retention and erasure.
+- Erasure is tenant-scoped and removes that principal's normalized/legacy evidence, recommendation records and adaptive schedules while revoking only that principal's consent.
+- Added two-principal regression tests for profile/goal isolation, consent independence, activity visibility, cross-principal recommendation-feedback rejection, deletion isolation, inactive-principal rejection and principal-scoped idempotency.
+- Learner-state aggregation exposes explicit knowledge-gap classes (insufficient evidence, needs support, review due, monitor), score trends when enough assessments exist, and evidence confidence. Adaptive schedules are bounded by declared daily capacity, respect available weekdays, leave unused capacity free, and support missed-task rescheduling and outcome feedback.
+- Recommendation evaluation reports feedback distribution and helpful rate by action type; it explicitly does not equate user feedback with learning gain.
+- Migration coverage includes fresh upgrade/downgrade, legacy event backfill, principal registry seeding and legacy owner backfill. SQLite and PostgreSQL migration execution is wired into CI.
+- Verification status: CI for commit `330ebcec88902ed0bf75edd3442180d991ff2a7e` was running when this note was written. Do not treat the migration and isolation tranche as CI-verified until that workflow completes successfully.
+- Remaining boundary: the Daily OS data/API boundary is principal-scoped, but this does not make every non-Daily-OS platform resource multi-tenant. Academy course/progress, Engineering Arena records, Project Forge resources and other legacy Resource-backed domains need their own ownership audit and isolation tests before multi-user production deployment.
