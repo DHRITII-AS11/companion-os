@@ -875,11 +875,13 @@ def render_project(db: Session, project_id: int, width: int = 1920, height: int 
     raise ValueError("Render mode must be '3d' or 'portrait'")
 
 
-def run_render_job(job_id: int) -> None:
+def run_render_job(job_id: int, owner_id: str) -> None:
     """Execute a persisted media job and checkpoint terminal state for recovery."""
     from app.db import SessionLocal
     from app.models import Resource as ResourceModel
     with SessionLocal() as db:
+        # Preserve the initiating learner's isolation context in this worker.
+        db.info["principal_id"] = owner_id
         job = db.get(ResourceModel, job_id)
         if not job or job.resource_type != "media_job" or job.status not in {"queued", "retrying"}:
             return
