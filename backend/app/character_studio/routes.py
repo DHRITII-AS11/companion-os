@@ -343,9 +343,9 @@ def audio_get(audio_id: str, db: Session = Depends(get_db), _=Depends(require_lo
     if not uuid_pattern(audio_id): raise HTTPException(400, "Invalid audio ID")
     asset = db.scalar(select(Resource).where(
         Resource.resource_type == "character_asset", Resource.title == audio_id,
-        Resource.payload["asset_type"].as_string() == "audio",
     ))
-    if not asset: raise HTTPException(404, "Audio asset not found")
+    if not asset or asset.payload.get("asset_type") != "audio":
+        raise HTTPException(404, "Audio asset not found")
     path = service.AUDIO_DIR / f"{audio_id}.wav"
     if not path.is_file(): raise HTTPException(404, "Audio asset not found")
     return FileResponse(path, media_type="audio/wav", filename=f"speech-{audio_id}.wav")
@@ -414,9 +414,8 @@ def alignment_textgrid(alignment_id: str, db: Session = Depends(get_db), _=Depen
         raise HTTPException(400, "Invalid alignment ID")
     asset = db.scalar(select(Resource).where(
         Resource.resource_type == "character_asset", Resource.title == alignment_id,
-        Resource.payload["asset_type"].as_string() == "alignment",
     ))
-    if not asset:
+    if not asset or asset.payload.get("asset_type") != "alignment":
         raise HTTPException(404, "Alignment asset not found")
     path = service.AUDIO_DIR / f"alignment_{alignment_id}" / "aligned.TextGrid"
     if not path.is_file():
