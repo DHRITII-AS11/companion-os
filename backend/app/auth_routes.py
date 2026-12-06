@@ -65,3 +65,29 @@ def revoke_current_sessions(principal=Depends(require_local_access), db: Session
     identity.token_version += 1
     db.commit()
     return {"revoked": True, "message": "All previously issued principal tokens are now invalid."}
+
+
+class PrincipalTokenRotateInput(BaseModel):
+    handle: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+
+
+@router.post("/tokens/rotate")
+def rotate_principal_token(body: PrincipalTokenRotateInput,
+                           authorization: str | None = Header(default=None),
+                           db: Session = Depends(get_db)):
+    """Reissue a principal token using the separate master provisioning credential."""
+    if not settings.api_token or not authorization or not hmac.compare_digest(
+        authorization, f"Bearer {settings.api_token}"
+    ):
+        raise HTTPException(status_code=403, detail="Master provisioning credential required")
+    if len(settings.api_token) < 32 or len(settings.principal_token_secret) < 32:
+        raise HTTPException(status_code=503, detail="Secure API and principal-token secrets must be configured")
+    identity = db.scalar(select(UserIdentity).where(UserIdentity.handle == body.handle.casefold()))
+    if identity is None or not identity.is_active:
+        raise HTTPException(status_code=404, detail="Active principal not found")
+    identity.token_version += 1
+    db.commit()
+    token = issue_principal_token(identity.id, token_version=identity.token_version)
+    return {"user_id": identity.id, "handle": identity.handle, "access_token": token,
+            "token_type": "bearer", "expires_in": settings.principal_token_ttl_seconds,
+            "revoked_previous_tokens": True}
