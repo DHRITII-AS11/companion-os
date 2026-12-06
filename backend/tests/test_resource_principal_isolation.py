@@ -100,3 +100,27 @@ def test_shared_catalogue_resources_are_read_only_for_principals():
             assert False, "Expected shared catalogue deletion to be rejected"
         except PermissionError:
             db.rollback()
+
+
+def test_bulk_mutations_cannot_change_or_delete_shared_catalogue():
+    from sqlalchemy import update, delete
+    with SessionLocal() as db:
+        shared = Resource(owner_id=None, resource_type="course", title="Bulk immutable", payload={})
+        db.add(shared)
+        db.commit()
+        shared_id = shared.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "catalog-user"
+        db.execute(update(Resource).where(Resource.id == shared_id).values(title="Bulk tampered"))
+        db.commit()
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "catalog-user"
+        row = db.get(Resource, shared_id)
+        assert row is not None and row.title == "Bulk immutable"
+        db.execute(delete(Resource).where(Resource.id == shared_id))
+        db.commit()
+
+    with SessionLocal() as db:
+        assert db.get(Resource, shared_id) is not None
