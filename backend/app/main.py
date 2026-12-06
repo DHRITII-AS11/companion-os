@@ -584,7 +584,14 @@ def razorpay_verify(body:RazorpayVerifyRequest,db:Session=Depends(get_db),_=Depe
     if not provider_state["captured"]:
         row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":provider_state["status"]};db.commit()
         return {"verified":True,"status":provider_state["status"],"captured":False}
-    row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":"paid","verified_at":utc_iso()};row.status="completed";db.commit()
+    row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":"paid","verified_at":utc_iso()};row.status="completed"
+    if row.owner_id:
+        ledger = db.scalar(select(BusinessLedgerEntry).where(BusinessLedgerEntry.source == "razorpay", BusinessLedgerEntry.external_ref == body.payment_id))
+        if not ledger:
+            db.add(BusinessLedgerEntry(owner_id=row.owner_id, entry_type="income", amount_minor=int(provider_state["amount"]),
+                currency="INR", category="payment", description=row.title[:240], source="razorpay",
+                external_ref=body.payment_id, occurred_at=datetime.now(timezone.utc)))
+    db.commit()
     return {"verified":True,"status":"paid","idempotent":False}
 
 @app.post("/api/v1/payments/razorpay/{order_id}/refunds")
