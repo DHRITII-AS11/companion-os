@@ -29,6 +29,7 @@ def test_fresh_alembic_upgrade_enforces_owner_identity_references(tmp_path, monk
     inspector = inspect(test_engine)
     for table in (
         "resources",
+        "daily_activity_events",
         "conversations",
         "memories",
         "workflows",
