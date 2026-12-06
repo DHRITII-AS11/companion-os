@@ -140,7 +140,8 @@ def rank_and_dedupe(items: list[dict], now: datetime | None = None) -> list[dict
             continue
         item["url"] = canonical
         published = _item_time(item)
-        item["freshness"] = _freshness_label(published, current)\n        item["topics"] = classify_topics(str(item.get("title", "")), str(item.get("summary", "")))
+        item["freshness"] = _freshness_label(published, current)
+        item["topics"] = classify_topics(str(item.get("title", "")), str(item.get("summary", "")))
         item["verification_status"] = "source-not-independently-verified"
         key = canonical
         existing = unique.get(key)
