@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: daily-os-ci-${{ github.ref }}
@@ -94,7 +94,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install frontend dependencies
-        run: npm install --no-audit --no-fund
+      - name: Resolve exact frontend versions and generate lockfile
+        run: npm install --package-lock-only --save-exact --no-audit --no-fund
+      - name: Install reproducible frontend dependency tree
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium for real-browser verification
+        run: npx playwright install --with-deps chromium
       - name: Build frontend
         run: npm run build
+      - name: Run real-browser acceptance smoke tests
+        env:
+          CI: "true"
+        run: npm run test:e2e
+      - name: Commit generated exact dependency lock
+        if: github.event_name == 'push' && github.ref == 'refs/heads/import/companion-os-source'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- frontend/package.json frontend/package-lock.json; then
+            git add frontend/package.json frontend/package-lock.json
+            git commit -m "build: lock frontend dependency versions"
+            git push
+          fi
