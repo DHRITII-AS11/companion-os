@@ -112,8 +112,17 @@ async def lifespan(app: FastAPI):
             seed_personal_workspace(db, "local")
         finally:
             db.info.pop("principal_id", None)
+        # Recover every tenant's interrupted media jobs explicitly. The local
+        # principal context must not hide jobs belonging to provisioned learners.
         from app.character_studio.service import recover_interrupted_render_jobs
-        recover_interrupted_render_jobs(db)
+        from app.models import UserIdentity
+        principals = db.scalars(select(UserIdentity).where(UserIdentity.is_active.is_(True))).all()
+        for identity in principals:
+            db.info["principal_id"] = identity.id
+            try:
+                recover_interrupted_render_jobs(db)
+            finally:
+                db.info.pop("principal_id", None)
     task=asyncio.create_task(scheduler_loop()) if settings.scheduler_enabled else None
     yield
     if task: task.cancel()
