@@ -89,7 +89,7 @@ External capabilities are intentionally credential- and runtime-gated.
 - **OAuth:** GitHub, Google/YouTube, LinkedIn and Meta/Instagram require provider applications, HTTPS callback URLs, `OAUTH_STATE_SECRET` and a valid Fernet `TOKEN_ENCRYPTION_KEY`. The UI supports reconnect and local credential removal; remote grants must be revoked separately in provider account settings. Provider app review and scopes are external prerequisites.
 - **Razorpay:** configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`; test orders, subscriptions, refunds and webhook reconciliation in provider test mode before live use.
 - **Character Studio:** Blender 4.x, FFmpeg, eSpeak NG/Piper and Montreal Forced Aligner are optional target-machine dependencies for the corresponding model, speech, render and forced-alignment workflows. The procedural avatar is a fallback; the Blender generator produces a starter asset, not a final bespoke character.
-- **Local retrieval:** optional SentenceTransformer retrieval requires model weights already present on disk. The application does not download model weights automatically.
+- **Local retrieval:** optional SentenceTransformer retrieval requires model weights already present on disk. The application does not download model weights automatically. Scanned-PDF OCR is available through the optional `requirements-knowledge.txt` adapter plus the Tesseract system binary; processing is bounded to six image pages per upload.
 - **Technology intelligence:** uses a bounded allowlist of official RSS sources. It is not broad web research or an independent fact-checking service.
 
 See `backend/.env.example`, `docs/OPERATOR_SETUP.md`, `docs/SANDBOX.md` and `docs/COMPANION_3D.md` for exact configuration.
@@ -102,7 +102,7 @@ Production requires PostgreSQL with TLS, Alembic migrations at head, distinct st
 - The business ledger and invoice lifecycle are internal management tools, not statutory accounting, tax or invoicing certification.
 - Open-response quiz feedback is advisory; it is not a validated semantic correctness judge.
 - Daily OS assessment prediction is experimental and low-confidence, not certification or a high-impact decision system.
-- Scanned-PDF OCR, distributed durable workers, broad feed fact verification and real-time team collaboration are not claimed as complete.
+- Distributed durable workers, broad feed fact verification and real-time team collaboration are not claimed as complete. OCR is optional and must be enabled with its Python packages and Tesseract system binary.
 
 ## Documentation
 
