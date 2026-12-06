@@ -30,6 +30,10 @@ def _reset_test_schema():
         dbapi_connection.execute("PRAGMA foreign_keys=OFF")
         try:
             Base.metadata.drop_all(bind=connection)
+            # Alembic's version table is not part of ORM metadata. Remove it too,
+            # otherwise the next app lifespan would believe migrations are applied
+            # to the freshly recreated (but migration-free) tables.
+            connection.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
             Base.metadata.create_all(bind=connection)
             connection.commit()
         except Exception:
