@@ -56,7 +56,7 @@ def test_c_sandbox_compiles_and_runs_only_inside_restricted_docker(monkeypatch):
     monkeypatch.setattr(sandbox.subprocess, "Popen", FakeProcess)
     result = sandbox.run_c([{"name":"main.c","content":"int main(void){return 0;}"}], stdin="1 2")
     command = captured["command"]
-    assert "gcc:13-alpine" in command and "--network=none" in command and "--read-only" in command
+    assert "gcc:13.5.0-bookworm" in command and "--network=none" in command and "--read-only" in command
     assert "--cap-drop=ALL" in command and "--pids-limit=48" in command
     assert "gcc -std=c17" in command[-1]
     assert result["status"] == "passed" and result["host_fallback"] is False
