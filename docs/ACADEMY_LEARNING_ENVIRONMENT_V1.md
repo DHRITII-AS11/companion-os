@@ -46,3 +46,20 @@ Academy is a learner-centred environment, not a user-facing course authoring das
 - Configure OCR dependencies for scanned PDFs.
 - Validate the user experience in a real browser at desktop and mobile breakpoints.
 - Merge in stack order; do not deploy this branch directly as a production release.
+
+
+## Teaching strategy v1.1 — concept-adaptive instruction
+
+Academy prioritizes teaching quality and learner understanding over certification workflows. Generated lessons select a teaching method appropriate to the subject rather than reusing a generic lesson template.
+
+- Algorithms and data structures: small-input traces, state tables, invariants, boundary cases and complexity reasoning.
+- Mathematics: intuitive quantities, stepwise derivations, symbol interpretation, assumptions and worked calculations.
+- Operating systems, architecture and networks: component maps, event traces, state/resource transitions and failure analysis.
+- Databases: relational examples, constraints, before/after table state, query reasoning and transaction boundaries.
+- AI/ML: data and representation pipelines, small numerical/token examples, training-versus-inference and error analysis.
+- Security: assets, trust boundaries, threat assumptions, control mapping and negative tests.
+- Web engineering: end-to-end user-action traces across browser, API, validation, persistence and response.
+
+Model-authored lessons should include a mental model, precise explanation, stepwise mechanism, worked example, misconceptions, usage conditions, trade-offs, transfer task, concept check and recap. The UI renders these as readable teaching sections rather than opaque JSON. The deterministic no-provider path supplies a domain-sensitive teaching plan and explicitly identifies itself as a scaffold; it does not claim to be a fully authored subject explanation.
+
+Certification and credential workflows are not the current objective. The primary quality target is whether the learner can understand, explain, apply and transfer the concept.
