@@ -1,5 +1,6 @@
 """Production-like authentication and tenant-isolation regression tests."""
 import pytest
+from types import SimpleNamespace
 from fastapi.testclient import TestClient
 from fastapi import HTTPException
 
@@ -7,7 +8,7 @@ from app.config import settings
 from app.db import SessionLocal
 from app.main import app
 from app.models import Memory, UserIdentity
-from app.security import issue_principal_token, verify_principal_token
+from app.security import issue_principal_token, verify_principal_token, require_local_access
 
 
 def _seed_principals():
@@ -61,6 +62,23 @@ def test_master_api_token_maps_only_to_legacy_local_principal(monkeypatch):
         response = client.get("/api/v1/memory", headers={"Authorization": f"Bearer {'M' * 48}"})
         assert response.status_code == 200
         assert [item["content"] for item in response.json()] == ["Legacy local memory"]
+
+
+def test_production_rejects_master_credential_for_user_api_access(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    _seed_principals()
+    request = SimpleNamespace(state=SimpleNamespace())
+    with SessionLocal() as db:
+        with pytest.raises(HTTPException) as error:
+            require_local_access(
+                request,
+                authorization="Bearer " + "M" * 48,
+                db=db,
+            )
+    assert error.value.status_code == 401
+    assert "principal access token" in error.value.detail.lower()
 
 
 def test_inactive_principal_token_is_revoked_immediately(monkeypatch):
