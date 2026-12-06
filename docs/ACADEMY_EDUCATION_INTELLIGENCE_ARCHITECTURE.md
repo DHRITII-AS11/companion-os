@@ -180,3 +180,10 @@ Still not complete: private object storage, malware scanning, upload streaming, 
 ## 14. Learner-specific prerequisite readiness
 
 `GET /api/v1/academy/courses/{course_id}/curriculum/readiness` evaluates the course DAG against the signed-in learner's evidence. A course concept is marked demonstrated only when the learner has both an MCQ result of at least 80% and an instructor-reviewed non-MCQ artifact judged `meets`. The endpoint reports missing internal prerequisites and unassessed external entry requirements separately. It never blocks free exploration and explicitly states that this progression rule is not a mastery certification.
+
+
+## 15. Domain-specific practice and full performance deltas
+
+The deterministic question bank now selects incident scenarios and corrective actions by teaching domain (backend/API, algorithms, databases, system design, deep learning, operating systems, security, networking, automation, reverse engineering, web and programming). Each MCQ carries a concept ID, misconception ID and rationale for every option. Quality gates also check question length, difficulty labels, concept/misconception tags, answer-position concentration and duplicate prompts. This is still a rules-based question bank; it is not psychometrically calibrated and semantic correctness still requires expert review.
+
+The performance API reports per-lesson MCQ deltas and reviewed-artifact rubric deltas separately. Reviewed-work comparisons are made only when consecutive reviews use the same rubric dimension set. Reviewers can assign a 0–4 overall rubric score in the UI; that score is normalized for trend display. Different assignment rubrics are not compared as if they were identical.
