@@ -11,7 +11,7 @@ from app.models import Resource
 from app.catalog import STARTER_COURSES
 from app.security import require_local_access
 from app.daily_os_intelligence import emit_activity_event
-from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt, vocabulary_cards
+from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt, vocabulary_cards, audit_vocabulary_coverage
 from app.academy_curriculum import course_blueprint
 from app.academy_practice import build_practice_sheet, score_mcqs, validate_practice_sheet, adaptive_remediation
 
@@ -661,6 +661,7 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
                     curated = vocabulary_cards(goal, generated_lesson.get("title", ""))
                     seen_terms = {str(item.get("term", "")).casefold() for item in authored if isinstance(item, dict)}
                     generated_lesson["vocabulary"] = (authored + [item for item in curated if item["term"].casefold() not in seen_terms])[:30]
+                    generated_lesson["vocabulary_audit"] = audit_vocabulary_coverage(generated_lesson)
                 generated_title = str(generated.get("title", "")).strip()[:180]
                 generated_description = str(generated.get("description", "")).strip()[:4000]
                 generated_tags = [str(x).strip()[:50] for x in generated.get("tags", []) if str(x).strip()][:20] if isinstance(generated.get("tags"), list) else []
@@ -671,6 +672,8 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
 
     if lessons is None:
         lessons = _course_fallback_lessons(goal, body.learner_level, body.lesson_count)
+        for fallback_lesson in lessons:
+            fallback_lesson["vocabulary_audit"] = audit_vocabulary_coverage(fallback_lesson)
         if source is not None:
             for index, item in enumerate(lessons):
                 if not source_chunks:
@@ -785,7 +788,7 @@ def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[st
         "practice": ("Complete independent exercises and test boundary cases.", "Repeated retrieval and application strengthen usable knowledge."),
         "demonstrate": ("Build and explain a working artifact.", "A reviewed artifact provides stronger evidence than lesson completion."),
     }
-    return {
+    lesson = {
         "title": module_title,
         "vocabulary": vocabulary_cards(course_title, module_title),
         "human_intro": f"👋 Let's make {module_title} feel practical. We'll start with the problem it solves, unpack the mechanism, then use it in a realistic {course_title.lower()} task.",
@@ -847,6 +850,9 @@ def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[st
             "demonstrate": {"prompt": plan["recap"], "why": "A concise explanation exposes gaps in the learner's mental model."},
         },
     }
+    lesson["vocabulary_audit"] = audit_vocabulary_coverage(lesson)
+    return lesson
+
 
 
 @router.post("/catalog/seed")
