@@ -1,0 +1,78 @@
+# Companion OS — Platform Completion Audit
+
+**Status:** Active engineering gate — not a completion declaration.  
+**Scope:** Complete the local-first personal growth platform described in `docs/PRODUCT_SPEC.md` before deployment. The product remains a personal OS; this audit does not silently expand it into a public multi-user SaaS or promise real-time team collaboration.
+
+## Verified baseline
+
+At commit `37eb451d262d3553b2406d69adc36343a6e21758`:
+
+- GitHub Actions passed: 232 backend tests, 5 SQLite migration tests, PostgreSQL migration integration, and frontend production build.
+- Backend modules and frontend surfaces exist for the Personal AI Kernel, Academy, Daily OS, Engineering Arena/Lab, Project Forge, Creator Studio, Agent Runtime, Character Studio, Knowledge Library, Intelligence Hub, Business Intelligence, Growth Analytics, Proactive Notifications and Security Operations.
+- The passing CI run verifies repository tests/builds. It does **not** prove that external credentials, Docker/Blender/FFmpeg runtimes, browser accessibility, provider app approvals, production infrastructure or a restore drill have been tested.
+
+## Product-completion workstreams
+
+### P0 — User-facing platform integrity
+
+- [ ] Audit every navigation destination and primary action for a complete create/read/update/delete or end-to-end workflow, persistence, loading/empty/error states and usable recovery.
+- [ ] Reconcile identity UX with the current principal-token model; distinguish the master provisioning credential from a principal access token and make session expiry/revocation understandable.
+- [ ] Remove misleading labels and stale implementation claims (for example, a hard-coded “LOCAL SYSTEM” state when the app is connected to a remote API).
+- [ ] Verify that all user-facing routes use the configured API base URL and that errors, timeouts and retry states are consistent.
+- [ ] Complete keyboard navigation, accessible names/focus states, responsive layouts and contrast checks for all major surfaces.
+
+### P1 — Core learning and intelligence loops
+
+- [ ] Verify the full learning loop: goal/profile → recommendation → real lesson/challenge → assessed outcome → evidence → skill-state update → rescheduled next action.
+- [ ] Improve Academy document ingestion for scanned PDFs with an optional OCR adapter, preserving page-level provenance and making OCR failures explicit.
+- [ ] Keep open-response quiz scoring advisory unless a validated semantic grader is available; clearly label keyword-coverage feedback and prevent it from being treated as verified mastery.
+- [ ] Improve Daily Feed ranking, canonical URL/source deduplication and freshness metadata. Do not claim independent fact verification unless a source-checking workflow is implemented.
+- [ ] Evaluate recommendation and retention quality against longitudinal learner outcomes; current small per-principal pass-probability model remains experimental and low-confidence.
+
+### P2 — Engineering, projects and agents
+
+- [ ] Run the sandbox against real Docker runtimes and verify CPU, memory, process, filesystem, network and wall-clock limits; mocked tests alone are insufficient for a release claim.
+- [ ] Verify C, Python, JavaScript and SQL execution/assessment paths end-to-end, including compiler/runtime absence and malicious-input rejection.
+- [ ] Validate Project Forge artifact editing, multi-file execution, test-result persistence, evidence lineage and partial GitHub publish recovery.
+- [ ] Validate agent plan approval, step checkpointing, cancellation, retry and recovery. Durable distributed workers/leases remain a separate infrastructure capability; do not describe in-process work as distributed autonomous execution.
+- [ ] Verify interactive workspace adapters in a real browser and test iframe/preview isolation.
+
+### P3 — Companion and creator experience
+
+- [ ] Run Blender asset generation and inspect the exported GLB in the actual Three.js viewer; the procedural avatar is a fallback, not the final authored companion asset.
+- [ ] Validate skeleton, facial morph targets, expression/gesture clips, audio interruption and viseme timing. Generated speech timing must remain labelled estimated unless aligned.
+- [ ] Run FFmpeg render, subtitle/audio export and Montreal Forced Aligner workflows on supported target machines; verify job retry and partial-output cleanup.
+- [ ] Test each configured OAuth/publishing provider in its test/private workflow. Keep publishing review-first and explicit-confirmation.
+- [ ] Provide clear connection status, reconnect/revocation controls and provider-specific error recovery; do not imply that OAuth credentials or app approvals are present.
+
+### P4 — Business, proactive and analytics workflows
+
+- [ ] Test billing end-to-end in Razorpay test mode: order, signature verification, captured payment, webhook replay, subscription activation/renewal/cancellation, refund and ledger reconciliation.
+- [ ] Test invoice transitions and currency-safe summaries; keep the ledger explicitly separate from statutory accounting/tax compliance.
+- [ ] Verify scheduler restart/retry behavior and duplicate prevention across multiple application instances. In-app notification delivery is the implemented baseline; external push/email/SMS are optional adapters, not assumed.
+- [ ] Validate analytics consent, erasure, retention and export behavior from the user interface, not only the API.
+- [ ] Keep predictive growth claims disabled until validated against adequate longitudinal evidence.
+
+### P5 — Release-quality engineering
+
+- [ ] Audit ownership and cross-principal isolation for every private domain record, not only Daily OS. The product specification remains single-user; no public SaaS/RBAC claim is made.
+- [ ] Add end-to-end browser tests for the critical journeys above and accessibility smoke tests.
+- [ ] Add deterministic dependency locking and reproducible frontend/backend build instructions.
+- [ ] Reconcile README, API reference, architecture, implementation tracker and operations guide with the actual code and latest CI.
+- [ ] Preserve database migration upgrade/downgrade tests and document supported PostgreSQL versions.
+- [ ] Complete external security assessment, production backup/restore drill, monitoring/alerting and provider verification in the actual deployment environment.
+
+## Critical acceptance journeys
+
+1. **Learn:** create goal → receive evidence-based recommendation → open Academy lesson → complete it → attempt linked Engineering Arena assessment → see evidence/mastery update → receive an adjusted next action.
+2. **Build:** create Project Forge project → edit files → execute in isolated sandbox → persist results/artifacts → attach proof to portfolio → optionally publish with explicit confirmation.
+3. **Create:** draft → revise → review → mark Ready → connect provider → preview target → explicitly publish → reconcile provider result without duplicate posts.
+4. **Operate:** configure consent → inspect learner state → schedule/fail/reschedule work → receive and snooze notification → export or erase behavioural evidence.
+5. **Earn:** create ledger entry/invoice → issue and mark paid → reconcile a verified test payment/refund → inspect currency-safe financial summary and subscription quotas.
+6. **Recover:** expire/revoke a session → recover access securely → restart scheduler/worker → retry a failed operation without duplicating completed side effects → restore a backup in an isolated database.
+
+## Completion rule
+
+A workstream is complete only when its real user workflow is connected to persistence, validation, permissions, error handling, UI, tests and current documentation. A passing unit test, placeholder screen, generated plan, self-reported status or credential-gated code path alone is not sufficient.
+
+Deployment-specific actions (real credentials, provider approval, target-machine media/Docker verification, infrastructure monitoring, restore drills and independent security review) must be reported separately. They cannot be represented as completed by repository CI.
