@@ -76,6 +76,9 @@ def _extract_office_or_notebook(ext: str, raw: bytes) -> str:
     if ext in {".pptx", ".xlsx"}:
         try:
             with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                infos=archive.infolist()
+                if len(infos)>300 or sum(info.file_size for info in infos)>30*1024*1024 or any(info.file_size>5*1024*1024 for info in infos):
+                    raise HTTPException(413, "Office document expands beyond the safe extraction limits.")
                 if ext == ".pptx":
                     names = sorted(name for name in archive.namelist()
                                    if name.startswith("ppt/slides/slide") and name.endswith(".xml"))
@@ -228,7 +231,7 @@ async def submit(course_id:int=Form(...),lesson_id:int=Form(...),homework_id:str
     if len(raw)>MAX_BYTES: raise HTTPException(413,"Evidence limit is 12 MB.")
     filename=(file.filename or "evidence").replace("\\","/").split("/")[-1][:180]
     ext=os.path.splitext(filename)[1].lower(); mime=(file.content_type or mimetypes.guess_type(filename)[0] or "").lower()
-    aliases={".md":{"text/plain"},".py":{"text/plain","application/octet-stream"},".js":{"application/javascript","text/plain","application/octet-stream"},".ts":{"application/typescript","text/plain","application/octet-stream"},".java":{"text/plain","application/octet-stream"},".c":{"text/plain","application/octet-stream"},".cpp":{"text/plain","application/octet-stream"}}
+    aliases={".md":{"text/plain"},".csv":{"application/vnd.ms-excel","text/plain"},".html":{"text/plain"},".ipynb":{"application/json","text/plain"},".rtf":{"text/rtf","text/plain"},".py":{"text/plain","application/octet-stream"},".js":{"application/javascript","text/plain","application/octet-stream"},".ts":{"application/typescript","text/plain","application/octet-stream"},".java":{"text/plain","application/octet-stream"},".c":{"text/plain","application/octet-stream"},".cpp":{"text/plain","application/octet-stream"}}
     if ext not in TYPES or (mime!=TYPES[ext] and mime not in aliases.get(ext,set())): raise HTTPException(415,"Unsupported file type or MIME mismatch.")
     if not valid_signature(ext,raw): raise HTTPException(415,"File signature does not match the selected file type.")
     rubric=task.get("acceptance_criteria",[])
