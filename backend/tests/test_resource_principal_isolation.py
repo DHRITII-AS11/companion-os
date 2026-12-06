@@ -43,6 +43,9 @@ def test_daily_os_evidence_and_consent_are_isolated_by_principal():
         db.add_all([
             UserIdentity(id="daily-alpha", handle="daily-alpha", display_name="Daily Alpha"),
             UserIdentity(id="daily-beta", handle="daily-beta", display_name="Daily Beta"),
+        ])
+        db.commit()
+        db.add_all([
             ActivityEvent(owner_id="daily-alpha", source="academy", activity_type="lesson",
                           action="completed", outcome="success", skill_tags=["python"],
                           difficulty="beginner", occurred_at=datetime.now(timezone.utc)),
