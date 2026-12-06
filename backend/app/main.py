@@ -297,7 +297,7 @@ def chat(body:ChatRequest,db:Session=Depends(get_db),_=Depends(require_local_acc
     except (ModelProviderError,ValueError) as exc:
         db.rollback()
         raise HTTPException(502,str(exc))
-    db.add(Message(conversation_id=conversation.id,role="assistant",content=result["reply"],metadata_json={"intent":result["intent"],"entities":result["entities"],"response_mode":result.get("response_mode","deterministic-local")}))
+    db.add(Message(conversation_id=conversation.id,role="assistant",content=result["reply"],metadata_json={"intent":result["intent"],"entities":result["entities"],"knowledge_sources":result.get("knowledge_sources",[]),"response_mode":result.get("response_mode","deterministic-local")}))
     conversation.updated_at=datetime.now(timezone.utc); db.commit()
     return {"conversation_id":conversation.id,**result}
 
@@ -324,7 +324,7 @@ def create_memory(body:MemoryCreate,db:Session=Depends(get_db),_=Depends(require
     duplicate=next((row for row in existing if " ".join(row.content.casefold().split())==normalized),None)
     if duplicate:
         duplicate.importance=max(duplicate.importance,body.importance)
-        duplicate.tags=list(dict.fromkeys([*(duplicate.tags or []),*body.tags]))[:30]
+        duplicate.tags=list(dict.fromkeys([*(duplicate.tags or []),*(tag.strip()[:64] for tag in body.tags if tag.strip())]))[:30]
         db.commit();db.refresh(duplicate);row=duplicate;created=False
     else:
         row=Memory(category=body.category,content=body.content.strip(),importance=body.importance,tags=list(dict.fromkeys(t.strip()[:64] for t in body.tags if t.strip()))[:30])
