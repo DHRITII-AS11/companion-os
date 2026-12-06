@@ -557,6 +557,11 @@ def test_instructor_queue_includes_written_lesson_assessment_submissions(monkeyp
             "feedback": "Your explanation identifies the mechanism and assumptions. Add a boundary case to deepen the analysis.",
         })
         assert reviewed.status_code == 200, reviewed.text
+        performance = client.get("/api/v1/academy/performance")
+        assert performance.status_code == 200
+        skill = next(item for item in performance.json()["skill_evidence"] if item["lesson_id"] == lesson["id"])
+        assert skill["evidence_status"] == "demonstrated_with_reviewed_evidence"
+        assert skill["mastery_claim"] is False
 
 
 
