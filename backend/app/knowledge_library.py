@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db import get_db
+from app.config import settings
 from app.models import Resource
 from app.security import require_local_access
 from app.daily_os_intelligence import emit_activity_event
@@ -46,7 +47,7 @@ def _ocr_pdf_pages(raw: bytes, page_indexes: list[int]) -> dict[int, str]:
             503,
             "Scanned PDF OCR requires the optional PyMuPDF, Pillow and pytesseract packages plus the Tesseract OCR binary. Install backend/requirements-knowledge.txt and Tesseract.",
         ) from exc
-    configured_binary = os.getenv("TESSERACT_CMD", "").strip()
+    configured_binary = settings.tesseract_cmd.strip()
     if configured_binary:
         pytesseract.pytesseract.tesseract_cmd = configured_binary
     results: dict[int, str] = {}
@@ -69,7 +70,7 @@ def _ocr_pdf_pages(raw: bytes, page_indexes: list[int]) -> dict[int, str]:
             try:
                 extracted = pytesseract.image_to_string(
                     image,
-                    lang=os.getenv("TESSERACT_LANG", "eng"),
+                    lang=settings.tesseract_lang.strip() or "eng",
                     config="--psm 6",
                     timeout=MAX_OCR_PAGE_SECONDS,
                 )
