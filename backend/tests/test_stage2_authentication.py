@@ -347,23 +347,27 @@ def test_shared_academy_lessons_cannot_be_reordered_by_a_learner(monkeypatch):
     monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
     _seed_principals()
     token = issue_principal_token("stage-alpha")
-    with SessionLocal() as db:
-        course = Resource(owner_id=None, resource_type="course", title="Shared reorder course", payload={})
-        db.add(course)
-        db.flush()
-        shared = Resource(owner_id=None, resource_type="lesson", title="Immutable shared lesson",
-                          payload={"course_id": course.id, "order": 0})
-        personal = Resource(owner_id="stage-alpha", resource_type="lesson", title="Alpha private lesson",
-                            payload={"course_id": course.id, "order": 1})
-        db.add_all([shared, personal])
-        db.commit()
-        course_id, shared_id, personal_id = course.id, shared.id, personal.id
 
+    # Run migrations/startup first, then create the ownerless catalogue fixture.
+    # Otherwise the legacy backfill migration correctly adopts pre-existing
+    # ownerless rows into the legacy local principal.
     with TestClient(app) as client:
+        with SessionLocal() as db:
+            course = Resource(owner_id=None, resource_type="course", title="Shared reorder course", payload={})
+            db.add(course)
+            db.flush()
+            shared = Resource(owner_id=None, resource_type="lesson", title="Immutable shared lesson",
+                              payload={"course_id": course.id, "order": 0})
+            personal = Resource(owner_id="stage-alpha", resource_type="lesson", title="Alpha private lesson",
+                                payload={"course_id": course.id, "order": 1})
+            db.add_all([shared, personal])
+            db.commit()
+            course_id, shared_id, personal_id = course.id, shared.id, personal.id
+
         headers = {"Authorization": f"Bearer {token}"}
         response = client.post(f"/api/v1/academy/courses/{course_id}/lessons/reorder",
                                headers=headers, json={"lesson_ids": [personal_id]})
-        assert response.status_code == 200
+        assert response.status_code == 200, response.text
         rejected = client.post(f"/api/v1/academy/courses/{course_id}/lessons/reorder",
                                headers=headers, json={"lesson_ids": [shared_id, personal_id]})
         assert rejected.status_code == 409
