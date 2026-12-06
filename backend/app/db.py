@@ -1,14 +1,45 @@
-"""SQLAlchemy engine and request-scoped session lifecycle."""
-from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+"""SQLAlchemy engine, request-scoped sessions and principal-aware resource isolation."""
+from sqlalchemy import create_engine, event, or_
+from sqlalchemy.orm import DeclarativeBase, sessionmaker, with_loader_criteria
 from app.config import settings
+
 class Base(DeclarativeBase):
     pass
+
 opts = {"pool_pre_ping": True}
 if settings.database_url.startswith("sqlite"):
     opts["connect_args"] = {"check_same_thread": False}
 engine = create_engine(settings.database_url, **opts)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+# A Resource with owner_id=None is intentionally shared catalogue/system content.
+# Once a request is authenticated, owned rows are visible only to that principal.
+@event.listens_for(SessionLocal, "do_orm_execute")
+def _scope_owned_resources(execute_state):
+    if not execute_state.is_select:
+        return
+    principal_id = execute_state.session.info.get("principal_id")
+    if not principal_id:
+        return
+    from app.models import Resource
+    execute_state.statement = execute_state.statement.options(
+        with_loader_criteria(
+            Resource,
+            lambda row: or_(row.owner_id == principal_id, row.owner_id.is_(None)),
+            include_aliases=True,
+        )
+    )
+
+@event.listens_for(SessionLocal, "before_flush")
+def _assign_resource_owner(session, _flush_context, _instances):
+    principal_id = session.info.get("principal_id")
+    if not principal_id:
+        return
+    from app.models import Resource
+    for row in session.new:
+        if isinstance(row, Resource) and row.owner_id is None:
+            row.owner_id = principal_id
+
 def get_db():
     db = SessionLocal()
     try:
