@@ -165,7 +165,7 @@ def tree(db:Session,path_id:int)->dict:
     if not path or path.resource_type!="learning_path": raise ValueError("Learning path not found")
     nodes=db.scalars(select(Resource).where(Resource.resource_type=="skill",Resource.payload["path_id"].as_integer()==path_id).order_by(Resource.payload["order"].as_integer())).all()
     completed=sum(n.status=="completed" for n in nodes)
-    return {"id":path.id,"title":path.title,"description":path.payload.get("description"),"progress":{"completed":completed,"total":len(nodes),"percent":round(completed/len(nodes)*100) if nodes else 0},"nodes":[node_view(n) for n in nodes]}
+    return {"id":path.id,"title":path.title,"description":path.payload.get("description"),"course_id":path.payload.get("course_id"),"learning_goal":path.payload.get("learning_goal"),"source_document_id":path.payload.get("source_document_id"),"generated_by":path.payload.get("generated_by"),"progress":{"completed":completed,"total":len(nodes),"percent":round(completed/len(nodes)*100) if nodes else 0},"nodes":[node_view(n) for n in nodes]}
 
 def node_view(n:Resource)->dict:
     stages=n.payload.get("stages",{})
