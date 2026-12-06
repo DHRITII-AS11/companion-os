@@ -109,6 +109,7 @@ Production requires PostgreSQL with TLS, Alembic migrations at head, distinct st
 - `docs/PRODUCT_SPEC.md` — product scope and six objectives
 - `docs/WORKSTREAM4_COMPLETION.md` — Companion, Voice, 3D Avatar, Creator Studio and Career Intelligence implementation plus release acceptance boundaries
 - `docs/WORKSTREAM5_COMPLETION.md` — Platform Integrations, Billing, Business Intelligence, Personal Analytics, Proactive Intelligence and Consent/Privacy/Data Rights
+- `docs/WORKSTREAM6_COMPLETION.md` — Authentication, principal isolation, database migrations, API security, reliability, automated tests, Playwright browser acceptance and dependency/documentation boundaries
 - `docs/PLATFORM_COMPLETION_AUDIT.md` — active product-completion workstreams and acceptance journeys
 - `docs/ARCHITECTURE.md` — system architecture
 - `docs/API.md` — API reference
