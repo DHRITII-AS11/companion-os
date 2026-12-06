@@ -592,6 +592,8 @@ def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[st
 @router.post("/catalog/seed")
 def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require_local_access)):
     """Idempotently materialize platform-owned starter courses and their real lesson records."""
+    # This narrow session flag lets only this catalogue-maintenance operation preserve null owners.
+    db.info["allow_shared_resource_seed"] = True
     courses_seeded = 0
     lessons_seeded = 0
     catalog = []
@@ -633,4 +635,5 @@ def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require
         }
         catalog.append({"title": title, "modules": len(modules)})
     db.commit()
+    db.info.pop("allow_shared_resource_seed", None)
     return {"courses_seeded": courses_seeded, "lessons_seeded": lessons_seeded, "catalog": catalog, "idempotent": True}
