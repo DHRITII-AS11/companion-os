@@ -5,6 +5,7 @@ O(V + E), deterministic, and rejects unknown nodes, self-edges and cycles.
 """
 from __future__ import annotations
 from collections import defaultdict, deque
+import re
 from typing import Any
 
 
@@ -52,3 +53,62 @@ def prerequisite_status(concept_id: str, dependencies: list[dict[str, str]],
     missing = [item for item in required if item not in demonstrated_concepts]
     return {"concept_id": concept_id, "ready": not missing,
             "required": required, "missing": missing}
+
+
+
+# Curated prerequisite hints. These rules are intentionally labelled inferred:
+# a curriculum author must review them before they become a mastery gate.
+_PREREQUISITE_RULES = (
+    ("binary search", ("sorted array", "sorting", "ordered data")),
+    ("rest api", ("http", "networking")),
+    ("authentication", ("http", "rest api", "api fundamentals")),
+    ("authorization", ("authentication",)),
+    ("database index", ("sql", "query fundamentals", "relational")),
+    ("transaction", ("sql", "relational", "database fundamentals")),
+    ("backpropagation", ("forward propagation", "gradient", "derivative")),
+    ("transformer", ("neural network", "attention", "tensor")),
+    ("binder", ("process", "ipc", "operating system")),
+    ("decompilation", ("assembly", "disassembly")),
+    ("ci/cd", ("scripting", "git", "version control")),
+    ("distributed system", ("networking", "system design")),
+    ("kernel internals", ("c programming", "computer architecture", "operating system")),
+    ("oauth", ("authentication", "http")),
+    ("encryption", ("modular arithmetic", "number theory", "cryptography basics")),
+    ("dynamic programming", ("recursion", "algorithm analysis")),
+)
+
+
+def derive_concept_dependencies(modules: list[str]) -> list[dict[str, str]]:
+    """Infer only explicitly curated prerequisite relations present in the course.
+
+    Returns rule-derived edges when matching prerequisite concepts exist. If no
+    curated relation can be resolved, retain an explicitly provisional sequence.
+    """
+    concepts = []
+    used: dict[str, int] = {}
+    for index, title in enumerate(modules):
+        base = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-") or f"concept-{index+1}"
+        used[base] = used.get(base, 0) + 1
+        concept_id = base if used[base] == 1 else f"{base}-{used[base]}"
+        concepts.append({"id": concept_id, "title": title})
+    edges: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for dependent in concepts:
+        title = dependent["title"].casefold()
+        for trigger, prerequisites in _PREREQUISITE_RULES:
+            if trigger not in title:
+                continue
+            for prerequisite in concepts:
+                if prerequisite["id"] == dependent["id"]:
+                    continue
+                if any(term in prerequisite["title"].casefold() for term in prerequisites):
+                    pair = (prerequisite["id"], dependent["id"])
+                    if pair not in seen:
+                        seen.add(pair)
+                        edges.append({"prerequisite": pair[0], "dependent": pair[1],
+                                      "source": "curated-domain-prerequisite-rule", "confidence": "inferred"})
+    if edges:
+        return edges
+    return [{"prerequisite": concepts[index-1]["id"], "dependent": concepts[index]["id"],
+             "source": "catalogue-sequence-default", "confidence": "provisional"}
+            for index in range(1, len(concepts))]
