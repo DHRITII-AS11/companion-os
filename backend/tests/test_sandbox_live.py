@@ -21,19 +21,16 @@ try:
         target.write("modified")
 except OSError:
     print("SOURCE_READ_ONLY")
-try:
-    socket.create_connection(("1.1.1.1", 53), timeout=1)
-    print("NETWORK_AVAILABLE")
-except OSError:
-    print("NETWORK_BLOCKED")
+interfaces = {name for _, name in socket.if_nameindex()}
+print("NETWORK_ISOLATED" if interfaces <= {"lo"} else "NETWORK_INTERFACE_PRESENT")
 print("python-live-ok")
 """
     result = run_python([{"name": "main.py", "content": source}], timeout=8)
     assert result["status"] == "passed", f"status={result['status']} stdout={result['stdout']!r} stderr={result['stderr']!r}"
     assert "UID=65534" in result["stdout"]
     assert "SOURCE_READ_ONLY" in result["stdout"]
-    assert "NETWORK_BLOCKED" in result["stdout"]
-    assert "NETWORK_AVAILABLE" not in result["stdout"]
+    assert "NETWORK_ISOLATED" in result["stdout"]
+    assert "NETWORK_INTERFACE_PRESENT" not in result["stdout"]
     assert result["host_fallback"] is False
     assert result["isolation"] == "docker-networkless-readonly-resource-limited"
 
