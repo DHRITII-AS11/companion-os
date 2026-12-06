@@ -84,6 +84,11 @@ _PROFILES: list[tuple[str, tuple[str, ...], str, list[str], str, str]] = [
 def teaching_profile(goal: str, title: str = "") -> dict[str, Any]:
     text = f" {goal} {title} ".casefold()
     # Android spans app framework, ART, Binder, HAL and Linux; classify it before generic API keywords.
+    # Security is a cross-cutting domain: classify it before API keywords such as authentication.
+    if any(term in text for term in ("security", "cyber", "cryptography", "authentication", "authorization", "vulnerability", "threat", "injection", "encryption")):
+        profile = next(item for item in _PROFILES if item[0] == "security")
+        return {"domain": profile[0], "method": profile[2], "example_styles": profile[3],
+                "misconception_focus": profile[4], "concept_check_style": profile[5]}
     if any(term in text for term in ("android", "aosp", "binder ipc", "art runtime")):
         profile = next(item for item in _PROFILES if item[0] == "operating_systems")
         return {"domain": profile[0], "method": profile[2], "example_styles": profile[3],
