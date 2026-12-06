@@ -1,5 +1,8 @@
 from datetime import datetime, timedelta, timezone
 import uuid
+import hashlib
+import hmac
+import json
 
 from fastapi.testclient import TestClient
 
@@ -143,3 +146,31 @@ def test_logout_revokes_all_previously_issued_principal_tokens(monkeypatch):
         revoked = client.post("/api/v1/auth/logout", headers=headers)
         assert revoked.status_code == 200 and revoked.json()["revoked"] is True
         assert client.get("/api/v1/status", headers=headers).status_code == 401
+
+
+def test_subscription_charge_webhook_reconciles_recurring_revenue_once(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "razorpay_webhook_secret", "recurring-hook-secret")
+    subscription_id = "sub_" + uuid.uuid4().hex[:14]
+    payment_id = "pay_" + uuid.uuid4().hex[:14]
+    with SessionLocal() as db:
+        db.add(Resource(owner_id="local", resource_type="payment_subscription", title="Recurring plan",
+            status="created", payload={"subscription_id": subscription_id, "plan_id": "plan_monthly"}))
+        db.commit()
+    body = json.dumps({"event": "subscription.charged", "payload": {
+        "payment": {"entity": {"id": payment_id, "amount": 19900, "currency": "INR"}},
+        "subscription": {"entity": {"id": subscription_id, "current_start": 1800000000}}
+    }}).encode()
+    signature = hmac.new(b"recurring-hook-secret", body, hashlib.sha256).hexdigest()
+    with TestClient(app) as client:
+        for event_id in ["evt_" + uuid.uuid4().hex[:14], "evt_" + uuid.uuid4().hex[:14]]:
+            response = client.post("/api/v1/payments/razorpay/webhook", content=body,
+                headers={"X-Razorpay-Signature": signature, "X-Razorpay-Event-Id": event_id,
+                         "Content-Type": "application/json"})
+            assert response.status_code == 200
+            assert response.json()["matched_subscription"] is True
+        summary = client.get("/api/v1/business/summary").json()
+        inr = next(item for item in summary["currencies"] if item["currency"] == "INR")
+        assert inr["income_minor"] == 19900
+        assert summary["subscriptions"]["active_count"] == 1
+        assert summary["subscriptions"]["trailing_30d_recurring_income"] == [{"currency": "INR", "amount_minor": 19900}]
