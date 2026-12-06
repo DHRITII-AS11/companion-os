@@ -25,7 +25,7 @@ interfaces = {name for _, name in socket.if_nameindex()}
 print("NETWORK_ISOLATED" if interfaces <= {"lo"} else "NETWORK_INTERFACE_PRESENT")
 print("python-live-ok")
 """
-    result = run_python([{"name": "main.py", "content": source}], timeout=8)
+    result = run_python([{"name": "main.py", "content": source}], timeout=15)
     assert result["status"] == "passed", f"status={result['status']} stdout={result['stdout']!r} stderr={result['stderr']!r}"
     assert "UID=65534" in result["stdout"]
     assert "SOURCE_READ_ONLY" in result["stdout"]

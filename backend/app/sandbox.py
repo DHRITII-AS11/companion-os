@@ -7,7 +7,7 @@ from typing import Any
 MAX_FILES = 12
 MAX_FILE_BYTES = 64_000
 MAX_TOTAL_BYTES = 256_000
-MAX_TIMEOUT = 8
+MAX_TIMEOUT = 20
 MAX_OUTPUT_BYTES = 12_000
 ALLOWED_SOURCE_PATH = re.compile(r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$")
 
