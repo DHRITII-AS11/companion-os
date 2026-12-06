@@ -498,3 +498,28 @@ def test_curated_and_fallback_lessons_define_domain_vocabulary_for_beginners():
     fallback = _course_fallback_lessons("Learn operating systems internals", "beginner", 4)
     assert fallback[0]["vocabulary"]
     assert any(item["term"] == "Kernel" for item in fallback[0]["vocabulary"])
+
+
+
+def test_academy_performance_endpoint_compares_repeated_attempts():
+    with TestClient(app) as client:
+        client.post("/api/v1/academy/courses/catalog/seed", json={})
+        course = next(item for item in client.get("/api/v1/academy/courses").json()
+                      if item["title"] == "Backend Engineering & API Development")
+        lesson = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"][0]
+        sheet = client.get(f"/api/v1/academy/courses/{course['id']}/lessons/{lesson['id']}/practice-sheet").json()
+        correct = {item["id"]: item["correct_option"] for item in __import__("app.academy_practice", fromlist=["build_practice_sheet"]).build_practice_sheet(lesson, course["title"])["mcqs"]}
+        first = client.post(f"/api/v1/academy/courses/{course['id']}/lessons/{lesson['id']}/assessments",
+            json={"mcq_answers": correct})
+        assert first.status_code == 200, first.text
+        wrong = {key: "z" for key in correct}
+        second = client.post(f"/api/v1/academy/courses/{course['id']}/lessons/{lesson['id']}/assessments",
+            json={"mcq_answers": wrong})
+        assert second.status_code == 200, second.text
+        assert second.json()["performance_comparison"]["direction"] == "declined"
+        assert second.json()["adaptive_plan"]["status"] == "targeted_revision_recommended"
+        trend = client.get("/api/v1/academy/performance")
+        assert trend.status_code == 200, trend.text
+        payload = trend.json()
+        assert payload["overall"]["assessment_count"] >= 2
+        assert payload["lessons"][0]["comparison"]["delta"] == -100
