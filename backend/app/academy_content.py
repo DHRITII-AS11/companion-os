@@ -13,6 +13,7 @@ from app.security import require_local_access
 from app.daily_os_intelligence import emit_activity_event
 from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt
 from app.academy_curriculum import course_blueprint
+from app.academy_practice import build_practice_sheet, score_mcqs
 
 router = APIRouter(prefix="/api/v1/academy/courses", tags=["Academy Course Repository"])
 
@@ -134,6 +135,12 @@ class LessonPatch(BaseModel):
 class LessonComplete(BaseModel):
     reflection: str = Field(min_length=30, max_length=4000)
     confidence: int = Field(default=3, ge=1, le=5)
+
+class LessonAssessmentSubmission(BaseModel):
+    mcq_answers: dict[str, str] = Field(default_factory=dict)
+    written_answers: dict[str, str] = Field(default_factory=dict)
+    homework_submissions: dict[str, str] = Field(default_factory=dict)
+    learner_reflection: str = Field(default="", max_length=4000)
 
 
 class LessonReorder(BaseModel):
@@ -311,6 +318,81 @@ def complete_lesson(course_id: int, lesson_id: int, body: LessonComplete, db: Se
     db.commit(); db.refresh(progress)
     return {"lesson_id": lesson_id, "status": progress.status, "verification": payload["verification"], "completed_at": stamp,
             "course": course_view(db, course_row(db, course_id))}
+
+
+@router.get("/{course_id}/lessons/{lesson_id}/practice-sheet")
+def get_lesson_practice_sheet(course_id: int, lesson_id: int, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    course = course_row(db, course_id)
+    lesson = lesson_row(db, course_id, lesson_id)
+    return build_practice_sheet(lesson.payload, course.title)
+
+
+@router.post("/{course_id}/lessons/{lesson_id}/assessments")
+def submit_lesson_assessment(course_id: int, lesson_id: int, body: LessonAssessmentSubmission,
+                             db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    course = course_row(db, course_id)
+    lesson = lesson_row(db, course_id, lesson_id)
+    sheet = build_practice_sheet(lesson.payload, course.title)
+    required_mcqs = {item["id"] for item in sheet["mcqs"]}
+    if set(body.mcq_answers) != required_mcqs:
+        raise HTTPException(422, "Answer every multiple-choice question before submitting the assessment.")
+    allowed_options = {item["id"]: {option["id"] for option in question["options"]}
+                       for question in sheet["mcqs"] for item in [question]}
+    for question_id, answer in body.mcq_answers.items():
+        if answer not in allowed_options.get(question_id, set()):
+            raise HTTPException(422, f"Invalid option for {question_id}.")
+    allowed_written = {item["id"] for item in sheet["written_questions"]}
+    allowed_homework = {item["id"] for item in sheet["homework"]}
+    if set(body.written_answers) - allowed_written or set(body.homework_submissions) - allowed_homework:
+        raise HTTPException(422, "Submission contains an unknown written question or homework task.")
+    if any(len(value.strip()) < 20 for value in body.written_answers.values()):
+        raise HTTPException(422, "Each written answer must contain at least 20 non-whitespace characters.")
+    if any(len(value.strip()) < 30 for value in body.homework_submissions.values()):
+        raise HTTPException(422, "Each homework submission must contain at least 30 non-whitespace characters.")
+    scored = score_mcqs(sheet, body.mcq_answers)
+    stamp = now()
+    principal_id = principal["user_id"]
+    submission = Resource(
+        resource_type="academy_assessment_submission",
+        title=f"Assessment: {lesson.title}",
+        status="pending_review" if body.written_answers or body.homework_submissions else "auto_scored",
+        owner_id=principal_id,
+        payload={
+            "course_id": course_id, "lesson_id": lesson_id,
+            "lesson_version": lesson.payload.get("version", 1),
+            "sheet_version": sheet["version"], "mcq": scored,
+            "written_answers": body.written_answers,
+            "homework_submissions": body.homework_submissions,
+            "learner_reflection": body.learner_reflection.strip(),
+            "review_status": "pending" if body.written_answers or body.homework_submissions else "not_required",
+            "submitted_at": stamp, "updated_at": stamp,
+        },
+    )
+    db.add(submission)
+    emit_activity_event(
+        db, source="academy", activity_type="assessment", action="lesson_assessment_submitted",
+        outcome="submitted", skill_tags=list(dict.fromkeys([str(x).casefold() for x in lesson.payload.get("skill_tags", [])]))[:20],
+        duration_seconds=None, difficulty=lesson.payload.get("difficulty", "unknown"),
+        evidence_ref=f"academy:assessment:{course_id}:{lesson_id}:{lesson.payload.get('version', 1)}",
+        idempotency_key=None, owner_id=principal_id,
+    )
+    db.commit()
+    db.refresh(submission)
+    return {"submission_id": submission.id, "status": submission.status, "mcq_score": scored,
+            "review_status": submission.payload["review_status"], "submitted_at": stamp,
+            "message": "🎉 Your practice sheet is submitted. Written work is awaiting review." if submission.status == "pending_review" else "🎉 Your MCQ practice sheet is submitted and auto-scored."}
+
+
+@router.get("/{course_id}/lessons/{lesson_id}/assessments")
+def list_lesson_assessments(course_id: int, lesson_id: int, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    lesson_row(db, course_id, lesson_id)
+    rows = db.scalars(select(Resource).where(
+        Resource.resource_type == "academy_assessment_submission",
+        Resource.owner_id == principal["user_id"],
+    ).order_by(Resource.created_at.desc())).all()
+    return [{"id": row.id, "status": row.status, "mcq": row.payload.get("mcq"),
+             "review_status": row.payload.get("review_status"), "submitted_at": row.payload.get("submitted_at")}
+            for row in rows if row.payload.get("course_id") == course_id and row.payload.get("lesson_id") == lesson_id]
 
 
 @router.get("/{course_id}/progress")
