@@ -266,7 +266,8 @@ def delete_activity_data(db: Session = Depends(get_db), principal=Depends(requir
     legacy = db.scalars(select(Resource).where(Resource.resource_type == "activity_event", Resource.owner_id == owner_id)).all()
     recommendations = db.scalars(select(Resource).where(Resource.resource_type == "daily_recommendation", Resource.owner_id == owner_id)).all()
     schedules = db.scalars(select(Resource).where(Resource.resource_type == "daily_schedule", Resource.owner_id == owner_id)).all()
-    for row in [*normalized, *legacy, *recommendations, *schedules]:
+    models = db.scalars(select(Resource).where(Resource.resource_type == "daily_os_model", Resource.owner_id == owner_id)).all()
+    for row in [*normalized, *legacy, *recommendations, *schedules, *models]:
         db.delete(row)
     consent = _consent(db, owner_id)
     if consent is not None:
@@ -284,6 +285,7 @@ def delete_activity_data(db: Session = Depends(get_db), principal=Depends(requir
         "legacy_events_deleted": len(legacy),
         "derived_recommendations_deleted": len(recommendations),
         "derived_schedules_deleted": len(schedules),
+        "trained_models_deleted": len(models),
         "collection_enabled": False,
     }
 
