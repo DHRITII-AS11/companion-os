@@ -38,6 +38,31 @@ def test_owned_resources_are_isolated_and_new_rows_get_owner():
         assert db.get(Resource, created.id) is None
 
 
+
+def test_session_get_cannot_reuse_another_principals_identity_map_entry():
+    """A tenant switch must not let Session.get return a cached foreign row."""
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id="cache-alpha", handle="cache-alpha", display_name="Alpha"),
+            UserIdentity(id="cache-beta", handle="cache-beta", display_name="Beta"),
+            Resource(owner_id="cache-alpha", resource_type="private_note", title="Alpha secret", payload={}),
+            Resource(owner_id="cache-beta", resource_type="private_note", title="Beta secret", payload={}),
+        ])
+        db.commit()
+        alpha_id = db.scalar(
+            select(Resource.id).where(Resource.owner_id == "cache-alpha", Resource.title == "Alpha secret")
+        )
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "cache-alpha"
+        alpha_row = db.get(Resource, alpha_id)
+        assert alpha_row is not None and alpha_row.title == "Alpha secret"
+
+        # Simulate accidental principal reuse in an internal session. A plain
+        # Session.get would otherwise return the identity-map object without SQL.
+        db.info["principal_id"] = "cache-beta"
+        assert db.get(Resource, alpha_id) is None
+
 def test_daily_os_evidence_and_consent_are_isolated_by_principal():
     with SessionLocal() as db:
         db.add_all([
