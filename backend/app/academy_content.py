@@ -30,6 +30,12 @@ def require_personal_course(row: Resource) -> None:
         raise HTTPException(409, "Shared catalogue courses are read-only. Create a personal course to modify course details.")
 
 
+def require_personal_lesson(row: Resource) -> None:
+    """Shared catalogue lessons are immutable; progress remains learner-owned."""
+    if row.owner_id is None:
+        raise HTTPException(409, "Shared catalogue lessons are read-only.")
+
+
 def lesson_row(db: Session, course_id: int, lesson_id: int) -> Resource:
     row = db.get(Resource, lesson_id)
     if not row or row.resource_type != "lesson" or row.payload.get("course_id") != course_id:
@@ -215,7 +221,9 @@ def get_lesson(course_id: int, lesson_id: int, db: Session = Depends(get_db), _=
 
 @router.patch("/{course_id}/lessons/{lesson_id}")
 def update_lesson(course_id: int, lesson_id: int, body: LessonPatch, db: Session = Depends(get_db), _=Depends(require_local_access)):
-    row = lesson_row(db, course_id, lesson_id); data = {key: value for key, value in body.model_dump(exclude_unset=True).items() if value is not None}
+    row = lesson_row(db, course_id, lesson_id)
+    require_personal_lesson(row)
+    data = {key: value for key, value in body.model_dump(exclude_unset=True).items() if value is not None}
     if "title" in data:
         title = data["title"].strip()
         if len(title) < 3: raise HTTPException(422, "Lesson title must contain at least three non-whitespace characters")
@@ -241,6 +249,7 @@ def update_lesson(course_id: int, lesson_id: int, body: LessonPatch, db: Session
 @router.delete("/{course_id}/lessons/{lesson_id}")
 def delete_lesson(course_id: int, lesson_id: int, db: Session = Depends(get_db), _=Depends(require_local_access)):
     row = lesson_row(db, course_id, lesson_id)
+    require_personal_lesson(row)
     for progress in progress_for(db, course_id):
         if progress.payload.get("lesson_id") == lesson_id: db.delete(progress)
     db.delete(row); db.commit()
