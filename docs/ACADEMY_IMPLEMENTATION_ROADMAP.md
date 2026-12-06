@@ -28,13 +28,13 @@ This document maps the recovered `Pasted text(20261205-082914).txt` requirements
 | Seven stages per concept | Understand, Visualize, Explore, Investigate, Solve, Practice, Demonstrate | Implemented-local |
 | Prerequisite and unlock graph | Ordered stage gates, prerequisite-based skill unlocking and seed repair without progress reset | Implemented-local |
 | XP, achievements and fair rewards | One-time rewards for accepted challenges and pattern discovery; achievements tied to demonstrated activity | Implemented-local |
-| AI Mentor | Deterministic contextual guidance plus optional configured-model assistance; hints, debug, pseudocode, review, interview and voice modes | Bounded / model credential-gated |
+| AI Mentor | Skill-context feedback, source-grounded RAG Q&A, deterministic fallback and optional configured-model coaching; hints, debug, pseudocode, review, interview and voice modes | Bounded / model credential-gated |
 | Assessment and mastery | Hidden-test challenge grading, track-specific rubrics, Academy-to-Arena assessment bridge and human practical-project review | Bounded; open-ended review is human-gated |
 | Adaptive learner profile | Evidence-weighted skill/track scores, confidence, weakness signals and recommended actions | Implemented-local |
 | Skill Decay Awareness | Time-since-verified-use refreshers; idempotent refresh request; no XP or progress loss | Implemented-local |
 | Free exploration and replay | Challenge catalog, editorial after first attempt, daily challenge and repeat practice | Implemented-local |
-| Course and lesson repository | Course CRUD, versioned lesson CRUD and atomic ordering, structured objectives/prerequisites/examples/practice/hints/references, reflection-based progress and stale-completion invalidation after content edits | Implemented-local; completion is explicitly self-reported |
-| Knowledge Library | PDF/DOCX/TXT/Markdown/CSV ingestion, chunk retrieval, grounded QA, path generation and source-derived quizzes | Implemented-local; optional parsers/model gated |
+| Course and lesson repository | Platform-owned starter catalogue with idempotently materialized lessons; goal-driven generated courses with optional source-document grounding; structured objectives, examples, engineering scenarios, solution approaches, seven-stage guides, exercises and reflection-based progress | Implemented-local; model generation is credential-gated; completion is explicitly self-reported |
+| Knowledge Library | PDF/DOCX/TXT/Markdown/CSV ingestion, chunk retrieval, grounded QA, source-derived skill paths and quizzes, and course generation grounded in uploaded material | Implemented-local; optional parsers/model gated |
 
 ## Engineering and project delivery
 
