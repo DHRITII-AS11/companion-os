@@ -13,7 +13,7 @@ from app.security import require_local_access
 from app.daily_os_intelligence import emit_activity_event
 from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt
 from app.academy_curriculum import course_blueprint
-from app.academy_practice import build_practice_sheet, score_mcqs
+from app.academy_practice import build_practice_sheet, score_mcqs, validate_practice_sheet, adaptive_remediation
 
 router = APIRouter(prefix="/api/v1/academy/courses", tags=["Academy Course Repository"])
 
@@ -325,6 +325,10 @@ def get_lesson_practice_sheet(course_id: int, lesson_id: int, db: Session = Depe
     course = course_row(db, course_id)
     lesson = lesson_row(db, course_id, lesson_id)
     sheet = build_practice_sheet(lesson.payload, course.title)
+    quality = validate_practice_sheet(sheet)
+    if not quality["valid"]:
+        raise HTTPException(500, "Generated practice sheet failed question-quality validation.")
+    sheet["quality"] = quality
     # Never send answer keys or rationales before submission; scoring uses the
     # server-side generator output independently.
     for question in sheet.get("mcqs", []):
@@ -355,7 +359,11 @@ def submit_lesson_assessment(course_id: int, lesson_id: int, body: LessonAssessm
         raise HTTPException(422, "Each written answer must contain at least 20 non-whitespace characters.")
     if any(len(value.strip()) < 30 for value in body.homework_submissions.values()):
         raise HTTPException(422, "Each homework submission must contain at least 30 non-whitespace characters.")
+    quality = validate_practice_sheet(sheet)
+    if not quality["valid"]:
+        raise HTTPException(500, "Generated practice sheet failed question-quality validation.")
     scored = score_mcqs(sheet, body.mcq_answers)
+    adaptive_plan = adaptive_remediation(sheet, scored)
     previous_rows = db.scalars(select(Resource).where(
         Resource.resource_type == "academy_assessment_submission",
         Resource.owner_id == principal["user_id"],
@@ -367,6 +375,8 @@ def submit_lesson_assessment(course_id: int, lesson_id: int, body: LessonAssessm
     from app.academy_intelligence import compare_assessment_performance, performance_coach
     performance = compare_assessment_performance(scored["percentage"], previous_score)
     coaching = performance_coach(performance)
+    if adaptive_plan["weak_concepts"]:
+        coaching["next_step"] += " Priority revision: " + ", ".join(adaptive_plan["weak_concepts"][:3]) + "."
     stamp = now()
     principal_id = principal["user_id"]
     submission = Resource(
@@ -377,6 +387,7 @@ def submit_lesson_assessment(course_id: int, lesson_id: int, body: LessonAssessm
         payload={
             "course_id": course_id, "lesson_id": lesson_id,
             "performance_comparison": performance, "coach_feedback": coaching,
+            "adaptive_plan": adaptive_plan, "question_quality": quality,
             "lesson_version": lesson.payload.get("version", 1),
             "sheet_version": sheet["version"], "mcq": scored,
             "written_answers": body.written_answers,
@@ -399,6 +410,7 @@ def submit_lesson_assessment(course_id: int, lesson_id: int, body: LessonAssessm
     return {"submission_id": submission.id, "status": submission.status, "mcq_score": scored,
             "review_status": submission.payload["review_status"], "submitted_at": stamp,
             "performance_comparison": performance, "coach_feedback": coaching,
+            "adaptive_plan": adaptive_plan, "question_quality": quality,
             "message": "🎉 Your practice sheet is submitted. Written work is awaiting review." if submission.status == "pending_review" else "🎉 Your MCQ practice sheet is submitted and auto-scored."}
 
 
