@@ -309,3 +309,18 @@ test("mission form prevents empty submissions and runs a guided mission", async 
   expect(missionPayload.mode).toBe("guided");
   expect(runPayload).toEqual({});
 });
+
+test("3D companion gracefully falls back when WebGL is unavailable", async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (typeof type === "string" && /webgl/i.test(type)) return null;
+      return original.call(this, type, ...args);
+    };
+  });
+  await page.goto("/#/engineering-arena");
+  await expect(page.locator("#main-content")).toBeVisible();
+  await expect(page.locator(".app-error-fallback")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: /3D companion preview unavailable/ })).toBeVisible();
+});
