@@ -378,3 +378,12 @@ def test_practice_sheet_endpoint_does_not_leak_answer_keys_before_submission():
         assert sheet.status_code == 200, sheet.text
         assert sheet.json()["mcqs"]
         assert all("correct_option" not in question and "explanation" not in question for question in sheet.json()["mcqs"])
+
+
+
+def test_security_teaching_profile_precedes_generic_authentication_api_keywords():
+    from app.teaching_strategy import teaching_profile
+
+    profile = teaching_profile("Learn cybersecurity and authentication")
+    assert profile["domain"] == "security"
+    assert "trust boundary" in profile["method"].lower()
