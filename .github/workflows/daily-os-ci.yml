@@ -148,6 +148,7 @@ jobs:
         env:
           CI: "true"
           VITE_API_BASE_URL: ""
+          VITE_AUTH_BYPASS: "true"
         run: npm run test:e2e
       - name: Show isolated API logs on browser failure
         if: failure()
