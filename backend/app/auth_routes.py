@@ -38,6 +38,14 @@ def provision_principal(body: PrincipalProvisionInput, authorization: str | None
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Handle already exists") from exc
+    # Learner-specific Academy progress must be provisioned in this principal's
+    # ownership context, never as ownerless shared catalogue data.
+    db.info["principal_id"] = identity.id
+    try:
+        from app.academy import seed_academy
+        seed_academy(db)
+    finally:
+        db.info.pop("principal_id", None)
     token = issue_principal_token(identity.id)
     return {"user_id": identity.id, "handle": identity.handle, "display_name": identity.display_name,
             "access_token": token, "token_type": "bearer", "expires_in": settings.principal_token_ttl_seconds}
