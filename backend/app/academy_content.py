@@ -324,7 +324,13 @@ def complete_lesson(course_id: int, lesson_id: int, body: LessonComplete, db: Se
 def get_lesson_practice_sheet(course_id: int, lesson_id: int, db: Session = Depends(get_db), _=Depends(require_local_access)):
     course = course_row(db, course_id)
     lesson = lesson_row(db, course_id, lesson_id)
-    return build_practice_sheet(lesson.payload, course.title)
+    sheet = build_practice_sheet(lesson.payload, course.title)
+    # Never send answer keys or rationales before submission; scoring uses the
+    # server-side generator output independently.
+    for question in sheet.get("mcqs", []):
+        question.pop("correct_option", None)
+        question.pop("explanation", None)
+    return sheet
 
 
 @router.post("/{course_id}/lessons/{lesson_id}/assessments")
