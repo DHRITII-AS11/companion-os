@@ -235,3 +235,58 @@ def test_principal_provisioning_requires_master_credential(monkeypatch):
         status = client.get("/api/v1/status",
                             headers={"Authorization": f"Bearer {result['access_token']}"})
         assert status.status_code == 200
+
+
+def test_speech_routes_register_generated_files_to_the_requesting_tenant(monkeypatch):
+    import uuid
+    from app.character_studio import service
+    from app.models import Resource
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    _seed_principals()
+    alpha_token = issue_principal_token("stage-alpha")
+    beta_token = issue_principal_token("stage-beta")
+    created_files = []
+
+    def fake_speech(_text, _character, _language=None):
+        asset_id = str(uuid.uuid4())
+        path = service.AUDIO_DIR / f"{asset_id}.wav"
+        path.write_bytes(b"RIFF-tenant-audio")
+        created_files.append(path)
+        return {"audio_id": asset_id, "audio_url": f"/api/v1/character-studio/audio/{asset_id}.wav",
+                "engine": "test", "duration_ms": 1000, "visemes": [], "alignment_mode": "test"}
+
+    monkeypatch.setattr(service, "synthesize_speech", fake_speech)
+    monkeypatch.setattr("app.services.make_chat_reply", lambda _db, _message: {
+        "reply": "A concise tutor response.", "intent": "learning"
+    })
+
+    try:
+        with TestClient(app) as client:
+            headers = {"Authorization": f"Bearer {alpha_token}"}
+            beta_headers = {"Authorization": f"Bearer {beta_token}"}
+            character = client.post("/api/v1/character-studio/characters",
+                                    headers=headers, json={"name": "Alpha Character"})
+            assert character.status_code == 200
+            character_id = character.json()["id"]
+
+            spoken = client.post("/api/v1/character-studio/avatar/speak", headers=headers,
+                                 json={"character_id": character_id, "text": "Hello"})
+            tutor = client.post("/api/v1/character-studio/tutor/respond", headers=headers,
+                                json={"character_id": character_id, "message": "Explain arrays", "speak": True})
+            assert spoken.status_code == tutor.status_code == 200
+            audio_ids = [spoken.json()["audio_id"], tutor.json()["speech"]["audio_id"]]
+
+            with SessionLocal() as db:
+                rows = db.query(Resource).filter(Resource.resource_type == "character_asset").all()
+                registered = {row.title: row.owner_id for row in rows}
+            assert all(registered[item] == "stage-alpha" for item in audio_ids)
+
+            for audio_id in audio_ids:
+                assert client.get(f"/api/v1/character-studio/audio/{audio_id}.wav", headers=headers).status_code == 200
+                assert client.get(f"/api/v1/character-studio/audio/{audio_id}.wav", headers=beta_headers).status_code == 404
+    finally:
+        for path in created_files:
+            path.unlink(missing_ok=True)
