@@ -80,3 +80,19 @@ The platform-owned starter catalogue now has dedicated tracks for:
 These are independent course tracks with explicit module lists, not merely keywords inside a broad web-development course. The catalogue seeder is idempotent: newly added course titles and modules are materialized on the next startup or catalogue seed call without deleting learner-owned courses or existing progress.
 
 The teaching profile layer includes dedicated approaches for backend/API contracts, system-design trade-offs, safe automation, OS internals, Android platform layers, reverse engineering evidence, and deep-learning tensor/gradient walkthroughs. Curated lessons now expose the same teaching fields as generated lessons. Their deterministic explanations remain structured teaching scaffolds and should be expanded with model-authored, source-verified content when an AI provider is configured.
+
+
+## Structured curriculum and capability progression — 2026.12.1
+
+The curated catalogue now attaches a versioned curriculum blueprint to each seeded course:
+
+- Explicit prerequisite guidance and a target capability outcome.
+- A chapter/lesson syllabus derived from the course's ordered modules.
+- A domain-specific practical lab specification for each lesson, including objective, test cases, deliverable and assessment dimensions.
+- A progressive three-stage project ladder with required implementation, test/experiment and documentation evidence.
+- A dual-mode progression policy: structured prerequisite-aware learning and free exploration.
+- A completion policy that separates activity records from verified capability. Opening or completing a lesson does not unlock mastery; independent assessment, transfer work or reviewed project evidence is required.
+
+Existing platform-owned catalogue lessons are upgraded idempotently when the curriculum version adds missing practical fields. Learner-owned courses and progress are not rewritten. The frontend displays the syllabus, prerequisites, labs and project ladder.
+
+The lab and project entries are specifications, not claims of execution or automatic verification. The current fallback lesson text remains a deterministic teaching scaffold; provider-backed, subject-specific authored explanations and reviewed project evidence remain separate quality gates.
