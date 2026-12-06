@@ -15,19 +15,19 @@ def classify_intent(text: str) -> str:
     """Classify requests by explicit action before broad subject/topic words."""
     value = " ".join(text.casefold().split())
     action_rules = [
-        ("engineering", (r"\\bfix\\b", r"\\bdebug(?:ging)?\\b", r"\\bimplement\\b", r"\\bdeploy\\b", r"\\brepair\\b", r"\\brefactor\\b")),
-        ("creator", (r"\\bwrite\\b.*\\b(post|caption|article|script)\\b", r"\\bpublish\\b", r"\\bdraft\\b")),
-        ("career", (r"\\bapply\\b.*\\b(job|internship)\\b", r"\\bprepare\\b.*\\b(interview|resume)\\b")),
+        ("engineering", (r"\bfix\b", r"\bdebug(?:ging)?\b", r"\bimplement\b", r"\bdeploy\b", r"\brepair\b", r"\brefactor\b")),
+        ("creator", (r"\bwrite\b.*\b(post|caption|article|script)\b", r"\bpublish\b", r"\bdraft\b")),
+        ("career", (r"\bapply\b.*\b(job|internship)\b", r"\bprepare\b.*\b(interview|resume)\b")),
     ]
     for name, patterns in action_rules:
         if any(re.search(pattern, value) for pattern in patterns):
             return name
     rules = [
-        ("learning", (r"\\blearn(?:ing)?\\b", r"\\bexplain\\b", r"\\bteach\\b", r"\\bstudy\\b", r"\\bsyllabus\\b", r"\\bpractice\\b", r"\\bquiz\\b", r"\\bcourse\\b", r"\\bhow does\\b")),
-        ("engineering", (r"\\bcode\\b", r"\\bdebug(?:ging)?\\b", r"\\bbuild\\b", r"\\bimplement(?:ation)?\\b", r"\\bapi\\b", r"\\bbug\\b", r"\\bdeploy(?:ment)?\\b", r"\\bbackend\\b", r"\\bfrontend\\b", r"\\bfix\\b")),
-        ("creator", (r"\\byoutube\\b", r"\\breels?\\b", r"\\binstagram\\b", r"\\blinkedin\\b", r"\\barticle\\b", r"\\bcaption\\b", r"\\bcontent draft\\b", r"\\bpost\\b")),
-        ("career", (r"\\binternship\\b", r"\\bfreelanc(?:e|ing)\\b", r"\\bresume\\b", r"\\bjob\\b", r"\\bcareer\\b", r"\\binterview\\b", r"\\bleadership\\b", r"\\bskill gap\\b")),
-        ("research", (r"\\blatest\\b", r"\\bresearch\\b", r"\\bcompare\\b", r"\\bnews\\b", r"\\brelease\\b", r"\\bmarket trend\\b")),
+        ("learning", (r"\blearn(?:ing)?\b", r"\bexplain\b", r"\bteach\b", r"\bstudy\b", r"\bsyllabus\b", r"\bpractice\b", r"\bquiz\b", r"\bcourse\b", r"\bhow does\b")),
+        ("engineering", (r"\bcode\b", r"\bdebug(?:ging)?\b", r"\bbuild\b", r"\bimplement(?:ation)?\b", r"\bapi\b", r"\bbug\b", r"\bdeploy(?:ment)?\b", r"\bbackend\b", r"\bfrontend\b", r"\bfix\b")),
+        ("creator", (r"\byoutube\b", r"\breels?\b", r"\binstagram\b", r"\blinkedin\b", r"\barticle\b", r"\bcaption\b", r"\bcontent draft\b", r"\bpost\b")),
+        ("career", (r"\binternship\b", r"\bfreelanc(?:e|ing)\b", r"\bresume\b", r"\bjob\b", r"\bcareer\b", r"\binterview\b", r"\bleadership\b", r"\bskill gap\b")),
+        ("research", (r"\blatest\b", r"\bresearch\b", r"\bcompare\b", r"\bnews\b", r"\brelease\b", r"\bmarket trend\b")),
     ]
     for name, patterns in rules:
         if any(re.search(pattern, value) for pattern in patterns):
