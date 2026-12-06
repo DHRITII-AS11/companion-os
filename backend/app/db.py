@@ -29,7 +29,7 @@ class PrincipalScopedSession(SQLAlchemySession):
         if principal_id:
             from app.models import (
                 Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
-                ActivityEvent, ActivityConsent, ActivityConsentHistory,
+                ActivityEvent, ActivityConsent, ActivityConsentHistory,\n                BusinessLedgerEntry, Notification, SecurityAuditEvent,
             )
             scoped_entities = {
                 Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
@@ -55,7 +55,7 @@ def _scope_owned_resources(execute_state):
     if not principal_id:
         return
     from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
-                            ActivityEvent, ActivityConsent, ActivityConsentHistory)
+                            ActivityEvent, ActivityConsent, ActivityConsentHistory,\n                            BusinessLedgerEntry, Notification, SecurityAuditEvent)
     resource_criteria = (
         (lambda row: row.owner_id == principal_id)
         if (execute_state.is_update or execute_state.is_delete)
@@ -70,7 +70,7 @@ def _scope_owned_resources(execute_state):
         with_loader_criteria(WorkflowStep, lambda row: row.workflow_id.in_(select(Workflow.id).where(Workflow.owner_id == principal_id)), include_aliases=True),
         with_loader_criteria(ActivityEvent, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(ActivityConsent, lambda row: row.owner_id == principal_id, include_aliases=True),
-        with_loader_criteria(ActivityConsentHistory, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(ActivityConsentHistory, lambda row: row.owner_id == principal_id, include_aliases=True),\n        with_loader_criteria(BusinessLedgerEntry, lambda row: row.owner_id == principal_id, include_aliases=True),\n        with_loader_criteria(Notification, lambda row: row.owner_id == principal_id, include_aliases=True),\n        with_loader_criteria(SecurityAuditEvent, lambda row: row.owner_id == principal_id, include_aliases=True),
     )
 
 @event.listens_for(SessionLocal, "before_flush")
@@ -81,7 +81,7 @@ def _assign_resource_owner(session, _flush_context, _instances):
     from app.models import (Resource, Conversation, Message, Memory, Workflow, WorkflowStep,
                             ActivityEvent, ActivityConsent, ActivityConsentHistory)
     for row in session.new:
-        if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory)) and row.owner_id is None:
+        if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory,\n                                                   BusinessLedgerEntry, Notification)) and row.owner_id is None:
             row.owner_id = principal_id
     # Child rows without their own owner column must be attached only to a
     # parent owned by the active principal. This protects future routes too.
