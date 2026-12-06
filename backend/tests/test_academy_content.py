@@ -656,3 +656,12 @@ def test_vocabulary_cards_include_plain_language_prerequisite_explanations():
     assert all(item["plain_language"] for item in http["prerequisite_explanations"])
     audit = audit_vocabulary_coverage({"title": "HTTP API", "explanation": "HTTP and API help clients talk to servers."})
     assert audit["unresolved_acronyms"] == []
+
+
+
+def test_curriculum_domain_resolution_prefers_specific_subject_phrases():
+    from app.academy_curriculum import course_blueprint
+
+    assert course_blueprint("Advanced Backend & Distributed Services", ["Consensus"]).get("domain_id") == "system_design"
+    assert course_blueprint("Android OS & Mobile Platform Engineering", ["Binder IPC"]).get("domain_id") == "operating_systems"
+    assert course_blueprint("Backend Engineering & API Development", ["HTTP"]).get("domain_id") == "backend_api"
