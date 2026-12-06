@@ -387,3 +387,32 @@ def test_public_payment_webhook_rejects_missing_or_invalid_provider_signature(mo
                                        "X-Razorpay-Signature": "0" * 64})
         assert missing.status_code == 400
         assert invalid.status_code == 400
+
+
+def test_child_inserts_cannot_reference_another_principals_parent():
+    from app.models import Conversation, Message, Workflow, WorkflowStep
+
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id="parent-alpha", handle="parent-alpha", display_name="Parent Alpha"),
+            UserIdentity(id="parent-beta", handle="parent-beta", display_name="Parent Beta"),
+        ])
+        db.commit()
+        beta_conversation = Conversation(owner_id="parent-beta", title="Beta conversation")
+        beta_workflow = Workflow(owner_id="parent-beta", title="Beta workflow", objective="Private")
+        db.add_all([beta_conversation, beta_workflow])
+        db.commit()
+        foreign_conversation_id, foreign_workflow_id = beta_conversation.id, beta_workflow.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "parent-alpha"
+        db.add(Message(conversation_id=foreign_conversation_id, role="user", content="Injected message"))
+        with pytest.raises(PermissionError, match="active principal's conversations"):
+            db.commit()
+        db.rollback()
+
+        db.add(WorkflowStep(workflow_id=foreign_workflow_id, sequence=1,
+                            agent_key="tutor", instruction="Injected workflow step"))
+        with pytest.raises(PermissionError, match="active principal's workflows"):
+            db.commit()
+        db.rollback()
