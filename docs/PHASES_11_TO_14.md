@@ -79,6 +79,7 @@ Delivery is durable in-app delivery. Email, SMS, push providers and guaranteed e
 - `GET /api/v1/security/audit`
 - `GET /api/v1/security/readiness`
 - `POST /api/v1/auth/logout`
+- `POST /api/v1/auth/tokens/rotate` (master credential required)
 - `GET /ready`
 
 ### Migration
