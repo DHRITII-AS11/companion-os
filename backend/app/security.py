@@ -96,13 +96,23 @@ def require_local_access(authorization: str | None = Header(default=None), db: S
     return {"user_id": identity.id, "handle": identity.handle, "display_name": identity.display_name, "legacy_local": identity.id == "local"}
 
 def reject_secret_fields(value):
-    forbidden={"password","access_token","refresh_token","client_secret","api_key","secret"}
-    if isinstance(value,dict):
-        for key,nested in value.items():
-            if key.lower() in forbidden: raise HTTPException(status_code=422,detail=f"Sensitive field '{key}' must not be stored in resource payloads")
+    """Reject credentials recursively, including common camelCase and provider-prefixed keys."""
+    exact = {"password", "passwd", "pwd", "token", "bearer", "jwt", "authorization",
+             "cookie", "sessioncookie", "apikey", "accesstoken", "refreshtoken",
+             "idtoken", "clientsecret", "secret", "credential", "credentials",
+             "privatekey", "signingkey", "encryptionkey"}
+    suffixes = ("password", "passwd", "secret", "credential", "apikey",
+                "accesstoken", "refreshtoken", "idtoken", "privatekey",
+                "signingkey", "encryptionkey", "sessioncookie")
+    if isinstance(value, dict):
+        for key, nested in value.items():
+            normalized = re.sub(r"[^a-z0-9]", "", str(key).casefold())
+            if normalized in exact or normalized.endswith(suffixes) or normalized.startswith(("secret", "privatekey")):
+                raise HTTPException(status_code=422, detail=f"Sensitive field '{key}' must not be stored in resource payloads")
             reject_secret_fields(nested)
-    elif isinstance(value,list):
-        for nested in value: reject_secret_fields(nested)
+    elif isinstance(value, list):
+        for nested in value:
+            reject_secret_fields(nested)
 
 
 class SlidingWindowRateLimiter:
