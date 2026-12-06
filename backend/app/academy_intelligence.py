@@ -297,13 +297,18 @@ def compare_assessment_performance(current: float, previous: float | None) -> di
             "direction": "improved" if delta > 0 else "declined" if delta < 0 else "unchanged"}
 
 
-def performance_coach(comparison: dict[str, Any]) -> dict[str, str]:
+def performance_coach(comparison: dict[str, Any], weak_concepts: list[str] | None = None) -> dict[str, str]:
     """Give evidence-grounded praise or firm, non-shaming recovery guidance."""
     direction = comparison.get("direction")
+    weak = [str(item) for item in (weak_concepts or [])[:3]]
+    current = comparison.get("current")
+    previous = comparison.get("previous")
+    delta = comparison.get("delta")
+    focus = (" Priority gap: " + ", ".join(weak) + ".") if weak else ""
     if direction == "baseline":
-        return {"title": "🌱 First checkpoint", "message": "This is your starting point, not a judgement. Build from here.", "next_step": "Review every explanation and try a fresh question set."}
+        return {"title": "🌱 First checkpoint", "message": f"This is your starting point at {current}%, not a judgement. Build from here.", "next_step": "Review every explanation and try a fresh question set." + focus}
     if direction == "improved":
-        return {"title": "🎉 Shabaash! Real progress.", "message": "Your score improved. The practice is paying off—keep the momentum and prove the concept in a new scenario.", "next_step": "Attempt a harder transfer problem and explain your reasoning."}
+        return {"title": "🎉 Shabaash! Real progress.", "message": f"Your score moved from {previous}% to {current}% (+{delta} points). The practice is paying off—keep the momentum, but prove the concept in a new scenario.", "next_step": "Attempt a harder transfer problem and explain your reasoning." + focus}
     if direction == "declined":
-        return {"title": "💪 Pause, revise, come back stronger.", "message": "Your score went down. Don't ignore the signal: identify what confused you and fix the gap before moving ahead. One attempt does not define your ability.", "next_step": "Revisit the missed concepts, solve a targeted exercise, then retry with a fresh sheet."}
-    return {"title": "🧭 Stable performance", "message": "Your score is unchanged. The foundation is holding, but you need stronger transfer to move forward.", "next_step": "Solve a changed scenario without looking at the lesson."}
+        return {"title": "💪 Pause, revise, come back stronger.", "message": f"Your score fell from {previous}% to {current}% ({delta} points). Don't rush to the next lesson or ignore the signal. Identify the confusion and fix the gap first. One attempt does not define your ability.", "next_step": "Revisit the missed concepts, solve a targeted exercise, then retry with a fresh sheet." + focus}
+    return {"title": "🧭 Stable performance", "message": f"Your score stayed at {current}%. The foundation is holding, but repeating the same level will not stretch your ability.", "next_step": "Solve a changed scenario without looking at the lesson." + focus}
