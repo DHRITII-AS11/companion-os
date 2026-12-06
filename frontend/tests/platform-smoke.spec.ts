@@ -37,13 +37,17 @@ test("growth goal creation persists through a browser reload", async ({ page }) 
   await expect(goalInput).toHaveValue(goalTitle);
   const saveGoal = page.getByRole("button", { name: /Save goal/ });
   await expect(saveGoal).toBeEnabled();
+  await saveGoal.scrollIntoViewIfNeeded();
+  await expect(saveGoal).toBeVisible();
   const createResponse = page.waitForResponse((response) =>
     response.url().includes("/api/v1/resources/goal") && response.request().method() === "POST",
+    { timeout: 10_000 },
   );
   const listResponse = page.waitForResponse((response) =>
     response.url().includes("/api/v1/resources/goal") && response.request().method() === "GET",
+    { timeout: 10_000 },
   );
-  await saveGoal.click();
+  await saveGoal.click({ timeout: 5_000 });
   const created = await createResponse;
   const createBody = await created.text();
   expect(created.ok(), `Goal creation failed: ${created.status()} ${createBody}`).toBeTruthy();
