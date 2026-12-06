@@ -16,8 +16,8 @@ At commit `37eb451d262d3553b2406d69adc36343a6e21758`:
 ### P0 — User-facing platform integrity
 
 - [ ] Audit every navigation destination and primary action for a complete create/read/update/delete or end-to-end workflow, persistence, loading/empty/error states and usable recovery.
-- [ ] Reconcile identity UX with the current principal-token model; distinguish the master provisioning credential from a principal access token and make session expiry/revocation understandable.
-- [ ] Remove misleading labels and stale implementation claims (for example, a hard-coded “LOCAL SYSTEM” state when the app is connected to a remote API).
+- [x] Reconcile identity UX with the principal-token model: current principal identity, separate principal-token storage, one-time master-authorized local-session rotation, explicit sign-out/revocation and recoverable expired-token errors are exposed in Settings.
+- [x] Remove the hard-coded “LOCAL SYSTEM” state and refresh the README, architecture, API/security guides and live 22-phase capability tracker to match the current code and CI boundary.
 - [ ] Verify that all user-facing routes use the configured API base URL and that errors, timeouts and retry states are consistent.
 - [ ] Complete keyboard navigation, accessible names/focus states, responsive layouts and contrast checks for all major surfaces.
 
