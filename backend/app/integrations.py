@@ -60,6 +60,14 @@ def complete_github_authorization(db: Session, code: str, state: str) -> dict:
     record = next((row for row in candidates if hmac.compare_digest(row.payload.get("state_hash", ""), state_hash)), None)
     if not record or record.payload.get("used") or record.payload.get("expires_at", 0) < datetime.now(timezone.utc).timestamp():
         raise HTTPException(400, "OAuth state is invalid, expired or already used.")
+    principal_id = record.owner_id
+    if not principal_id:
+        raise HTTPException(400, "OAuth state is not bound to a principal.")
+    from app.models import UserIdentity
+    identity = db.get(UserIdentity, principal_id)
+    if not identity or not identity.is_active:
+        raise HTTPException(401, "OAuth principal is inactive or unknown.")
+    db.info["principal_id"] = principal_id
     record.status = "consumed"; record.payload = {**record.payload, "used": True}; db.commit()
     try:
         token_response = httpx.post("https://github.com/login/oauth/access_token",
@@ -238,6 +246,17 @@ def complete_social_authorization(db: Session, provider: str, code: str, state: 
     digest=oauth_state_hash(state);candidates=db.scalars(select(Resource).where(Resource.resource_type=="oauth_state",Resource.title==f"{provider}-oauth-state",Resource.status=="pending")).all()
     record=next((item for item in candidates if hmac.compare_digest(item.payload.get("state_hash",""),digest)),None)
     if not record or record.payload.get("used") or record.payload.get("expires_at",0)<datetime.now(timezone.utc).timestamp(): raise HTTPException(400,"OAuth state is invalid, expired or already used.")
+    # OAuth callbacks are provider redirects and cannot rely on the browser
+    # sending the Companion bearer token again. Bind the callback to the
+    # principal that created the one-time state record.
+    principal_id=record.owner_id
+    if not principal_id:
+        raise HTTPException(400,"OAuth state is not bound to a principal.")
+    from app.models import UserIdentity
+    identity=db.get(UserIdentity,principal_id)
+    if not identity or not identity.is_active:
+        raise HTTPException(401,"OAuth principal is inactive or unknown.")
+    db.info["principal_id"]=principal_id
     record.status="consumed";record.payload={**record.payload,"used":True};db.commit()
     try:
         token_response=httpx.post(config["token"],data={"grant_type":"authorization_code","code":code,"redirect_uri":config["redirect_uri"],"client_id":config["client_id"],"client_secret":config["client_secret"]},headers={"Accept":"application/json"},timeout=20)
