@@ -145,6 +145,7 @@ def test_production_requires_distinct_strong_principal_signing_secret():
 @pytest.mark.parametrize("payload", [
     {"apiKey": "provider-secret"},
     {"github_access_token": "provider-secret"},
+    {"google_token": "provider-secret"},
     {"nested": {"private-key": "provider-secret"}},
     {"session_cookie": "session-secret"},
     {"authorization": "Bearer secret"},
