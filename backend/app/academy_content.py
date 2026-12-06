@@ -532,6 +532,10 @@ def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int
             "transfer_example": str(raw.get("transfer_example", "")).strip()[:1600],
             "concept_check": str(raw.get("concept_check", "")).strip()[:1200],
             "recap": str(raw.get("recap", "")).strip()[:1200],
+            "human_intro": str(raw.get("human_intro", "")).strip()[:1000],
+            "visual_cue": str(raw.get("visual_cue", "")).strip()[:500],
+            "visual_alt_text": str(raw.get("visual_alt_text", "")).strip()[:300],
+            "presentation_style": "warm-conversational-technical",
         })
     return cleaned if len(cleaned) >= 4 else None
 
@@ -580,6 +584,12 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
         if model_is_configured():
             prompt = (
                 "Design a rigorous, learner-centred course. Return JSON only with title, description, tags and lessons. "
+                "Write like an excellent human instructor: warm, conversational, encouraging and clear, while preserving technical precision. "
+                "Use short paragraphs, concrete analogies, explain jargon on first use, and speak directly to the learner. "
+                "Use a small number of meaningful emojis as visual signposts, never as decoration in every sentence. "
+                "Suggest a GIF or short animation only when it genuinely clarifies a process; return a concise visual cue and alt text, not an unverified external URL. "
+                "Every lesson must connect to a realistic product, production incident, startup constraint or mature engineering team's problem. "
+                "Include a practice sheet with scenario-based twisted MCQs, written transfer questions, homework and a practical assignment. "
                 "Each lesson must contain title, objectives, prerequisites, explanation, examples, practice_questions, "
                 "hints, difficulty, estimated_minutes, engineering_scenario, solution_approach, stage_content, teaching_method, "
                 "teaching_domain, mental_model, precise_explanation, step_by_step, worked_example, common_misconceptions, "
@@ -728,6 +738,10 @@ def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[st
     }
     return {
         "title": module_title,
+        "human_intro": f"👋 Let's make {module_title} feel practical. We'll start with the problem it solves, unpack the mechanism, then use it in a realistic {course_title.lower()} task.",
+        "visual_cue": f"Create a short annotated animation showing the key state changes in {module_title}.",
+        "visual_alt_text": f"Animated step-by-step explanation of {module_title}.",
+        "presentation_style": "warm-conversational-technical",
         "objectives": [
             f"Explain the central ideas in {module_title}.",
             f"Apply {module_title} in a practical {course_title.lower()} scenario.",
