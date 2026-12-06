@@ -32,8 +32,39 @@ def analyze(ext,mime,raw,filename,prompt):
         if not model_is_configured(): return {"status":"awaiting_model","message":"Image stored; configure a vision-capable provider for analysis."}
         from app.llm import complete_vision_json
         return {"status":"analysed","result":complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence, strengths, gaps, confidence (0-1), next_steps. Do not infer unseen work.",prompt,mime,raw)}
-    elif ext in {".mp4",".webm",".mp3",".wav",".m4a"}:
-        return {"status":"awaiting_modality_adapter","message":"Media stored privately. Video/audio transcription and frame analysis adapter is not configured; no judgement is fabricated."}
+    elif ext in {".mp3", ".wav", ".m4a"}:
+        if not model_is_configured(): return {"status": "awaiting_model", "message": "Audio stored; configure a speech-capable provider for transcription."}
+        import httpx
+        endpoint = settings.ai_base_url.rstrip("/") + "/audio/transcriptions"
+        try:
+            response = httpx.post(endpoint, headers={"Authorization": f"Bearer {settings.ai_api_key}"}, data={"model": settings.ai_transcription_model}, files={"file": (filename, raw, mime)}, timeout=90, follow_redirects=False)
+            response.raise_for_status()
+            transcript = response.json().get("text", "")
+        except Exception as exc:
+            return {"status": "analysis_unavailable", "message": f"Audio transcription unavailable ({type(exc).__name__}); instructor review is required."}
+        if not transcript.strip(): return {"status": "insufficient_evidence", "message": "No usable speech transcript was returned."}
+        evaluated = _text_analysis(transcript, prompt + " Assess spoken content only; vocal delivery and non-speech audio are not scored.")
+        evaluated["transcript"] = transcript[:30000]
+        evaluated["limitations"] = "Transcript-based content assessment only; vocal delivery and non-speech audio were not assessed."
+        return evaluated
+    elif ext in {".mp4", ".webm"}:
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory(prefix="academy-video-") as directory:
+            source = os.path.join(directory, "submission" + ext)
+            with open(source, "wb") as handle: handle.write(raw)
+            frames = []
+            for index, seconds in enumerate((0, 5, 10, 20, 30, 45)):
+                target = os.path.join(directory, f"frame-{index}.jpg")
+                try:
+                    subprocess.run([os.getenv("FFMPEG_BINARY", "ffmpeg"), "-v", "error", "-ss", str(seconds), "-i", source, "-frames:v", "1", "-vf", "scale=1280:-2", target], capture_output=True, timeout=12, check=True)
+                    with open(target, "rb") as handle: frames.append(handle.read())
+                except (FileNotFoundError, subprocess.SubprocessError):
+                    continue
+            if not frames: return {"status": "awaiting_video_analyzer", "message": "Video stored; ffmpeg is required for sampled-frame analysis."}
+            if not model_is_configured(): return {"status": "awaiting_model", "sampled_frames": len(frames), "message": "Video frames sampled; configure a vision-capable provider."}
+            from app.llm import complete_vision_json
+            result = complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence, strengths, gaps, confidence (0-1), next_steps. Do not infer events between sampled frames.", prompt + f" Video represented by {len(frames)} sampled frames.", "image/jpeg", frames[0], extra_images=frames[1:])
+            return {"status": "analysed", "result": result, "sampled_frames": len(frames), "limitations": "Sparse frame sampling only; audio and unsampled moments were not assessed."}
     else: raise HTTPException(415,"Unsupported evidence format.")
     if not model_is_configured(): return {"status":"awaiting_model","extracted_text":text[:30000],"message":"Text extracted; configure an AI provider for rubric-based evaluation."}
     result=complete_json("You are a supportive but exacting engineering instructor. Evaluate only submitted evidence against the rubric. Return JSON: judgement (meets/partially_meets/does_not_meet/insufficient_evidence), dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Never claim tests ran without proof.",prompt+"\n\nSUBMITTED EVIDENCE:\n"+text[:24000],max_tokens=1400)
