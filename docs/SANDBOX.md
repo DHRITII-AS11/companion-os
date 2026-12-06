@@ -34,11 +34,11 @@ The UI provides a challenge selector, starter code editor, submit action, score 
 The separate `/api/v1/engineering-arena` engine supports C, Python, JavaScript and SQL challenges. Pull these images before first execution:
 
 ```bash
-docker pull gcc:13-alpine
+docker pull gcc:13.5.0-bookworm
 docker pull node:22-alpine
 ```
 
-C compiles and runs in the same restricted `gcc:13-alpine` container. Python runs in `python:3.12-alpine`. JavaScript runs in `node:22-alpine`. All three use `--network=none`, read-only source/root filesystems, non-root UID, dropped capabilities, no-new-privileges, bounded output, process/memory/CPU caps and short timeouts. C uses a restricted executable tmpfs only for the compiler output. There is no host fallback. Wall time includes compilation for C; memory is limited but not measured as peak usage.
+C compiles and runs in the same restricted `gcc:13.5.0-bookworm` container. Python runs in `python:3.12-alpine`. JavaScript runs in `node:22-alpine`. All three use `--network=none`, read-only source/root filesystems, non-root UID, dropped capabilities, no-new-privileges, bounded output, process/memory/CPU caps and short timeouts. C uses a restricted executable tmpfs only for the compiler output. There is no host fallback. Wall time includes compilation for C; memory is limited but not measured as peak usage.
 
 The SQL challenge runs in an in-memory SQLite connection with a read-only authorizer, SQL function allowlist, progress handler, row cap and disabled extension loading. It does not access database files.
 
