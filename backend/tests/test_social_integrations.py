@@ -129,3 +129,30 @@ def test_meta_oauth_discovers_instagram_business_account_and_publishes_image(mon
         assert published.json()["draft"]["status"]=="published"
         assert posts[-2][0].endswith("/ig-123/media") and posts[-1][0].endswith("/ig-123/media_publish")
         assert posts[-2][1]["headers"]["Authorization"]=="Bearer meta-page-token"
+
+
+def test_disconnect_removes_only_current_principals_saved_provider_credentials():
+    from app.db import SessionLocal
+    from app.models import Resource
+    providers = ["github", "google", "linkedin", "meta"]
+    with SessionLocal() as db:
+        for provider in providers:
+            title = "github-token" if provider == "github" else f"{provider}-token"
+            db.add(Resource(owner_id="local", resource_type="integration_secret", title=title,
+                status="connected", payload={"ciphertext": "encrypted-test-value", "account": "local-account"}))
+            db.add(Resource(owner_id="other-principal", resource_type="integration_secret", title=title,
+                status="connected", payload={"ciphertext": "other-encrypted-value", "account": "other-account"}))
+        db.commit()
+    with TestClient(app) as client:
+        for provider in providers:
+            response = client.delete(f"/api/v1/integrations/{provider}/disconnect")
+            assert response.status_code == 200
+            assert response.json()["connected"] is False
+            assert response.json()["local_credentials_removed"] == 1
+            assert response.json()["provider_access_revoked"] is False
+            status = client.get(f"/api/v1/integrations/{provider}/status")
+            assert status.status_code == 200 and status.json()["connected"] is False
+    with SessionLocal() as db:
+        remaining = db.query(Resource).filter(Resource.resource_type == "integration_secret",
+            Resource.owner_id == "other-principal").all()
+        assert len(remaining) == len(providers)
