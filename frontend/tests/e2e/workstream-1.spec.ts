@@ -233,9 +233,10 @@ test("all primary navigation destinations render without a route crash", async (
     "companion", "character-studio", "theme-studio", "settings",
   ];
   for (let index = 0; index < destinations.length; index += 1) {
+    console.log("Checking navigation destination:", destinations[index]);
     await page.locator(".nav-item").nth(index).click();
     await expect(page).toHaveURL(new RegExp(`#/${destinations[index]}$`));
-    await expect(page.locator("#main-content")).toBeVisible();
+    await expect(page.locator("#main-content"), `Destination ${destinations[index]} should render the application shell`).toBeVisible();
     await expect(page.locator(".app-error-fallback")).toHaveCount(0);
   }
 });
