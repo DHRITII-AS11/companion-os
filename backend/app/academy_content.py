@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Resource
+from app.catalog import STARTER_COURSES
 from app.security import require_local_access
 from app.daily_os_intelligence import emit_activity_event
 
@@ -525,3 +526,102 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
     return {**course_view(db, course, True), "generation_mode": generation_mode,
             "source_document": {"id": source.id, "title": source.title} if source else None,
             "notice": "Generated lesson content is a learning draft. Verify technical details and complete practical work before treating any capability as demonstrated."}
+
+
+def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[str, Any]:
+    stage_copy = {
+        "understand": ("Explain the purpose, vocabulary and core mental model.", "A strong mental model prevents cargo-cult implementation."),
+        "visualize": ("Draw the flow, data structure or system boundary.", "A visual trace makes hidden state and dependencies inspectable."),
+        "explore": ("Compare practical use cases and alternative approaches.", "Engineering choices depend on constraints and context."),
+        "investigate": ("Analyse a realistic failure or incomplete implementation.", "Diagnosis starts with evidence, not guesses."),
+        "solve": ("Plan a solution and justify the design decisions.", "A reasoned approach is easier to test and maintain."),
+        "practice": ("Complete independent exercises and test boundary cases.", "Repeated retrieval and application strengthen usable knowledge."),
+        "demonstrate": ("Build and explain a working artifact.", "A reviewed artifact provides stronger evidence than lesson completion."),
+    }
+    return {
+        "title": module_title,
+        "objectives": [
+            f"Explain the central ideas in {module_title}.",
+            f"Apply {module_title} in a practical {course_title.lower()} scenario.",
+            "Compare at least two approaches and justify a choice using explicit constraints.",
+        ],
+        "prerequisites": [],
+        "explanation": (
+            f"This module introduces {module_title} as part of {course_title}. Begin with the problem it solves, "
+            "the terminology used by practitioners and the assumptions behind the common approach. Build a small "
+            "worked example and trace each important state transition. Then examine a realistic engineering context: "
+            "identify requirements, inputs, outputs, constraints, failure modes and operational consequences. "
+            "Compare alternative approaches, including their complexity, maintainability, security and performance "
+            "trade-offs where relevant. Implement the simplest approach that meets the requirements. Validate it with "
+            "normal cases, boundary cases and invalid inputs. Finish by documenting the design, tests, limitations and "
+            "the evidence that would convince another engineer the implementation works."
+        ),
+        "examples": [{
+            "title": "Practical engineering walkthrough",
+            "scenario": f"A team must use {module_title} in a deliverable from {course_title}.",
+            "approach": "Clarify requirements, model the flow, implement a small vertical slice, test edge cases and document trade-offs.",
+        }],
+        "practice_questions": [
+            {"question": f"What problem does {module_title} solve, and what assumptions does the standard approach make?", "difficulty": "beginner"},
+            {"question": f"Describe a real failure mode related to {module_title} and how you would investigate it.", "difficulty": "intermediate"},
+            {"question": "Compare two possible implementations and justify one using measurable constraints.", "difficulty": "advanced"},
+        ],
+        "hints": [
+            "State the requirement and expected behaviour before choosing a solution.",
+            "Trace a concrete example by hand and identify the invariant.",
+            "Test one boundary case and one failure case before polishing the implementation.",
+        ],
+        "references": [],
+        "difficulty": "beginner" if order == 0 else "intermediate" if order < 2 else "advanced",
+        "estimated_minutes": 45,
+        "engineering_scenario": f"Deliver a small, testable feature that uses {module_title}. Include requirements, implementation, tests and a concise design note.",
+        "solution_approach": "Requirements → model → compare approaches → implement → test edge cases → review → document.",
+        "stage_content": {key: {"prompt": value[0], "why": value[1]} for key, value in stage_copy.items()},
+    }
+
+
+@router.post("/catalog/seed")
+def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require_local_access)):
+    """Idempotently materialize platform-owned starter courses and their real lesson records."""
+    courses_seeded = 0
+    lessons_seeded = 0
+    catalog = []
+    for title, modules in STARTER_COURSES:
+        rows = db.scalars(select(Resource).where(Resource.resource_type == "course", Resource.title == title)).all()
+        course = next((row for row in rows if row.owner_id is None), None)
+        if course is None:
+            course = Resource(
+                resource_type="course", title=title, status="active", owner_id=None,
+                payload={
+                    "description": "Platform-curated, fundamentals-to-practice curriculum. Each module includes a seven-stage learning guide and an engineering deliverable.",
+                    "level": "beginner-to-advanced", "tags": ["platform-catalog", "capability-based"],
+                    "version": 1, "generated_by": "platform-course-catalog", "catalog_owned": True,
+                    "created_at": now(), "updated_at": now(),
+                },
+            )
+            db.add(course)
+            db.flush()
+            courses_seeded += 1
+        existing_lessons = lessons_for(db, course.id)
+        existing_titles = {item.title.casefold() for item in existing_lessons}
+        for index, module_title in enumerate(modules):
+            if module_title.casefold() in existing_titles:
+                continue
+            lesson_data = _curated_lesson(title, module_title, index)
+            payload = {
+                **lesson_data, "course_id": course.id, "order": index, "version": 1,
+                "skill_tags": [title, module_title], "generated_by": "platform-course-catalog",
+                "created_at": now(), "updated_at": now(),
+            }
+            db.add(Resource(resource_type="lesson", title=module_title, status="active", owner_id=None, payload=payload))
+            lessons_seeded += 1
+        course.payload = {
+            **course.payload,
+            "generated_by": "platform-course-catalog",
+            "catalog_owned": True,
+            "tags": list(dict.fromkeys([*course.payload.get("tags", []), "platform-catalog", "capability-based"])),
+            "updated_at": now(),
+        }
+        catalog.append({"title": title, "modules": len(modules)})
+    db.commit()
+    return {"courses_seeded": courses_seeded, "lessons_seeded": lessons_seeded, "catalog": catalog, "idempotent": True}
