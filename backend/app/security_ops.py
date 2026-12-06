@@ -1,6 +1,9 @@
 """Security audit visibility and production readiness diagnostics."""
 import hashlib
 from datetime import datetime, timezone
+from pathlib import Path
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -27,6 +30,11 @@ def readiness():
         with engine.connect() as connection:
             connection.exec_driver_sql("SELECT 1")
             revision = connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one_or_none()
+        config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+        expected = ScriptDirectory.from_config(config).get_current_head()
+        if revision != expected:
+            return JSONResponse({"status": "not_ready", "database": "ok", "migration_revision": revision,
+                                 "expected_migration_revision": expected}, status_code=503)
         return {"status": "ready", "database": "ok", "migration_revision": revision,
                 "timestamp": datetime.now(timezone.utc).isoformat()}
     except Exception:
