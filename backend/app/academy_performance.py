@@ -45,7 +45,7 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
                               "lessons_with_history":len(previous_values),"lessons_assessed":len(values)})
     evidence_rows=db.scalars(select(Resource).where(Resource.resource_type=="academy_homework_evidence",
         Resource.owner_id==principal["user_id"]).order_by(Resource.created_at.asc())).all()
-    skill_evidence=defaultdict(lambda:{"types":set(),"judgements":[],"mcq_scores":[],"reviewed_artifacts":0})
+    skill_evidence=defaultdict(lambda:{"types":set(),"judgements":[],"mcq_scores":[],"reviewed_artifacts":0,"reviewed_scores":[]})
     for row in rows:
         payload=row.payload or {}; key=(payload.get("course_id"),payload.get("lesson_id"))
         item=skill_evidence[key]
@@ -58,6 +58,10 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
         if review.get("judgement"):
             item["judgements"].append(review["judgement"])
             item["reviewed_artifacts"]+=1
+            dimensions=review.get("dimension_scores") or {}
+            if isinstance(dimensions,dict) and dimensions and all(type(value)is int and 0<=value<=4 for value in dimensions.values()):
+                item["reviewed_scores"].append({"score":round(sum(dimensions.values())/len(dimensions)/4*100,1),
+                    "dimensions":dimensions,"reviewed_at":review.get("reviewed_at"),"judgement":review["judgement"]})
     for row in evidence_rows:
         payload=row.payload or {}; key=(payload.get("course_id"),payload.get("lesson_id"))
         item=skill_evidence[key]
@@ -77,9 +81,17 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
         partial="partially_meets" in judgements
         verified=meets and bool(independent_types) and len(item["types"])>=2
         status="demonstrated_with_reviewed_evidence" if verified else "partial_evidence" if partial or independent_types else "assessment_only"
+        reviewed_scores=sorted(item["reviewed_scores"],key=lambda value:value.get("reviewed_at") or "")
+        reviewed_comparison=None
+        if reviewed_scores:
+            latest_review=reviewed_scores[-1]
+            comparable_previous=next((value for value in reversed(reviewed_scores[:-1])
+                if set(value["dimensions"])==set(latest_review["dimensions"])),None)
+            reviewed_comparison=compare_assessment_performance(latest_review["score"],comparable_previous["score"] if comparable_previous else None)
         skill_model.append({"course_id":course_id,"lesson_id":lesson_id,"evidence_types":sorted(item["types"]),
             "reviewed_artifact_count":item["reviewed_artifacts"],"review_judgements":judgements,
             "average_mcq_score":round(sum(item["mcq_scores"])/len(item["mcq_scores"]),1) if item["mcq_scores"] else None,
+            "reviewed_work_comparison":reviewed_comparison,
             "evidence_status":status,"mastery_claim":False,
             "notice":"This evidence summary is advisory. A reviewed artifact plus independent evidence is stronger than quiz completion, but is not an accredited or universally calibrated mastery certification."})
     recent=[{"submission_id":row.id,"course_id":row.payload.get("course_id"),"lesson_id":row.payload.get("lesson_id"),
