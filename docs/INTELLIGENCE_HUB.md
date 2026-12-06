@@ -33,7 +33,7 @@ This release adds a cross-module intelligence foundation to the existing Compani
 - `GET /api/v1/intelligence/operations/health`
 - `GET /api/v1/intelligence/operations/export`
 
-All routes use the existing local-access dependency. Resource-backed intelligence records remain in the same database and inherit existing request validation and secret-field rejection where generic resource APIs are used.
+All routes use the principal-aware access dependency. Resource-backed intelligence records remain in the same database and inherit owner scoping, request validation and secret-field rejection where generic resource APIs are used.
 
 ## Data and algorithm boundaries
 
@@ -62,16 +62,16 @@ pytest -q
 python -m compileall -q app tests
 ```
 
-Latest result for this package: **137 tests passed**. Frontend production build was not verified in this environment because dependency installation did not complete; run `npm install` and `npm run build` in `frontend` on the target machine.
+The repository-wide CI checkpoint at commit `37eb451d262d3553b2406d69adc36343a6e21758` reported **232 backend tests passed**, **5 SQLite migration tests passed**, PostgreSQL migration integration passed and the frontend production build passed. Later platform-completion changes are re-verified by their own CI runs. Target-machine browser/runtime tests remain separate.
 
-## Remaining work before production
+## Remaining platform work and release boundaries
 
-- Replace heuristic learning averages with a calibrated, evidence-weighted mastery model and explicit decay/retention evaluation.
-- Build a graph ingestion pipeline from Academy concepts/prerequisites and project dependencies, with deduplication and provenance.
-- Add controlled dynamic replanning and structured validation to agent workflows; keep user approval for consequential writes.
-- Implement durable background jobs with leases, retries, dead-letter handling, and multi-worker-safe scheduling.
-- Add encrypted, tested database backup/restore procedures; the JSON export is not a substitute.
-- Introduce explicit incremental Alembic migrations for any future relational schema changes.
-- Add end-to-end browser tests, accessibility checks, visual QA, and target-runtime integration tests.
-- Add Git repository operations, CI/CD execution, real project diagnostics, and deployment adapters only behind explicit permissions and confirmation.
-- Validate shared rate limiting and authentication/authorization before multi-user or multi-worker deployment.
+- Build graph ingestion from Academy concepts/prerequisites and project dependencies, preserving source provenance and deduplicating nodes/edges.
+- Add controlled dynamic replanning and structured validation to agent workflows while retaining user approval for consequential writes.
+- Implement durable background jobs with leases, retries, dead-letter handling and multi-worker-safe scheduling before horizontal worker scaling.
+- Add end-to-end browser tests, accessibility checks, visual QA and target-runtime integration tests.
+- Add Git repository operations, CI/CD execution, real project diagnostics and deployment adapters only behind explicit permissions and confirmation.
+- Run the actual Docker, Blender, FFmpeg, TTS and optional alignment workflows on supported target machines.
+- Validate external OAuth/payment providers with configured credentials and provider test/private accounts.
+- Complete encrypted backup storage, isolated restore drills, monitoring/alerting and independent security/accessibility assessment.
+- The current heuristic learning averages and per-principal assessment baseline remain experimental; predictive validity requires real longitudinal outcomes.
