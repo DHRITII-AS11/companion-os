@@ -28,7 +28,7 @@ This document maps the recovered `Pasted text(20261205-082914).txt` requirements
 | Seven stages per concept | Understand, Visualize, Explore, Investigate, Solve, Practice, Demonstrate | Implemented-local |
 | Prerequisite and unlock graph | Ordered stage gates, prerequisite-based skill unlocking and seed repair without progress reset | Implemented-local |
 | XP, achievements and fair rewards | One-time rewards for accepted challenges and pattern discovery; achievements tied to demonstrated activity | Implemented-local |
-| AI Mentor | Skill-context feedback, source-grounded RAG Q&A, deterministic fallback and optional configured-model coaching; hints, debug, pseudocode, review, interview and voice modes | Bounded / model credential-gated |
+| AI Tutor / Mentor | Context-aware tutoring from the selected skill, learning objective and current stage; persistent follow-up chat; mentor, hint, debug, architect, code-review and challenge modes; RAG context from the Knowledge Library | Bounded / model credential-gated; deterministic local fallback does not claim LLM reasoning |
 | Assessment and mastery | Hidden-test challenge grading, track-specific rubrics, Academy-to-Arena assessment bridge and human practical-project review | Bounded; open-ended review is human-gated |
 | Adaptive learner profile | Evidence-weighted skill/track scores, confidence, weakness signals and recommended actions | Implemented-local |
 | Skill Decay Awareness | Time-since-verified-use refreshers; idempotent refresh request; no XP or progress loss | Implemented-local |
@@ -36,7 +36,7 @@ This document maps the recovered `Pasted text(20261205-082914).txt` requirements
 | Course and lesson repository | Platform-owned starter catalogue with idempotently materialized lessons; goal-driven generated courses with optional source-document grounding; each generated course also creates a prerequisite-locked skill path in the shared progression engine; structured objectives, examples, engineering scenarios, solution approaches, seven-stage guides, exercises and reflection-based progress | Implemented-local; model generation is credential-gated; completion is explicitly self-reported |
 | AI-generated learning paths and roadmaps | Generate a progressive skill graph from a goal, target outcome, level and optional Knowledge Library source; schema-validated prerequisites feed the existing capability progression and evidence lifecycle | Implemented-local; model sequencing is credential-gated; fallback is clearly labelled |
 | Knowledge Library | PDF/DOCX/TXT/Markdown/CSV ingestion, chunk retrieval, grounded QA, source-derived skill paths and quizzes, and course/roadmap generation grounded in uploaded material | Implemented-local; optional parsers/model gated |
-| Practice Studio | Source-based written quizzes, server-enforced timed mock tests, hidden-test coding challenges, engineering missions and project assignments | Implemented-local; timed-test scoring is advisory and coding execution is Docker-gated |
+| Practice Studio | Source-based written quizzes, server-enforced timed mock tests, hidden-test coding challenges, a dedicated Practice Hub, Mission Control assignments, and Project Forge capstones | Implemented-local; timed-test scoring is advisory, mission review is human-entered, and code execution is Docker-gated |
 
 ## Engineering and project delivery
 
