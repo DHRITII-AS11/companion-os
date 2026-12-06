@@ -236,8 +236,8 @@ def health(): return {"status":"ok","app":settings.app_name,"timestamp":utc_iso(
 
 @app.get("/ready")
 def ready():
-    from app.security_ops import readiness
-    return readiness()
+    from app.security_ops import readiness_status
+    return readiness_status()
 
 @app.get("/api/v1/status")
 def status(_=Depends(require_local_access)):
