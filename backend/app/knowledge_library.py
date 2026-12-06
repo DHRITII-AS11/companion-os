@@ -301,7 +301,7 @@ def ask_library(body: AskRequest, db: Session=Depends(get_db), _=Depends(require
     context="\n\n".join(f"[Document {m['document_id']} · {m['document_title']} · page {m['page']} · {m['id']}]\n{m['text']}" for m in matches)
     answer="\n\n".join(f"Relevant excerpt from {m['document_title']} (page {m['page']}): {m['text'][:700]}" for m in matches[:3])
     source="extractive-library-retrieval"
-    selected_citations=[{"document_id":m["document_id"],"document_title":m["document_title"],"chunk_id":m["id"],"page":m["page"]} for m in matches[:3]]
+    selected_citations=[{"document_id":m["document_id"],"document_title":m["document_title"],"chunk_id":m["id"],"page":m["page"],"extraction_method":m.get("extraction_method","text")} for m in matches[:3]]
     try:
         from app.llm import complete_json, model_is_configured
         if model_is_configured():
@@ -314,7 +314,7 @@ def ask_library(body: AskRequest, db: Session=Depends(get_db), _=Depends(require
                     key=(citation.get("document_id"),citation.get("chunk_id"),citation.get("page"))
                     if key in allowed:
                         match=next(m for m in matches if (m["document_id"],m["id"],m["page"])==key)
-                        citations.append({"document_id":key[0],"document_title":match["document_title"],"chunk_id":key[1],"page":key[2]})
+                        citations.append({"document_id":key[0],"document_title":match["document_title"],"chunk_id":key[1],"page":key[2],"extraction_method":match.get("extraction_method","text")})
                 if citations:
                     answer=generated["answer"][:8000];source="configured-model-grounded-rag";selected_citations=citations
     except Exception: pass
