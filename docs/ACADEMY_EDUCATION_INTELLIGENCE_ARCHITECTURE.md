@@ -89,15 +89,16 @@ For comparable assessments, show current score, prior score, absolute point delt
 
 ## 6. Evidence pipeline and security
 
-1. Upload through authenticated API to private object storage.
-2. Enforce size, MIME sniffing, extension allowlists, malware scanning and ownership.
-3. Store a manifest and immutable checksum; never trust client-supplied MIME alone.
-4. Dispatch to a modality-specific analyzer.
-5. Normalize extracted evidence and preserve original artifact reference.
-6. Score against versioned rubric; route low-confidence/high-impact judgements to review.
-7. Persist judgement, evidence and audit trail; expose learner-safe feedback.
+1. Upload through authenticated API with strict size, extension/MIME checks and selected magic-byte validation.
+2. Persist a bounded evidence blob and SHA-256 manifest in the owner-scoped resource database.
+3. Dispatch text, document, image, audio or video evidence to the available modality adapter.
+4. Preserve analyzer limitations and confidence; never infer unseen work.
+5. Route every assignment to the instructor review queue; reviewers are controlled by an explicit principal allowlist.
+6. Persist rubric judgement, feedback and audit metadata; expose only learner-safe results.
 
-Video requires frame sampling and/or audio transcription. Images need OCR/vision. Archives need safe extraction limits. Code execution must remain isolated. These are separate integrations, not automatic consequences of accepting a file upload.
+Current limitation: small files (12 MB max) are stored inline in the database. This is not a production object-storage architecture; production needs private object storage, malware scanning, lifecycle retention and streaming.
+
+Images use a configured vision-capable provider. Audio uses a configured transcription endpoint and evaluates transcript content only. Video uses FFmpeg to sample up to six frames for vision analysis; it does not assess the audio track or unsampled moments. Code is reviewed as text unless separately executed in an isolated sandbox.
 
 ## 7. API/service boundaries
 
@@ -141,3 +142,10 @@ The reviewer can inspect the original evidence, set a judgement, add rubric dime
 
 ### Question-quality and adaptive feedback
 Practice sheets pass deterministic structural gates: unique question IDs, exactly four unique options, exactly one key, non-duplicate option text and explanation presence. This checks structure, not semantic truth or distractor quality. Assessment responses now include wrong-answer concept/misconception tags and a targeted revision plan. This is an initial rule-based remediation signal, not a calibrated learner model.
+
+
+## 10. Performance dashboard and animated teaching aids
+
+`GET /api/v1/academy/performance` returns per-lesson attempt counts, current and previous MCQ percentages, point deltas, course-level averages, weak-concept signals and recent coach feedback. Comparisons are advisory and explicitly warn that topic/difficulty differences limit direct comparability. A first attempt is a baseline, not a decline.
+
+The lesson UI now includes a lightweight local SVG concept-flow library with accessible descriptions and reduced-motion handling. It animates generic flows for scheduling, neural computation, API request paths, graph traversal and OS boundaries. It is not a curated GIF catalogue; bespoke concept-specific animations and licensed media curation remain future work.
