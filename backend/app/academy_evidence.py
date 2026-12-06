@@ -153,6 +153,22 @@ def _text_analysis(text: str, prompt: str) -> dict[str, Any]:
     return normalize_analysis_result(result)
 
 
+def _transcribe_audio(raw: bytes, filename: str, mime: str) -> tuple[str | None, str | None]:
+    if not model_is_configured():
+        return None, "speech provider is not configured"
+    import httpx
+    endpoint = settings.ai_base_url.rstrip("/") + "/audio/transcriptions"
+    try:
+        response = httpx.post(endpoint, headers={"Authorization": f"Bearer {settings.ai_api_key}"},
+            data={"model": settings.ai_transcription_model},
+            files={"file": (filename, raw, mime)}, timeout=90, follow_redirects=False)
+        response.raise_for_status()
+        transcript = response.json().get("text", "")
+        return (transcript[:30000], None) if isinstance(transcript, str) and transcript.strip() else (None, "no usable speech transcript")
+    except Exception as exc:
+        return None, f"transcription unavailable ({type(exc).__name__})"
+
+
 def analyze(ext,mime,raw,filename,prompt):
     if ext in {".txt",".md",".csv",".py",".js",".ts",".java",".c",".cpp"}:
         try: text=raw.decode("utf-8-sig")
@@ -171,18 +187,12 @@ def analyze(ext,mime,raw,filename,prompt):
             return {"status": "analysis_unavailable", "message": f"Vision evaluation unavailable ({type(exc).__name__}); instructor review is required."}
         return normalize_analysis_result(result)
     elif ext in {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac"}:
-        if not model_is_configured(): return {"status": "awaiting_model", "message": "Audio stored; configure a speech-capable provider for transcription."}
-        import httpx
-        endpoint = settings.ai_base_url.rstrip("/") + "/audio/transcriptions"
-        try:
-            response = httpx.post(endpoint, headers={"Authorization": f"Bearer {settings.ai_api_key}"}, data={"model": settings.ai_transcription_model}, files={"file": (filename, raw, mime)}, timeout=90, follow_redirects=False)
-            response.raise_for_status()
-            transcript = response.json().get("text", "")
-        except Exception as exc:
-            return {"status": "analysis_unavailable", "message": f"Audio transcription unavailable ({type(exc).__name__}); instructor review is required."}
-        if not transcript.strip(): return {"status": "insufficient_evidence", "message": "No usable speech transcript was returned."}
+        transcript, error = _transcribe_audio(raw, filename, mime)
+        if not transcript:
+            return {"status": "awaiting_model" if not model_is_configured() else "analysis_unavailable",
+                    "message": f"Audio stored; {error or 'transcription unavailable'}. Instructor review is required."}
         evaluated = _text_analysis(transcript, prompt + " Assess spoken content only; vocal delivery and non-speech audio are not scored.")
-        evaluated["transcript"] = transcript[:30000]
+        evaluated["transcript"] = transcript
         evaluated["limitations"] = "Transcript-based content assessment only; vocal delivery and non-speech audio were not assessed."
         return evaluated
     elif ext in {".mp4", ".webm", ".mov", ".mkv"}:
@@ -207,14 +217,28 @@ def analyze(ext,mime,raw,filename,prompt):
                     continue
             if not frames: return {"status": "awaiting_video_analyzer", "message": "Video stored; ffmpeg is required for sampled-frame analysis."}
             if not model_is_configured(): return {"status": "awaiting_model", "sampled_frames": len(frames), "message": "Video frames sampled; configure a vision-capable provider."}
-            from app.llm import complete_vision_json
+            # Extract a bounded audio segment where a track exists. Missing audio is valid.
+            transcript = None
+            audio_path = os.path.join(directory, "audio.wav")
             try:
-                result = complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Do not infer events between sampled frames.", prompt + f" Video represented by {len(frames)} sampled frames.", "image/jpeg", frames[0], extra_images=frames[1:])
+                subprocess.run([ffmpeg_binary, "-v", "error", "-i", source, "-vn", "-t", "180", "-ac", "1", "-ar", "16000", "-f", "wav", audio_path], capture_output=True, timeout=35, check=True)
+                with open(audio_path, "rb") as handle:
+                    audio_bytes = handle.read(6 * 1024 * 1024 + 1)
+                if audio_bytes and len(audio_bytes) <= 6 * 1024 * 1024:
+                    transcript, _audio_error = _transcribe_audio(audio_bytes, "video-audio.wav", "audio/wav")
+            except (FileNotFoundError, subprocess.SubprocessError, OSError):
+                transcript = None
+            from app.llm import complete_vision_json
+            audio_context = ("\nSpoken audio transcript (content only):\n" + transcript[:12000]) if transcript else "\nNo usable audio transcript was available."
+            try:
+                result = complete_vision_json("Evaluate only visible sampled frames and supplied transcript against the assignment rubric. Return judgement, dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Do not infer events between sampled frames or sounds not represented in the transcript.", prompt + f" Video represented by {len(frames)} sampled frames." + audio_context, "image/jpeg", frames[0], extra_images=frames[1:])
             except Exception as exc:
                 return {"status": "analysis_unavailable", "sampled_frames": len(frames), "message": f"Video evaluation unavailable ({type(exc).__name__}); instructor review is required."}
             evaluated=normalize_analysis_result(result)
             evaluated["sampled_frames"] = len(frames)
-            evaluated["limitations"] = "Sparse frame sampling only; audio and unsampled moments were not assessed."
+            evaluated["audio_transcript_available"] = bool(transcript)
+            if transcript: evaluated["audio_transcript"] = transcript
+            evaluated["limitations"] = "Sparse frame sampling and transcript-based audio analysis only; vocal delivery and unsampled moments were not assessed."
             return evaluated
     else: raise HTTPException(415,"Unsupported evidence format.")
     if not model_is_configured(): return {"status":"awaiting_model","extracted_text":text[:30000],"message":"Text extracted; configure an AI provider for rubric-based evaluation."}
