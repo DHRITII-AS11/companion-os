@@ -16,6 +16,9 @@ export default function DailyOS({ onError, onNotice }: DailyOSProps) {
   const [goalTitle, setGoalTitle] = useState("");
   const [goalTags, setGoalTags] = useState("");
   const [busy, setBusy] = useState(false);
+  const [focusStartedAt, setFocusStartedAt] = useState<number | null>(null);
+  const [focusElapsed, setFocusElapsed] = useState(0);
+  useEffect(() => { if (focusStartedAt === null) return; const timer = window.setInterval(() => setFocusElapsed(Math.floor((Date.now() - focusStartedAt) / 1000)), 1000); return () => window.clearInterval(timer); }, [focusStartedAt]);
 
   const refresh = async () => {
     setBusy(true);
@@ -84,6 +87,21 @@ export default function DailyOS({ onError, onNotice }: DailyOSProps) {
     catch (e: any) { onError(e.message); }
   };
   const evaluate = async () => { try { setEvaluation(await api.get<any>("/api/v1/daily-os/recommendations/evaluation")); } catch (e: any) { onError(e.message); } };
+  const startFocus = async () => {
+    if (!consent.analytics_enabled) { onError("Enable behavioural evidence collection before recording a focus session."); return; }
+    try {
+      await api.post("/api/v1/daily-os/activity", { source: "daily_os", activity_type: "focus_session", action: "focus_session_started", outcome: "started" });
+      setFocusStartedAt(Date.now()); setFocusElapsed(0); onNotice("Focus session started.");
+    } catch (e: any) { onError(e.message); }
+  };
+  const finishFocus = async (outcome: "completed" | "abandoned") => {
+    if (focusStartedAt === null) return;
+    const duration = Math.max(1, Math.floor((Date.now() - focusStartedAt) / 1000));
+    try {
+      await api.post("/api/v1/daily-os/activity", { source: "daily_os", activity_type: "focus_session", action: outcome === "completed" ? "focus_session_completed" : "focus_session_abandoned", outcome, duration_seconds: Math.min(86400, duration), skill_tags: String(profile.interests || "").split(",").map((x: string) => x.trim()).filter(Boolean).slice(0, 20) });
+      setFocusStartedAt(null); setFocusElapsed(0); await refresh(); onNotice(outcome === "completed" ? "Focus session recorded." : "Focus session ended and marked abandoned.");
+    } catch (e: any) { onError(e.message); }
+  };
   const skills = Object.entries(state?.skills || {}) as [string, any][];
   const blocks = (schedule?.days || []).flatMap((day: any) => (day.blocks || []).map((block: any) => ({ ...block, date: day.date })));
 
@@ -117,6 +135,11 @@ export default function DailyOS({ onError, onNotice }: DailyOSProps) {
       </section>
       <section className="surface-card daily-os-panel daily-os-wide"><div className="section-row"><div><div className="eyebrow">ADAPTIVE SCHEDULING</div><h3><CalendarDays size={17}/> Your next seven days</h3></div><button className="primary-button" onClick={generateSchedule}>Generate schedule</button></div>
         {blocks.length ? blocks.map((item:any)=><article className="daily-os-schedule-row" key={item.id}><div><b>{item.title}</b><small>{item.date} · {item.estimated_minutes} min · {item.reason}</small></div><span className="state">{item.status}</span>{item.status==="planned"&&<div className="daily-os-feedback"><button className="text-button" onClick={()=>scheduleFeedback(item,"completed")}>Complete</button><button className="text-button" onClick={()=>scheduleFeedback(item,"missed")}>Reschedule</button><button className="text-button" onClick={()=>scheduleFeedback(item,"skipped")}>Skip</button></div>}</article>) : <p className="muted">Save a learner profile, then generate a capacity-bounded schedule. Unused time is intentionally left free.</p>}
+      </section>
+      <section className="surface-card daily-os-panel"><div className="section-row"><div><div className="eyebrow">DELIBERATE PRACTICE</div><h3><Clock3 size={17}/> Focus session</h3></div><span className="state">{focusStartedAt === null ? "READY" : "IN PROGRESS"}</span></div>
+        <div className="daily-os-focus-time">{String(Math.floor(focusElapsed/60)).padStart(2,"0")}:{String(focusElapsed%60).padStart(2,"0")}</div>
+        <p className="muted">Record a focused work block as participation evidence. Duration never counts as skill mastery.</p>
+        {focusStartedAt === null ? <button className="primary-button" onClick={startFocus} disabled={!consent.analytics_enabled}>Start focus session</button> : <div className="daily-os-feedback"><button className="primary-button" onClick={()=>finishFocus("completed")}>Complete session</button><button className="secondary-button" onClick={()=>finishFocus("abandoned")}>End early</button></div>}
       </section>
       <section className="surface-card daily-os-panel"><div className="section-row"><div><div className="eyebrow">ACTIVITY TRAIL</div><h3>Recent evidence</h3></div><b>{activity.length}</b></div>
         {activity.slice(0,8).map(event=><article className="hub-row" key={event.id}><b>{event.action?.replaceAll("_"," ")}</b><p>{event.source} · {event.activity_type} · {event.outcome}</p><small>{event.skill_tags?.join(" · ")} · {event.occurred_at ? new Date(event.occurred_at).toLocaleString() : ""}</small></article>)}
