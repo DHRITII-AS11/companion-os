@@ -589,3 +589,17 @@ def test_vocabulary_cards_cover_system_design_machine_learning_and_mathematics()
     assert any(item["term"] == "Inference" for item in ml)
     assert any(item["term"] == "Derivative" for item in math)
     assert all(item["plain_language"] and item["technical_definition"] for item in design + ml + math)
+
+
+
+def test_vocabulary_audit_flags_known_domain_terms_without_definitions():
+    from app.teaching_strategy import audit_vocabulary_coverage
+
+    lesson = {"title": "HTTP API basics", "teaching_domain": "backend_api",
+              "explanation": "HTTP requests use an API and JSON payloads.",
+              "vocabulary": [{"term": "API", "plain_language": "A program-to-program interface.",
+                             "technical_definition": "A software interface contract."}]}
+    audit = audit_vocabulary_coverage(lesson)
+    assert audit["complete"] is False
+    assert "HTTP" in audit["missing_known_terms"]
+    assert "JSON" in audit["missing_known_terms"]
