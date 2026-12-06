@@ -17,6 +17,8 @@ async function mockApi(page, failingAnalytics = false) {
     else if (path.endsWith("/resources/workspace")) body = [{ id: 2, type: "workspace", title: "Companion OS", status: "active", payload: {} }];
     else if (path.endsWith("/resources/reminder")) body = [{ id: 3, type: "reminder", title: "Review acceptance tests", status: "active", payload: { due_at: "2026-12-06T18:00:00+05:30" } }];
     else if (path.endsWith("/resources/feed_item")) body = [{ id: 4, type: "feed_item", title: "Read API reliability notes", status: "active", payload: { category: "Engineering", estimated_minutes: 15, completed: false } }];
+    else if (path.endsWith("/analytics/growth")) body = { active_days: 3, completed_records: 2, trend: "steady", forecast: { next_7_day_estimate: 5, confidence: "low", warning: "Illustrative test forecast." }, activity: [{ date: "2026-12-05", events: 2 }, { date: "2026-12-06", events: 1 }] };
+    else if (path.endsWith("/analytics/personal")) body = { consent: { analytics_enabled: true, reason: "enabled" }, evidence: { event_count: 2, active_days: 2, current_streak_days: 1 }, focus: { completed_minutes: 30 }, skill_evidence: [], quality_note: "Test fixture." };
     else if (path.endsWith("/daily-os/consent")) body = { analytics_enabled: false, retention_days: 365 };
     else if (path.endsWith("/daily-os/profile")) body = { display_name: "", experience_level: "beginner", interests: [], preferred_learning_modes: ["practice"], available_minutes_per_day: 90, available_days: [0,1,2,3,4,5,6], constraints: [] };
     else if (path.endsWith("/daily-os/learner-state")) body = { event_count: 0, active_days: 0, minutes_recorded: 0, data_quality: "no evidence", skills: {} };
@@ -180,7 +182,7 @@ test("API transport enforces timeouts and returns downloadable binary responses"
   await page.route("**/api/v1/download-probe", async (route) => {
     await route.fulfill({
       status: 200,
-      headers: { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="artifact.bin"' },
+      headers: { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="artifact.bin"', "access-control-expose-headers": "Content-Disposition, X-Request-ID" },
       body: "companion-artifact-bytes",
     });
   });
