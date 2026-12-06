@@ -67,6 +67,13 @@ def analyze(ext,mime,raw,filename,prompt):
         return evaluated
     elif ext in {".mp4", ".webm", ".mov", ".mkv"}:
         import subprocess, tempfile
+        ffmpeg_binary = os.getenv("FFMPEG_BINARY")
+        if not ffmpeg_binary:
+            try:
+                from imageio_ffmpeg import get_ffmpeg_exe
+                ffmpeg_binary = get_ffmpeg_exe()
+            except ImportError:
+                ffmpeg_binary = "ffmpeg"
         with tempfile.TemporaryDirectory(prefix="academy-video-") as directory:
             source = os.path.join(directory, "submission" + ext)
             with open(source, "wb") as handle: handle.write(raw)
@@ -74,7 +81,7 @@ def analyze(ext,mime,raw,filename,prompt):
             for index, seconds in enumerate((0, 5, 10, 20, 30, 45)):
                 target = os.path.join(directory, f"frame-{index}.jpg")
                 try:
-                    subprocess.run([os.getenv("FFMPEG_BINARY", "ffmpeg"), "-v", "error", "-ss", str(seconds), "-i", source, "-frames:v", "1", "-vf", "scale=1280:-2", target], capture_output=True, timeout=12, check=True)
+                    subprocess.run([ffmpeg_binary, "-v", "error", "-ss", str(seconds), "-i", source, "-frames:v", "1", "-vf", "scale=1280:-2", target], capture_output=True, timeout=12, check=True)
                     with open(target, "rb") as handle: frames.append(handle.read())
                 except (FileNotFoundError, subprocess.SubprocessError):
                     continue
