@@ -21,14 +21,18 @@ def _scope_owned_resources(execute_state):
     principal_id = execute_state.session.info.get("principal_id")
     if not principal_id:
         return
-    from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,\n                            ActivityEvent, ActivityConsent, ActivityConsentHistory)
+    from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
+                            ActivityEvent, ActivityConsent, ActivityConsentHistory)
     execute_state.statement = execute_state.statement.options(
         with_loader_criteria(Resource, lambda row: or_(row.owner_id == principal_id, row.owner_id.is_(None)), include_aliases=True),
         with_loader_criteria(Conversation, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Memory, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Workflow, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Message, lambda row: row.conversation.has(Conversation.owner_id == principal_id), include_aliases=True),
-        with_loader_criteria(WorkflowStep, lambda row: row.workflow_id.in_(select(Workflow.id).where(Workflow.owner_id == principal_id)), include_aliases=True),\n        with_loader_criteria(ActivityEvent, lambda row: row.owner_id == principal_id, include_aliases=True),\n        with_loader_criteria(ActivityConsent, lambda row: row.owner_id == principal_id, include_aliases=True),\n        with_loader_criteria(ActivityConsentHistory, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(WorkflowStep, lambda row: row.workflow_id.in_(select(Workflow.id).where(Workflow.owner_id == principal_id)), include_aliases=True),
+        with_loader_criteria(ActivityEvent, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(ActivityConsent, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(ActivityConsentHistory, lambda row: row.owner_id == principal_id, include_aliases=True),
     )
 
 @event.listens_for(SessionLocal, "before_flush")
@@ -36,7 +40,8 @@ def _assign_resource_owner(session, _flush_context, _instances):
     principal_id = session.info.get("principal_id")
     if not principal_id:
         return
-    from app.models import (Resource, Conversation, Memory, Workflow, ActivityEvent,\n                            ActivityConsent, ActivityConsentHistory)
+    from app.models import (Resource, Conversation, Memory, Workflow, ActivityEvent,
+                            ActivityConsent, ActivityConsentHistory)
     for row in session.new:
         if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory)) and row.owner_id is None:
             row.owner_id = principal_id
