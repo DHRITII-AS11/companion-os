@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 const TOKEN_KEY = "companion_api_token";
@@ -39,7 +39,7 @@ const styles = `
 .auth-submit{border:0;border-radius:13px;padding:14px;background:linear-gradient(100deg,#a9dfd1,#c6a8c9);color:#182126;font-weight:800;font-size:14px;cursor:pointer;margin-top:4px}.auth-submit:disabled{opacity:.55;cursor:wait}.auth-foot{border-top:1px solid #ffffff15;margin-top:23px;padding-top:17px;color:#888393;font-size:10px;line-height:1.6}.auth-inline{border:0;background:none;color:#b9e6dc;text-decoration:underline;cursor:pointer;padding:0;font:inherit}
 `;
 
-export default function AuthGate({ children }: { children: React.ReactNode }) {
+export default function AuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [handle, setHandle] = useState("");
