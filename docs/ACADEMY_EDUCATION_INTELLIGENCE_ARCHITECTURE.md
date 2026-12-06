@@ -1,0 +1,116 @@
+# Companion Academy — Education Intelligence Architecture
+
+**Status:** target architecture and first shared engine primitives. This document distinguishes implemented behaviour from integrations still required. A deterministic Python rules layer is not a trained educational model.
+
+## 1. Design principle
+
+Academy is a teaching system, not a course catalogue. Every learner-facing technical term must be either:
+1. already in the learner's demonstrated vocabulary,
+2. defined in plain language before use, or
+3. explicitly marked as an advanced term with its prerequisite explanation.
+
+The backend is the source of truth for curriculum, lesson generation contracts, question generation, submissions, assessment evidence, performance history and coaching. The browser renders these results; it must not invent scores or mastery.
+
+## 2. Logical architecture
+
+```text
+                    Learner / Web & Mobile UI
+                              |
+                       Academy API Gateway
+                              |
+            Identity, ownership, consent, rate limits
+                              |
+                   Orchestration / Job Queue
+                              |
+   +--------------------------+---------------------------+
+   |                          |                           |
+Curriculum Intelligence  Teaching Intelligence     Knowledge Intelligence
+   |                          |                           |
+Concept graph + DAG       Vocabulary/prerequisites   Source ingestion
+Prerequisite resolver     Explanation planner        Retrieval + citations
+Progression planner       Analogy/example planner     Provenance checks
+   |                          |                           |
+   +--------------------------+---------------------------+
+                              |
+                 Practice & Assignment Intelligence
+                              |
+       Question bank / variants / rubric / project briefs
+                              |
+                    Assessment Intelligence
+                              |
+       Evidence adapters -> modality analyzers -> rubric evaluator
+                              |
+               Learner Skill & Evidence Model
+                              |
+             Adaptive Learning + Performance Coach
+                              |
+         Trends, remediation, praise/accountability feedback
+                              |
+                 Analytics & learner dashboard
+```
+
+## 3. Shared learner and skill model
+
+Store evidence per learner and concept, not just course completion:
+- concept ID, skill ID, prerequisite IDs and target proficiency;
+- evidence type (MCQ, written response, code, diagram, image, audio, video, project);
+- rubric dimension scores, confidence, reviewer/model provenance and timestamps;
+- attempts, difficulty, hints used, time and delayed-retention checks;
+- misconception tags and remediation outcomes.
+
+A lesson viewed or marked complete is activity evidence only. A single MCQ score is narrow evidence. Mastery requires multiple independent evidence types and transfer to a changed problem.
+
+## 4. Seven cooperating engines
+
+### Curriculum Intelligence
+Owns explicit domain IDs, concept IDs, prerequisite edges, course maps and progression. Graph edges mean prerequisite -> dependent. Validate unknown nodes, self-dependencies and cycles before publishing. Use topological ordering (O(V+E)) to produce a safe sequence.
+
+### Teaching Intelligence
+For each concept: learner goal -> vocabulary audit -> prerequisite check -> plain-language mental model -> technical definition -> mechanism -> worked example -> counterexample -> boundaries/trade-offs -> retrieval check -> recap. Each technical term has a learner-friendly definition, why it matters and prerequisites. Analogy limits must be stated; analogies never replace the formal definition.
+
+### Practice Intelligence
+Build questions from concept IDs and misconception IDs. Require one defensible key, plausible distractors, rationale for every option, difficulty calibration and duplicate/ambiguity checks. Mix retrieval, trace, diagnose, predict, design and transfer tasks. Do not generate near-identical MCQs to inflate question counts.
+
+### Assignment Intelligence
+Generate product briefs with user/problem context, constraints, expected deliverables, acceptance tests, operational metrics and rubric. Clearly label sourced company facts versus hypothetical industry scenarios. Accept text, image, video, audio, document, code and diagram evidence through private object storage and metadata manifests.
+
+### Assessment Intelligence
+Route each evidence type to an appropriate analyzer. Text: rubric + semantic criteria. Code: static checks, tests and sandboxed execution. Diagram: structural rubric and image understanding. Image/video/audio: model-backed perception plus human review when confidence is low. Every judgement stores rubric evidence, confidence, limitations and reviewer provenance. Never claim a modality is supported until its analyzer is connected and tested.
+
+### Adaptive Learning Intelligence
+Aggregate evidence by concept, detect repeated misconceptions, recommend prerequisite remediation, adjust difficulty and schedule spaced retrieval. Use conservative confidence updates; a single quiz must not create a mastery claim.
+
+### Knowledge Intelligence
+Ingest trusted documentation and course sources, retrieve relevant passages, cite exact provenance and flag unsupported claims. Industry case studies must distinguish public source facts from constructed scenarios.
+
+## 5. Performance and coaching
+
+For comparable assessments, show current score, prior score, absolute point delta and direction. First attempt is a baseline, not a decline. Separate score trend from mastery confidence and from lesson-completion progress. Coaching should celebrate evidence-backed improvement, name declines without shame, and give a concrete recovery task. The coach must never fabricate progress or use insults.
+
+## 6. Evidence pipeline and security
+
+1. Upload through authenticated API to private object storage.
+2. Enforce size, MIME sniffing, extension allowlists, malware scanning and ownership.
+3. Store a manifest and immutable checksum; never trust client-supplied MIME alone.
+4. Dispatch to a modality-specific analyzer.
+5. Normalize extracted evidence and preserve original artifact reference.
+6. Score against versioned rubric; route low-confidence/high-impact judgements to review.
+7. Persist judgement, evidence and audit trail; expose learner-safe feedback.
+
+Video requires frame sampling and/or audio transcription. Images need OCR/vision. Archives need safe extraction limits. Code execution must remain isolated. These are separate integrations, not automatic consequences of accepting a file upload.
+
+## 7. API/service boundaries
+
+- `curriculum_service`: graph validation, prerequisite readiness, course sequencing.
+- `teaching_service`: vocabulary audit, lesson contract, concept explanations.
+- `practice_service`: question bank, variants and quality gates.
+- `assignment_service`: project briefs, rubric and evidence manifest.
+- `assessment_service`: modality adapters, scoring and review queues.
+- `learner_model_service`: skill evidence and confidence.
+- `analytics_service`: time-series comparisons and weak-area trends.
+- `coach_service`: evidence-grounded motivation and remediation.
+- `knowledge_service`: retrieval, provenance and source quality.
+
+## 8. Delivery gates
+
+A capability is complete only when API, persistence, UI, security and tests are present. The first PR implementation already has course scaffolds, provider-validated lesson generation, deterministic practice sheets, MCQ scoring and text submissions. It does **not** yet have the full graph-backed curriculum, universal media analyzers, secure project-file workflow, full reviewer console, or validated skill mastery. Those remain explicit work, not claims.
