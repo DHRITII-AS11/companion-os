@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Resource
 from app.security import require_local_access
+from app.daily_os_intelligence import emit_activity_event
 from app.integrations import publish_linkedin_text_post, publish_youtube_video, publish_instagram_image
 
 router = APIRouter(prefix="/api/v1/productivity", tags=["Workspaces & Creator Studio"])
@@ -110,14 +111,19 @@ def drafts(db: Session = Depends(get_db), _=Depends(require_local_access)):
     return [_view(row) for row in rows]
 
 @router.post("/creator/drafts")
-def draft_create(body: DraftCreate, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def draft_create(body: DraftCreate, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     payload = {**body.model_dump(), "editorial_state": "draft", "publication_state": "not_published", "revision": 1, "revisions": [], "created_at": now(), "updated_at": now()}
-    row = Resource(resource_type="content_draft", title=body.title, status="draft", payload=payload)
-    db.add(row); db.commit(); db.refresh(row)
+    row = Resource(owner_id=principal["user_id"], resource_type="content_draft", title=body.title, status="draft", payload=payload)
+    db.add(row); db.flush()
+    emit_activity_event(db, owner_id=principal["user_id"], source="creative_zone", activity_type="creative_work",
+                        action="creator_draft_created", outcome="started",
+                        evidence_ref=f"creator-draft:{row.id}:revision:1",
+                        idempotency_key=f"creator-draft:{row.id}:revision:1")
+    db.commit(); db.refresh(row)
     return _view(row)
 
 @router.patch("/creator/drafts/{draft_id}")
-def draft_update(draft_id: int, body: DraftPatch, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def draft_update(draft_id: int, body: DraftPatch, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     row = _row(db, "content_draft", draft_id)
     if row.status in {"published", "archived"}: raise HTTPException(409, "Published or archived drafts are immutable")
     data = body.model_dump(exclude_unset=True)
@@ -129,11 +135,15 @@ def draft_update(draft_id: int, body: DraftPatch, db: Session = Depends(get_db),
     if was_ready:
         row.status="review"
         row.payload={**row.payload,"editorial_state":"review","review_invalidated_at":now(),"review_invalidation_reason":"Content changed after review; a new review is required."}
+    emit_activity_event(db, owner_id=principal["user_id"], source="creative_zone", activity_type="creative_work",
+                        action="creator_draft_revision_saved", outcome="submitted",
+                        evidence_ref=f"creator-draft:{row.id}:revision:{row.payload.get('revision', 1)}",
+                        idempotency_key=f"creator-draft:{row.id}:revision:{row.payload.get('revision', 1)}")
     db.commit(); db.refresh(row)
     return _view(row)
 
 @router.post("/creator/drafts/{draft_id}/transition")
-def draft_transition(draft_id: int, body: Transition, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def draft_transition(draft_id: int, body: Transition, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     row = _row(db, "content_draft", draft_id)
     current, target = row.status, body.state
     allowed = {"draft": {"review", "archived"}, "review": {"draft", "ready", "archived"}, "ready": {"review", "archived"}, "published": {"archived"}, "archived": set()}
@@ -142,6 +152,11 @@ def draft_transition(draft_id: int, body: Transition, db: Session = Depends(get_
     if target == "ready" and not body.notes.strip(): raise HTTPException(409, "Review notes are required before marking a draft ready")
     row.status = target
     row.payload = {**row.payload, "editorial_state": target, "publication_state": "published" if target == "published" else row.payload.get("publication_state", "not_published"), "transition_notes": body.notes, "updated_at": now()}
+    outcome = {"draft": "started", "review": "submitted", "ready": "reviewed", "published": "completed", "archived": "abandoned"}[target]
+    emit_activity_event(db, owner_id=principal["user_id"], source="creative_zone", activity_type="creative_work",
+                        action=f"creator_draft_{target}", outcome=outcome,
+                        evidence_ref=f"creator-draft:{row.id}:revision:{row.payload.get('revision', 1)}",
+                        idempotency_key=f"creator-draft:{row.id}:transition:{target}:revision:{row.payload.get('revision', 1)}")
     db.commit(); db.refresh(row)
     return _view(row)
 
