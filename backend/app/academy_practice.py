@@ -31,6 +31,7 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
                 {"id": "d", "text": "Ignore assumptions and choose whichever tool is most popular."},
             ],
             "correct_option": "a",
+            "option_rationales": {"a": "Correct: explains the mechanism and its assumptions.", "b": "A single happy-path demo does not test boundaries or reliability.", "c": "Terminology alone cannot explain behaviour or justify a design.", "d": "Popularity is not evidence that a choice fits the constraints."},
             "explanation": "The best answer explains the mechanism and its assumptions rather than relying on a slogan or one successful demo.",
             "skill": domain, "concept_id": str(lesson.get("concept_id") or title.casefold().replace(" ", "-")), "misconception_id": "terminology-vs-mechanism",
         },
@@ -44,6 +45,7 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
                 {"id": "d", "text": "Skip tests because the concept was covered in the lesson."},
             ],
             "correct_option": "b",
+            "option_rationales": {"a": "Coding before understanding constraints creates avoidable rework and release risk.", "b": "Correct: define constraints and observable behaviour before implementation.", "c": "Complexity without a requirement adds cost and failure modes.", "d": "Lesson exposure does not replace tests of actual behaviour."},
             "explanation": "Engineering starts with constraints and observable behaviour; implementation follows a testable model.",
             "skill": domain,
         },
@@ -57,6 +59,7 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
                 {"id": "d", "text": "Assume the platform is unreliable without collecting evidence."},
             ],
             "correct_option": "c",
+            "option_rationales": {"a": "Removing a failing test hides evidence rather than fixing the defect.", "b": "Adding complexity without diagnosis may hide the cause and worsen maintainability.", "c": "Correct: reproduce the boundary case and inspect the mechanism and assumptions.", "d": "Blaming the platform without evidence is not a diagnosis."},
             "explanation": "A boundary failure is evidence about the model's assumptions. Reproduce it and inspect the mechanism before changing the design.",
             "skill": domain,
         },
@@ -70,6 +73,7 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
                 {"id": "d", "text": transfer},
             ],
             "correct_option": "d",
+            "option_rationales": {"a": "Repeating identical inputs measures repetition, not transfer.", "b": "Copying without explanation provides no evidence of independent reasoning.", "c": "Recalling a definition does not show application in a new context.", "d": "Correct: a changed constraint tests whether the concept generalises."},
             "explanation": "Transfer requires applying the idea after a meaningful condition changes and explaining why the result changes.",
             "skill": domain,
         },
@@ -143,6 +147,8 @@ def score_mcqs(sheet: dict, answers: dict) -> dict:
             "skill": question.get("skill"), "concept_id": question.get("concept_id"),
             "misconception_id": None if is_correct else question.get("misconception_id"),
             "explanation": question["explanation"],
+            "selected_rationale": question.get("option_rationales", {}).get(selected),
+            "correct_rationale": question.get("option_rationales", {}).get(expected),
         })
     total = len(questions)
     return {"score": correct, "total": total, "percentage": round(correct / total * 100) if total else 0, "results": results}
@@ -172,6 +178,9 @@ def validate_practice_sheet(sheet: dict) -> dict:
             warnings.append(f"{item.get('id')}: an option may be too short to be a meaningful distractor.")
         if not str(item.get("explanation", "")).strip():
             errors.append(f"{item.get('id')}: answer explanation is required.")
+        rationales = item.get("option_rationales", {})
+        if not isinstance(rationales, dict) or set(rationales) != set(option_ids) or any(len(str(value).strip()) < 12 for value in rationales.values()):
+            errors.append(f"{item.get('id')}: every option requires a meaningful rationale.")
     return {"valid": not errors, "errors": errors, "warnings": warnings,
             "question_count": len(questions), "difficulty_coverage": sorted({str(item.get("difficulty", "unknown")) for item in questions})}
 
