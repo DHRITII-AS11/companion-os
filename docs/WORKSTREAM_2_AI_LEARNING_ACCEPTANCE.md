@@ -2,7 +2,7 @@
 
 **Branch:** `feature/workstream-2-ai-learning-intelligence`  
 **Pull request:** #2 (stacked on Workstream 1)  
-**Acceptance status:** Implementation complete; automated verification in progress.
+**Acceptance status:** VERIFIED COMPLETE — all six concepts implemented and automated acceptance gates passed.
 
 ## Concept 1 — Personal AI Kernel
 
@@ -13,7 +13,7 @@
 - [x] Knowledge Library retrieval is now integrated into both deterministic and configured-model paths.
 - [x] Kernel returns source document, page and chunk provenance as `knowledge_sources`.
 - [x] Source provenance is persisted in assistant message metadata.
-- [ ] Verify new regression tests and full CI.
+- [x] Kernel/RAG integration regression tests and full CI passed.
 
 ## Concept 2 — Memory Lifecycle
 
@@ -23,7 +23,7 @@
 - [x] Local-only optional semantic embeddings; lexical BM25 fallback remains available.
 - [x] Memory Manager supports create, edit, cancel, search, refresh and delete.
 - [x] Semantic results with non-positive cosine similarity no longer become false-positive matches.
-- [ ] Verify new regression tests and full frontend build.
+- [x] Memory lifecycle regression tests and frontend production build passed.
 
 ## Concept 3 — RAG & Knowledge Intelligence
 
@@ -35,7 +35,7 @@
 - [x] Quiz answer keys are not returned to clients; attempt scores are explicitly advisory.
 - [x] Semantic retrieval now treats negative cosine similarity as no positive evidence and filters zero-score excerpts.
 - [x] Kernel can retrieve relevant Knowledge Library passages with document/page/chunk provenance.
-- [ ] Verify new regression tests and full CI.
+- [x] RAG regression tests and full CI passed.
 
 ## Concept 4 — Learner State & Skill Estimation
 
@@ -46,7 +46,7 @@
 - [x] Weakness signals and non-punitive retention refreshers are generated.
 - [x] Malformed, non-finite or out-of-range project scores cannot establish mastery.
 - [x] Malformed assessment scores are handled without crashing profile generation.
-- [ ] Verify learner intelligence regression tests.
+- [x] Learner intelligence regression tests passed.
 
 ## Concept 5 — Adaptive Learning & Recommendations
 
@@ -56,7 +56,7 @@
 - [x] Next incomplete stage is identified for each skill.
 - [x] Academy overview surfaces priority and reason, not only a generic action.
 - [x] Retention refresh requests are idempotent and do not remove XP or progress.
-- [ ] Verify recommendation ordering tests and frontend build.
+- [x] Recommendation ordering tests and frontend build passed.
 
 ## Concept 6 — Learning Academy Workflow
 
@@ -67,7 +67,7 @@
 - [x] Knowledge Library documents can create skill paths and source-grounded quizzes.
 - [x] Engineering Arena challenge assessments and reviewed project evidence feed learner intelligence.
 - [x] Activity events connect quiz submissions to the learner activity stream.
-- [ ] Verify all existing Academy and new Workstream 2 regression tests.
+- [x] Existing Academy and new Workstream 2 regression tests passed.
 
 ## Regression tests added in this workstream
 
@@ -77,13 +77,24 @@
 - Adaptive recommendations rank recent failed evidence first and explain the reason.
 - Malformed assessment/project scores cannot establish mastery.
 
-## Verification gate
+## Verification results
 
-Workstream 2 is only marked **VERIFIED** after the pull-request CI completes successfully, including:
-- backend test suite and compile checks;
-- SQLite and PostgreSQL migration integration;
-- live Docker sandbox and scanned-PDF OCR checks;
-- frontend UX/browser/accessibility tests;
-- frontend production build.
+**GitHub Actions run:** `47617098389`  
+**Verified commit:** `b957cd08a4bb70ac8b9da690187e1b16cd22cb5a`
 
-No Workstream 3 implementation is included in this branch.
+| Gate | Result |
+|---|---:|
+| Backend compile + full test suite | **246 passed, 4 skipped** |
+| SQLite migration suite | Passed as part of backend suite |
+| PostgreSQL migration integration | **5 passed** |
+| Live Docker sandbox isolation | **3 passed** |
+| Real scanned-PDF OCR | **1 passed** |
+| Frontend UX/browser/accessibility | **17 passed** |
+| UX route contract | **18 destinations passed** |
+| Frontend production build | **Passed — 3,758 modules transformed** |
+
+The run completed with overall conclusion **success**. Non-blocking dependency/deprecation and chunk-size warnings remain; there were no failed checks.
+
+## Final acceptance
+
+All six Workstream 2 concepts are **VERIFIED** on the feature branch. No Workstream 3 implementation is included in this branch. Pull request #2 remains open and unmerged, stacked on the Workstream 1 branch.
