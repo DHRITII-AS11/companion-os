@@ -438,7 +438,8 @@ def submit_quiz(quiz_id: int, body: QuizSubmitRequest, db: Session=Depends(get_d
         if not active or active.get("status")!="started": raise HTTPException(409,"Start the timed mock test before submitting answers")
         deadline=datetime.fromisoformat(active["deadline_at"])
         if datetime.now(timezone.utc)>deadline+timedelta(seconds=5):
-            row.payload={**row.payload,"active_attempt":{**active,"status":"expired","expired_at":now()}}
+            history=list(row.payload.get("attempts",[]));history.append({**active,"status":"expired","expired_at":now(),"evaluation_mode":"time-limit-expired"})
+            row.payload={**row.payload,"attempts":history[-20:],"active_attempt":None,"updated_at":now()}
             row.status="expired"
             db.commit()
             raise HTTPException(409,"Mock-test time limit has expired; start a new attempt to try again")
