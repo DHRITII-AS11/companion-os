@@ -154,7 +154,7 @@ def run_c(files: list[dict[str, str]], entrypoint: str = "main.c", stdin: str = 
         command = [docker, "run", "--rm", "--pull=never", "--cidfile", str(cidfile), "--network=none", "--read-only",
                    "--pids-limit=48", "--memory=192m", "--memory-swap=192m", "--cpus=0.5",
                    "--security-opt=no-new-privileges", "--cap-drop=ALL", "--user=65534:65534",
-                   "--tmpfs", "/tmp:rw,nosuid,size=64m,mode=1777", "--volume", f"{root}:/workspace:ro",
+                   "--tmpfs", "/tmp:rw,exec,nosuid,size=64m,mode=1777", "--volume", f"{root}:/workspace:ro",
                    "--workdir=/workspace", "gcc:13.5.0-bookworm", "sh", "-c", compile_and_run]
         safe_env = {key: os.environ[key] for key in ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY", "DOCKER_CONFIG") if key in os.environ}
         try: process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=safe_env)
