@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.models import Resource, UserIdentity
-from app.academy_content import CoursePatch, LessonCreate, create_lesson, delete_course, update_course
+from app.academy_content import (CoursePatch, LessonCreate, LessonPatch, create_lesson, delete_course, delete_lesson, update_course, update_lesson)
 from app.character_studio.service import recover_interrupted_render_jobs
 
 
@@ -26,6 +26,29 @@ def test_shared_course_is_not_mutable_or_deletable_by_a_learner():
             delete_course(shared_id, db)
         assert delete_error.value.status_code == 409
         assert db.get(Resource, shared_id).title == "Shared Academy Course"
+
+
+def test_shared_lesson_is_not_mutable_or_deletable_by_a_learner():
+    with SessionLocal() as db:
+        db.add(UserIdentity(id="shared-lesson-user", handle="shared-lesson-user", display_name="Shared Lesson User"))
+        course = Resource(owner_id=None, resource_type="course", title="Shared Course For Lesson", payload={})
+        db.add(course)
+        db.flush()
+        lesson = Resource(owner_id=None, resource_type="lesson", title="Shared Lesson",
+                          payload={"course_id": course.id, "order": 0, "version": 1})
+        db.add(lesson)
+        db.commit()
+        course_id, lesson_id = course.id, lesson.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "shared-lesson-user"
+        with pytest.raises(HTTPException) as update_error:
+            update_lesson(course_id, lesson_id, LessonPatch(title="Tampered shared lesson"), db)
+        assert update_error.value.status_code == 409
+        with pytest.raises(HTTPException) as delete_error:
+            delete_lesson(course_id, lesson_id, db)
+        assert delete_error.value.status_code == 409
+        assert db.get(Resource, lesson_id).title == "Shared Lesson"
 
 
 def test_learner_can_add_private_lesson_to_shared_course_without_mutating_catalogue():
