@@ -17,18 +17,27 @@ import DailyOS from "./components/DailyOS";
 
 type Section="Overview"|"Intelligence Hub"|"Daily OS"|"Daily"|"Academy"|"Academy Workflows"|"Engineering Lab"|"Engineering Arena"|"Creator Studio"|"Workspaces"|"Agents"|"Career & Earning"|"Growth"|"Billing"|"Companion"|"Character Studio"|"Settings"|"Theme Studio";
 const sectionSlug=(value:Section)=>value.toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-const sectionFromLocation=():Section=>{
- const slug=window.location.hash.replace(/^#\/?/,"").replace(/\/$/,"");
- return nav.find(item=>sectionSlug(item.name)===slug)?.name||"Overview";
-};
 
 type Resource={id:number;type:string;title:string;status:string;payload:any};
 const nav:{name:Section;icon:any;phase:number}[]=[
  {name:"Overview",icon:LayoutDashboard,phase:1},{name:"Intelligence Hub",icon:BrainCircuit,phase:2},{name:"Daily OS",icon:CalendarDays,phase:22},{name:"Daily",icon:CalendarDays,phase:7},{name:"Academy",icon:GraduationCap,phase:20},{name:"Academy Workflows",icon:BriefcaseBusiness,phase:17},{name:"Engineering Lab",icon:Code2,phase:8},{name:"Engineering Arena",icon:Target,phase:16},{name:"Creator Studio",icon:Video,phase:9},{name:"Workspaces",icon:FolderKanban,phase:5},{name:"Agents",icon:Bot,phase:4},{name:"Career & Earning",icon:BriefcaseBusiness,phase:17},{name:"Growth",icon:Target,phase:12},{name:"Billing",icon:CreditCard,phase:11},{name:"Companion",icon:Sparkles,phase:3},{name:"Character Studio",icon:Video,phase:15},{name:"Theme Studio",icon:Palette,phase:14},{name:"Settings",icon:ShieldCheck,phase:14}
 ];
+const sectionFromLocation=():Section=>{
+ const slug=window.location.hash.replace(/^#\/?/,"").replace(/\/$/,"");
+ return nav.find(item=>sectionSlug(item.name)===slug)?.name||"Overview";
+};
 const resourceType:Partial<Record<Section,string>>={Daily:"feed_item",Academy:"course","Engineering Lab":"challenge","Creator Studio":"content_draft",Workspaces:"workspace","Career & Earning":"opportunity",Growth:"goal"};
 
-class AppErrorBoundary extends Component<{children:ReactNode},{failed:boolean}>{\n state={failed:false};\n static getDerivedStateFromError(){return {failed:true};}\n render(){if(this.state.failed)return <main className="app-error-fallback" role="alert" aria-labelledby="app-error-title"><div><h1 id="app-error-title">This workspace view could not be rendered.</h1><p>Your saved data has not been changed. Reload the workspace to recover.</p><button className="primary-button" onClick={()=>window.location.reload()}>Reload workspace</button></div></main>;return this.props.children;}\n}\n\nexport default function App(){
+class AppErrorBoundary extends Component<{children:ReactNode},{failed:boolean}>{
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (this.state.failed) return <main className="app-error-fallback" role="alert" aria-labelledby="app-error-title"><div><h1 id="app-error-title">This workspace view could not be rendered.</h1><p>Your saved data has not been changed. Reload the workspace to recover.</p><button className="primary-button" onClick={() => window.location.reload()}>Reload workspace</button></div></main>;
+    return this.props.children;
+  }
+}
+
+export default function App(){
  const [section,setSection]=useState<Section>(()=>sectionFromLocation()),[theme,setTheme]=useState(()=>localStorage.getItem("companion-theme")||"sakura-night"),[glass,setGlass]=useState(()=>Number(localStorage.getItem("companion-glass")||72)),[ambient,setAmbient]=useState(()=>localStorage.getItem("companion-ambient")!=="off"),[items,setItems]=useState<Resource[]>([]),[stats,setStats]=useState<any>(null),[phases,setPhases]=useState<any[]>([]),[error,setError]=useState(""),[notice,setNotice]=useState(""),[loading,setLoading]=useState(false);
  const [chat,setChat]=useState<any[]>([{role:"assistant",content:"Welcome back. What skill, project or career outcome should we move forward today?"}]),[chatInput,setChatInput]=useState(""),[conversationId,setConversationId]=useState<number>();
  const [missionTitle,setMissionTitle]=useState(""),[objective,setObjective]=useState(""),[lesson,setLesson]=useState(""),[draft,setDraft]=useState(""),[platform,setPlatform]=useState("LinkedIn"),[goal,setGoal]=useState(""),[reminder,setReminder]=useState(""),[due,setDue]=useState(""),[done,setDone]=useState<number[]>([]);
