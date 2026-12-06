@@ -40,6 +40,8 @@ def issue_principal_token(user_id: str, *, now: int | None = None, ttl_seconds: 
 
 
 def verify_principal_token(token: str, *, now: int | None = None) -> dict:
+    if len(settings.principal_token_secret) < 32:
+        raise HTTPException(status_code=503, detail="Principal authentication is not configured")
     try:
         header_part, payload_part, signature_part = token.split(".")
         signing_input = f"{header_part}.{payload_part}".encode("ascii")
@@ -57,15 +59,23 @@ def verify_principal_token(token: str, *, now: int | None = None) -> dict:
             raise ValueError("Invalid subject")
         if any(type(claims.get(key)) is not int for key in ("iat", "nbf", "exp")):
             raise ValueError("Invalid temporal claims")
-        if claims["iat"] > current + 30 or claims["nbf"] > current or claims["exp"] <= current or claims["exp"] <= claims["iat"]:
-            raise ValueError("Expired or not-yet-valid token")
+        if (
+            claims["iat"] > current + 30
+            or claims["nbf"] > current
+            or claims["exp"] <= current
+            or claims["exp"] <= claims["iat"]
+            or claims["exp"] - claims["iat"] > 2_592_000
+            or claims["nbf"] < claims["iat"] - 30
+            or claims["nbf"] >= claims["exp"]
+        ):
+            raise ValueError("Expired, overlong or not-yet-valid token")
         return claims
     except (ValueError, TypeError, KeyError, json.JSONDecodeError, UnicodeDecodeError, binascii.Error) as exc:
         raise HTTPException(status_code=401, detail="Invalid or expired bearer token") from exc
 
 
 def require_local_access(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
-    if not authorization and not settings.api_token and settings.environment.lower() != "production":
+    if not authorization and not settings.api_token and settings.environment.lower() in {"development", "test"}:
         principal_id = "local"
     elif not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
