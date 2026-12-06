@@ -127,8 +127,8 @@ Small files are stored inline as base64 in the Resource JSON payload. This is a 
 - Text/code: UTF-8 extraction and configured structured model rubric analysis.
 - PDF/DOCX: document text extraction followed by rubric analysis.
 - Images: configured vision-capable OpenAI-compatible model analysis.
-- Audio: currently accepted and stored; transcription is not yet integrated.
-- Video: currently accepted and stored; frame sampling/vision analysis is not yet integrated.
+- Audio: accepted and transcribed through the configured OpenAI-compatible speech transcription endpoint; rubric analysis evaluates transcript content only.
+- Video: accepted, sampled into up to six frames with FFmpeg and analysed with a configured vision model; audio and unsampled moments are not assessed.
 - If a provider is absent, the system returns an explicit awaiting-model status rather than inventing a judgement.
 
 ### Instructor review
