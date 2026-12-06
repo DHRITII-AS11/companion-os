@@ -745,7 +745,7 @@ def _adaptive_schedule_plan(db: Session, owner_id: str, horizon_days: int = 7) -
             templates.append({
                 "action_type": "targeted_practice", "title": f"Strengthen {skill}",
                 "estimated_minutes": min(30, max(15, budget // 3)),
-                "skill_tags": [skill],
+                "skill_tags": [skill], "ranking_score": 90,
                 "reason": "Repeated scored evidence identifies this skill as a current bottleneck."
             })
         elif gap in {"insufficient_evidence", "review_due"}:
@@ -753,17 +753,29 @@ def _adaptive_schedule_plan(db: Session, owner_id: str, horizon_days: int = 7) -
                 "action_type": "diagnostic" if gap == "insufficient_evidence" else "revision",
                 "title": f"{'Check your understanding of' if gap == 'insufficient_evidence' else 'Review'} {skill}",
                 "estimated_minutes": min(20, max(15, budget // 4)),
-                "skill_tags": [skill],
+                "skill_tags": [skill], "ranking_score": 68 if gap == "review_due" else 58,
                 "reason": "The available evidence is insufficient or stale; reassess before increasing difficulty."
             })
     for goal in goals:
         payload = goal.payload or {}
+        priority = {"low": 42, "normal": 52, "high": 64, "critical": 76}.get(payload.get("priority", "normal"), 52)
+        deadline = payload.get("target_date")
+        if deadline:
+            try:
+                due = datetime.fromisoformat(str(deadline).replace("Z", "+00:00"))
+                if due.tzinfo is None:
+                    due = due.replace(tzinfo=timezone.utc)
+                days_left = (due - utc_now()).total_seconds() / 86400
+                priority += 20 if days_left <= 3 else 14 if days_left <= 7 else 8 if days_left <= 21 else 0
+            except ValueError:
+                pass
         templates.append({
             "action_type": "goal_progress", "title": f"Advance: {goal.title}",
             "estimated_minutes": min(45, max(15, budget // 2)),
-            "skill_tags": payload.get("skill_tags", []),
-            "reason": "This session advances an active learner-defined goal."
+            "skill_tags": payload.get("skill_tags", []), "ranking_score": priority,
+            "reason": "This session advances an active learner-defined goal, ranked by priority and deadline."
         })
+    templates.sort(key=lambda item: -item.get("ranking_score", 50))
     if not templates:
         templates.append({
             "action_type": "baseline_diagnostic", "title": "Complete a short baseline activity",
@@ -801,11 +813,16 @@ def _adaptive_schedule_plan(db: Session, owner_id: str, horizon_days: int = 7) -
             "available_minutes": budget, "planned_minutes": budget - remaining,
             "blocks": blocks,
         })
+    planned = sum(day["planned_minutes"] for day in days)
+    capacity = len(days) * budget
     return {
         "configured": True, "generated_at": iso_now(), "timezone": "UTC",
         "horizon_days": horizon_days, "daily_capacity_minutes": budget,
         "scheduled_days": len(days), "days": days,
-        "planning_policy": "Evidence-ranked, goal-aligned, capacity-bounded; unused time is intentionally left free.",
+        "planned_minutes": planned, "available_capacity_minutes": capacity,
+        "capacity_utilization": round(planned / capacity, 3) if capacity else 0,
+        "deferred_items": [],
+        "planning_policy": "Evidence severity, goal priority and deadline urgency are ranked within daily capacity; unused time is intentionally left free.",
     }
 
 
@@ -847,6 +864,9 @@ def schedule_item_feedback(schedule_id: int, item_id: str, body: ScheduleItemFee
             break
     if found is None:
         raise HTTPException(status_code=404, detail="Scheduled item not found")
+    if found.get("status") == body.feedback:
+        return {"schedule_id": schedule_id, "item_id": item_id, "feedback": body.feedback,
+                "schedule": plan, "idempotent": True}
     if body.feedback == "missed":
         source_day["blocks"] = [b for b in source_day["blocks"] if b.get("id") != item_id]
         moved = False
@@ -864,7 +884,9 @@ def schedule_item_feedback(schedule_id: int, item_id: str, body: ScheduleItemFee
                 break
         if not moved:
             found["status"] = "deferred"
-            source_day["blocks"].append(found)
+            deferred = list(plan.get("deferred_items", []))
+            deferred.append({**found, "deferred_at": iso_now(), "reason": "No remaining day has enough free capacity."})
+            plan["deferred_items"] = deferred[-100:]
     else:
         found["status"] = body.feedback
         if body.feedback == "completed":
