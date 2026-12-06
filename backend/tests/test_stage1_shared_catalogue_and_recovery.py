@@ -57,6 +57,9 @@ def test_interrupted_render_recovery_is_scoped_and_can_recover_each_principal():
         db.add_all([
             UserIdentity(id="render-alpha", handle="render-alpha", display_name="Render Alpha"),
             UserIdentity(id="render-beta", handle="render-beta", display_name="Render Beta"),
+        ])
+        db.commit()
+        db.add_all([
             Resource(owner_id="render-alpha", resource_type="media_job", title="Alpha render", status="running", payload={"project_id": 1}),
             Resource(owner_id="render-beta", resource_type="media_job", title="Beta render", status="running", payload={"project_id": 2}),
         ])
