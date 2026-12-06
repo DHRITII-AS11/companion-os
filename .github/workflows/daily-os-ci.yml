@@ -52,7 +52,7 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements-dev.txt
       - name: Install backend dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
       - name: Compile backend
@@ -75,13 +75,13 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./ci_test.db
           SCHEDULER_ENABLED: "false"
-        run: python -m pytest -q
+        run: python -m pytest -q -rs
       - name: Run PostgreSQL migration integration suite
         env:
           DATABASE_URL: sqlite:///./ci_test.db
           TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
           SCHEDULER_ENABLED: "false"
-        run: python -m pytest -q tests/test_daily_os_migrations.py
+        run: python -m pytest -q -rs tests/test_daily_os_migrations.py
 
   frontend-build:
     runs-on: ubuntu-24.04
