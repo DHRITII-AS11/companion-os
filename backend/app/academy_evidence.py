@@ -119,9 +119,10 @@ def evidence_file(evidence_id:int,db:Session=Depends(get_db),principal=Depends(r
         if row is None: raise HTTPException(404,"Evidence not found.")
         try: raw=base64.b64decode(row.payload["blob_base64"],validate=True)
         except Exception: raise HTTPException(410,"Stored evidence bytes are unavailable.")
+        safe_ext=os.path.splitext(row.payload.get("filename",""))[1].lower()
         return Response(content=raw,media_type=row.payload.get("mime_type","application/octet-stream"),
-            headers={"Content-Disposition":f'attachment; filename="{row.payload.get("filename","evidence").replace(chr(34),"")}"',
-                     "Cache-Control":"private, no-store"})
+            headers={"Content-Disposition":f'attachment; filename="academy-evidence-{row.id}{safe_ext}"',
+                     "Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
 class ReviewInput(BaseModel):
     judgement:str=Field(pattern=r"^(meets|partially_meets|does_not_meet|insufficient_evidence)$")
     dimension_scores:dict[str,int]=Field(default_factory=dict)
