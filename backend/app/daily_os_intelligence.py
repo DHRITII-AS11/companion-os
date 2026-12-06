@@ -617,7 +617,7 @@ def _rank_recommendations(db: Session, owner_id: str = "local") -> list[dict]:
             "title": "Complete a short baseline activity",
             "description": "Try a beginner-friendly lesson or diagnostic challenge in one of your selected interests.",
             "reason": "There is not enough observed activity or scored evidence to infer current skill level.",
-            "estimated_minutes": min(20, budget), "confidence": "low", "ranking_score": 86,
+            "estimated_minutes": min(20, budget), "confidence": "low", "ranking_score": 80,
             "explanation": {"signals": ["limited_activity_evidence"], "tradeoff": "A diagnostic is more useful than assuming proficiency from declared interests."},
             "requires_user_confirmation": True,
         })
@@ -871,7 +871,7 @@ def schedule_item_feedback(schedule_id: int, item_id: str, body: ScheduleItemFee
     for day in days:
         for block in day.get("blocks", []):
             if block.get("id") == item_id:
-                found, source_day = dict(block), day
+                found, source_day = block, day
                 break
         if found:
             break
