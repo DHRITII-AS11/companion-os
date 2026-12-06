@@ -32,7 +32,7 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
             ],
             "correct_option": "a",
             "explanation": "The best answer explains the mechanism and its assumptions rather than relying on a slogan or one successful demo.",
-            "skill": domain,
+            "skill": domain, "concept_id": str(lesson.get("concept_id") or title.casefold().replace(" ", "-")), "misconception_id": "terminology-vs-mechanism",
         },
         {
             "id": "mcq-02", "type": "mcq", "difficulty": "intermediate",
@@ -125,7 +125,54 @@ def score_mcqs(sheet: dict, answers: dict) -> dict:
         results.append({
             "question_id": question["id"], "selected_option": selected or None,
             "correct_option": expected, "is_correct": is_correct,
+            "skill": question.get("skill"), "concept_id": question.get("concept_id"),
+            "misconception_id": None if is_correct else question.get("misconception_id"),
             "explanation": question["explanation"],
         })
     total = len(questions)
     return {"score": correct, "total": total, "percentage": round(correct / total * 100) if total else 0, "results": results}
+
+
+
+def validate_practice_sheet(sheet: dict) -> dict:
+    """Deterministic question-quality gates before a sheet is served."""
+    errors = []
+    warnings = []
+    questions = sheet.get("mcqs", [])
+    ids = [item.get("id") for item in questions]
+    if len(ids) != len(set(ids)):
+        errors.append("Question IDs must be unique.")
+    if not questions:
+        errors.append("A practice sheet must contain at least one MCQ.")
+    for item in questions:
+        options = item.get("options", [])
+        option_ids = [option.get("id") for option in options]
+        if len(options) != 4 or len(option_ids) != len(set(option_ids)):
+            errors.append(f"{item.get('id')}: exactly four uniquely identified options are required.")
+        if sum(option == item.get("correct_option") for option in option_ids) != 1:
+            errors.append(f"{item.get('id')}: exactly one defensible correct option is required.")
+        if len({str(option.get("text", "")).strip().casefold() for option in options}) != len(options):
+            errors.append(f"{item.get('id')}: duplicate option text detected.")
+        if any(len(str(option.get("text", "")).strip()) < 8 for option in options):
+            warnings.append(f"{item.get('id')}: an option may be too short to be a meaningful distractor.")
+        if not str(item.get("explanation", "")).strip():
+            errors.append(f"{item.get('id')}: answer explanation is required.")
+    return {"valid": not errors, "errors": errors, "warnings": warnings,
+            "question_count": len(questions), "difficulty_coverage": sorted({str(item.get("difficulty", "unknown")) for item in questions})}
+
+
+def adaptive_remediation(sheet: dict, scored: dict) -> dict:
+    """Turn wrong-answer evidence into targeted next steps, not a mastery claim."""
+    wrong = [item for item in scored.get("results", []) if not item.get("is_correct")]
+    missed = list(dict.fromkeys(item.get("concept_id") or item.get("skill") or "core concept" for item in wrong))
+    misconception_ids = list(dict.fromkeys(item.get("misconception_id") for item in wrong if item.get("misconception_id")))
+    if not wrong:
+        return {"status": "no_missed_mcqs", "weak_concepts": [],
+                "next_steps": ["Try a new transfer scenario with changed constraints."],
+                "mastery_claim": False}
+    return {"status": "targeted_revision_recommended", "weak_concepts": missed,
+            "misconception_ids": misconception_ids,
+            "next_steps": ["Re-read the lesson explanation for: " + ", ".join(missed),
+                           "Explain the mechanism without using the original example.",
+                           "Attempt a fresh question set with a changed scenario."],
+            "mastery_claim": False}
