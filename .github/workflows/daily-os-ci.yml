@@ -2,7 +2,7 @@ name: Daily OS backend CI
 
 on:
   push:
-    branches: [import/companion-os-source, feature/workstream-1-ux-completion]
+    branches: [main, import/companion-os-source, feature/workstream-1-ux-completion]
     paths:
       - "backend/**"
       - "frontend/**"
