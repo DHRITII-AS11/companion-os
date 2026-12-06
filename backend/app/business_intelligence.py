@@ -264,7 +264,6 @@ def business_usage(db: Session = Depends(get_db), principal=Depends(require_loca
 @router.put("/subscriptions/{subscription_id}/usage-limits")
 def update_subscription_usage_limits(subscription_id: str, body: UsageLimitsInput,
                                      db: Session = Depends(get_db), principal=Depends(require_local_access)):
-    row = db.scalar(select(Resource).where(Resource.resource_type == "payment_subscription"))
     # Resource owner scoping is applied by the request session; compare provider ID
     # only after tenant filtering so one tenant cannot edit another tenant's limits.
     rows = db.scalars(select(Resource).where(Resource.resource_type == "payment_subscription")).all()
