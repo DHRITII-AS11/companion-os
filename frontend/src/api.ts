@@ -18,7 +18,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      const error = new Error(body.detail || `Request failed (${response.status})`);
+      const detail = body.detail;
+      const message = typeof detail === "string" ? detail : (detail?.message || (detail ? JSON.stringify(detail) : `Request failed (${response.status})`));
+      const error = new Error(message);
       (error as any).status = response.status;
       (error as any).requestId = response.headers.get("X-Request-ID");
       throw error;
