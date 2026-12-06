@@ -568,77 +568,124 @@ def learner_state(days: int = Query(default=90, ge=7, le=365), db: Session = Dep
     return build_learner_state(db, days, principal["user_id"])
 
 
-def _recommend_next(db: Session, owner_id: str = "local") -> dict:
+def _rank_recommendations(db: Session, owner_id: str = "local") -> list[dict]:
+    """Rank candidate actions using evidence severity, goal priority, deadline and capacity."""
     profile_row = _profile(db, owner_id)
     profile = profile_row.payload if profile_row else {}
-    state = build_learner_state(db, owner_id=owner_id)
-    goals = db.scalars(
-        select(Resource).where(Resource.resource_type == "learner_goal", Resource.owner_id == owner_id, Resource.status == "active").order_by(Resource.updated_at.asc())
-    ).all()
-
     if not profile.get("configured"):
-        return {
+        return [{
             "action_type": "configure_profile",
             "title": "Tell Companion OS what you want to achieve",
             "description": "Set your interests, current experience and realistic daily availability before a personalized plan is created.",
-            "reason": "The system does not yet have enough declared intent to prioritize activities responsibly.",
-            "estimated_minutes": 5,
-            "confidence": "high",
+            "reason": "Declared intent and capacity are required before personalization.",
+            "estimated_minutes": 5, "confidence": "high", "ranking_score": 100,
+            "explanation": {"signals": ["profile_missing"], "tradeoff": "A short setup step prevents poorly targeted recommendations."},
             "requires_user_confirmation": True,
-        }
-
+        }]
+    goals = db.scalars(select(Resource).where(
+        Resource.resource_type == "learner_goal", Resource.owner_id == owner_id,
+        Resource.status == "active"
+    ).order_by(Resource.updated_at.asc())).all()
     if not goals:
-        return {
+        return [{
             "action_type": "define_goal",
             "title": "Choose one meaningful learning or development goal",
             "description": "Start with one outcome you care about. Companion OS can then break it into skills and activities.",
-            "reason": "Recommendations need a direction; interests alone are not a measurable objective.",
-            "estimated_minutes": 5,
-            "confidence": "high",
+            "reason": "Interests alone are not a measurable objective.",
+            "estimated_minutes": 5, "confidence": "high", "ranking_score": 100,
+            "explanation": {"signals": ["no_active_goal"], "tradeoff": "A goal is needed to align the next learning action."},
             "requires_user_confirmation": True,
-        }
+        }]
 
-    skill_gaps = [
-        (tag, info) for tag, info in state["skills"].items()
-        if info.get("knowledge_gap") in {"needs_support", "review_due"}
-    ]
-    if skill_gaps:
-        tag, info = sorted(skill_gaps, key=lambda item: (item[1]["average_assessment_score"], -item[1]["assessment_count"]))[0]
-        return {
-            "action_type": "targeted_practice",
-            "title": f"Strengthen {tag}",
-            "description": f"Complete a short targeted practice set, then reassess the concept. Current evidence shows an average score of {info['average_assessment_score']}% across {info['assessment_count']} assessments.",
-            "reason": "Repeated scored evidence indicates this skill is currently a learning bottleneck.",
-            "skill_tags": [tag],
-            "estimated_minutes": min(30, max(15, profile.get("available_minutes_per_day", 90) // 3)),
-            "confidence": info["confidence"],
-            "requires_user_confirmation": True,
-        }
-
+    state = build_learner_state(db, owner_id=owner_id)
+    budget = max(15, min(960, int(profile.get("available_minutes_per_day", 90))))
+    candidates: list[dict] = []
     if state["event_count"] < 5:
-        return {
+        candidates.append({
             "action_type": "baseline_diagnostic",
             "title": "Complete a short baseline activity",
-            "description": "Try a beginner-friendly lesson or diagnostic challenge in one of your selected interests. This gives the system evidence to personalize future recommendations.",
-            "reason": "There is not enough observed participation or assessment evidence to infer your current skill level.",
-            "estimated_minutes": 20,
-            "confidence": "low",
+            "description": "Try a beginner-friendly lesson or diagnostic challenge in one of your selected interests.",
+            "reason": "There is not enough observed activity or scored evidence to infer current skill level.",
+            "estimated_minutes": min(20, budget), "confidence": "low", "ranking_score": 86,
+            "explanation": {"signals": ["limited_activity_evidence"], "tradeoff": "A diagnostic is more useful than assuming proficiency from declared interests."},
             "requires_user_confirmation": True,
+        })
+
+    for tag, info in state["skills"].items():
+        gap = info.get("knowledge_gap")
+        if gap not in {"needs_support", "review_due", "insufficient_evidence"}:
+            continue
+        if gap == "needs_support":
+            score = 95 - min(20, float(info.get("average_assessment_score") or 0) / 5)
+            action, title = "targeted_practice", f"Strengthen {tag}"
+            description = f"Complete targeted practice, then reassess. Current mean: {info['average_assessment_score']}% across {info['assessment_count']} scored assessments."
+            reason = "Repeated low assessment results identify this skill as a current learning bottleneck."
+        elif gap == "review_due":
+            score = 72
+            action, title = "revision", f"Refresh {tag}"
+            description = f"Use a short spaced-retrieval session, then verify retention with a fresh assessment."
+            reason = "The last scored evidence is stale; retrieval practice is preferable to assuming retained mastery."
+        else:
+            score = 60
+            action, title = "diagnostic", f"Check your understanding of {tag}"
+            description = "Complete a short diagnostic before increasing difficulty."
+            reason = "There is not enough repeated scored evidence to estimate this skill reliably."
+        candidates.append({
+            "action_type": action, "title": title, "description": description, "reason": reason,
+            "skill_tags": [tag], "estimated_minutes": min(30, max(15, budget // 3)),
+            "confidence": info.get("confidence", "low"), "ranking_score": round(score, 2),
+            "explanation": {"signals": [gap, f"{info.get('assessment_count', 0)} scored assessments"],
+                            "mastery_estimate": info.get("mastery_estimate"),
+                            "tradeoff": "Evidence quality and recency are prioritized over activity volume."},
+            "requires_user_confirmation": True,
+        })
+
+    priority_weight = {"low": 42, "normal": 52, "high": 64, "critical": 76}
+    now = utc_now()
+    for goal in goals:
+        payload = goal.payload or {}
+        score = float(priority_weight.get(payload.get("priority", "normal"), 52))
+        deadline = payload.get("target_date")
+        deadline_days = None
+        if deadline:
+            try:
+                due = datetime.fromisoformat(str(deadline).replace("Z", "+00:00"))
+                if due.tzinfo is None:
+                    due = due.replace(tzinfo=timezone.utc)
+                deadline_days = (due - now).total_seconds() / 86400
+                score += 20 if deadline_days <= 3 else 14 if deadline_days <= 7 else 8 if deadline_days <= 21 else 0
+            except ValueError:
+                deadline_days = None
+        tags = payload.get("skill_tags", [])
+        candidates.append({
+            "action_type": "goal_progress", "title": f"Make progress on: {goal.title}",
+            "description": payload.get("description") or "Choose the next small activity that advances this goal.",
+            "reason": "This action advances an active learner-defined goal and respects its declared priority and deadline.",
+            "skill_tags": tags, "estimated_minutes": min(45, budget),
+            "confidence": "moderate" if state["data_quality"] == "established" else "low",
+            "ranking_score": round(score, 2),
+            "explanation": {"signals": [f"goal_priority:{payload.get('priority', 'normal')}"],
+                            "deadline_days": round(deadline_days, 1) if deadline_days is not None else None,
+                            "tradeoff": "Goal urgency is balanced against current evidence-based skill gaps."},
+            "requires_user_confirmation": True,
+        })
+
+    candidates.sort(key=lambda item: (-item["ranking_score"], item["estimated_minutes"], item["title"]))
+    for index, candidate in enumerate(candidates):
+        candidate["rank"] = index + 1
+    return candidates
+
+
+def _recommend_next(db: Session, owner_id: str = "local") -> dict:
+    ranked = _rank_recommendations(db, owner_id)
+    if not ranked:
+        return {
+            "action_type": "baseline_diagnostic", "title": "Complete a short baseline activity",
+            "description": "Collect initial evidence before making stronger recommendations.",
+            "reason": "There are no ranked actions yet.", "estimated_minutes": 20,
+            "confidence": "low", "requires_user_confirmation": True,
         }
-
-    goal = goals[0]
-    tags = (goal.payload or {}).get("skill_tags", [])
-    return {
-        "action_type": "goal_progress",
-        "title": f"Make progress on: {goal.title}",
-        "description": (goal.payload or {}).get("description") or "Choose the next small activity that advances this goal.",
-        "reason": "This action is aligned with your active goal and current learner profile. The system will refine the activity as more assessment evidence arrives.",
-        "skill_tags": tags,
-        "estimated_minutes": min(45, profile.get("available_minutes_per_day", 90)),
-        "confidence": "low" if state["data_quality"] != "established" else "moderate",
-        "requires_user_confirmation": True,
-    }
-
+    return ranked[0]
 
 @router.get("/next-action")
 def next_action(db: Session = Depends(get_db), principal=Depends(require_local_access)):
