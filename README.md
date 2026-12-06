@@ -86,7 +86,7 @@ External capabilities are intentionally credential- and runtime-gated.
 
 - **Docker:** Engineering Arena/Lab execution needs the supported Docker images. Missing Docker must fail closed; never enable a host-execution fallback.
 - **AI provider:** set `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` on the backend to enable model-assisted chat/tutoring/typed agent artifacts. Deterministic local behavior remains available without a provider.
-- **OAuth:** GitHub, Google/YouTube, LinkedIn and Meta/Instagram require provider applications, HTTPS callback URLs, `OAUTH_STATE_SECRET` and a valid Fernet `TOKEN_ENCRYPTION_KEY`. Provider app review and scopes are external prerequisites.
+- **OAuth:** GitHub, Google/YouTube, LinkedIn and Meta/Instagram require provider applications, HTTPS callback URLs, `OAUTH_STATE_SECRET` and a valid Fernet `TOKEN_ENCRYPTION_KEY`. The UI supports reconnect and local credential removal; remote grants must be revoked separately in provider account settings. Provider app review and scopes are external prerequisites.
 - **Razorpay:** configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`; test orders, subscriptions, refunds and webhook reconciliation in provider test mode before live use.
 - **Character Studio:** Blender 4.x, FFmpeg, eSpeak NG/Piper and Montreal Forced Aligner are optional target-machine dependencies for the corresponding model, speech, render and forced-alignment workflows. The procedural avatar is a fallback; the Blender generator produces a starter asset, not a final bespoke character.
 - **Local retrieval:** optional SentenceTransformer retrieval requires model weights already present on disk. The application does not download model weights automatically.
