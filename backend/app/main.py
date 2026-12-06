@@ -687,6 +687,18 @@ async def razorpay_webhook(request:Request,db:Session=Depends(get_db)):
             "current_start":subscription_entity.get("current_start"),"current_end":subscription_entity.get("current_end"),
             "charge_at":subscription_entity.get("charge_at"),"paid_count":subscription_entity.get("paid_count"),
             "remaining_count":subscription_entity.get("remaining_count"),"webhook_event_id":event_id}
+        if event_type == "subscription.charged" and payment_id and int(entity.get("amount", 0) or 0) > 0:
+            currency = str(entity.get("currency", "INR")).upper()
+            if len(currency) == 3 and subscription_row.owner_id:
+                ledger = db.scalar(select(BusinessLedgerEntry).where(
+                    BusinessLedgerEntry.source == "razorpay_subscription",
+                    BusinessLedgerEntry.external_ref == payment_id))
+                if not ledger:
+                    db.add(BusinessLedgerEntry(owner_id=subscription_row.owner_id, entry_type="income",
+                        amount_minor=int(entity["amount"]), currency=currency, category="subscription",
+                        description="Subscription charge " + str(subscription_id),
+                        source="razorpay_subscription", external_ref=payment_id,
+                        occurred_at=datetime.now(timezone.utc)))
     refund_payload=event["payload"].get("refund",{})
     refund_entity=refund_payload.get("entity",{}) if isinstance(refund_payload,dict) else {}
     if not isinstance(refund_entity,dict): refund_entity={}
