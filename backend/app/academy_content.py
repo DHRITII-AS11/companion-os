@@ -14,6 +14,7 @@ from app.daily_os_intelligence import emit_activity_event
 from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt, vocabulary_cards, audit_vocabulary_coverage, enrich_vocabulary_cards
 from app.academy_curriculum import course_blueprint
 from app.academy_practice import build_practice_sheet, score_mcqs, validate_practice_sheet, adaptive_remediation
+from app.academy_graph import prerequisite_status
 
 router = APIRouter(prefix="/api/v1/academy/courses", tags=["Academy Course Repository"])
 
@@ -425,6 +426,82 @@ def list_lesson_assessments(course_id: int, lesson_id: int, db: Session = Depend
     return [{"id": row.id, "status": row.status, "mcq": row.payload.get("mcq"),
              "review_status": row.payload.get("review_status"), "submitted_at": row.payload.get("submitted_at")}
             for row in rows if row.payload.get("course_id") == course_id and row.payload.get("lesson_id") == lesson_id]
+
+
+@router.get("/{course_id}/curriculum/readiness")
+def curriculum_readiness(course_id: int, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    """Return evidence-backed prerequisite readiness without blocking free exploration."""
+    course = course_row(db, course_id)
+    graph = (course.payload or {}).get("curriculum", {}).get("concept_graph", {})
+    concepts = graph.get("concepts", [])
+    dependencies = graph.get("dependencies", [])
+    if not graph or not graph.get("validation", {}).get("valid"):
+        raise HTTPException(409, "This course does not have a validated prerequisite graph.")
+    lesson_by_concept = {item.payload.get("concept_id"): item for item in lessons_for(db, course_id)
+                         if item.payload.get("concept_id")}
+    rows = db.scalars(select(Resource).where(
+        Resource.owner_id == principal["user_id"],
+        Resource.resource_type.in_(("academy_assessment_submission", "academy_homework_evidence")),
+    ).order_by(Resource.created_at.desc())).all()
+    evidence_by_lesson: dict[int, dict[str, Any]] = {}
+    for row in rows:
+        payload = row.payload or {}
+        if payload.get("course_id") != course_id:
+            continue
+        lesson_id = payload.get("lesson_id")
+        item = evidence_by_lesson.setdefault(lesson_id, {"mcq_pass": False, "reviewed_meets": False, "evidence_types": set()})
+        if row.resource_type == "academy_assessment_submission":
+            mcq = payload.get("mcq") or {}
+            if isinstance(mcq.get("percentage"), (int, float)) and mcq["percentage"] >= 80:
+                item["mcq_pass"] = True
+                item["evidence_types"].add("mcq")
+            review = payload.get("review") or {}
+            if review.get("judgement") == "meets":
+                item["reviewed_meets"] = True
+                if payload.get("written_answers"): item["evidence_types"].add("reviewed_written")
+                if payload.get("homework_submissions"): item["evidence_types"].add("reviewed_text_homework")
+        else:
+            review = payload.get("review") or {}
+            if review.get("judgement") == "meets":
+                item["reviewed_meets"] = True
+                item["evidence_types"].add("reviewed_file_artifact")
+    demonstrated = set()
+    evidence_by_concept = {}
+    for concept_id, lesson in lesson_by_concept.items():
+        evidence = evidence_by_lesson.get(lesson.id, {})
+        # A quiz alone is insufficient: require a reviewed non-MCQ artifact too.
+        passed = bool(evidence.get("mcq_pass") and evidence.get("reviewed_meets")
+                      and any(value.startswith("reviewed_") for value in evidence.get("evidence_types", set())))
+        if passed:
+            demonstrated.add(concept_id)
+        evidence_by_concept[concept_id] = {
+            "lesson_id": lesson.id, "demonstrated": passed,
+            "evidence_types": sorted(evidence.get("evidence_types", set())),
+            "rule": "MCQ >= 80% plus instructor-reviewed artifact judged meets; conservative progression signal, not mastery.",
+        }
+    nodes = []
+    for concept in concepts:
+        concept_id = concept["id"]
+        if concept.get("kind") == "external_entry_requirement":
+            nodes.append({**concept, "status": "diagnostic_required", "demonstrated": False,
+                          "ready_for_study": True, "ready_for_independent_assessment": False,
+                          "message": "This entry requirement is not yet assessed inside this course. Review it or complete a diagnostic."})
+            continue
+        readiness = prerequisite_status(concept_id, dependencies, demonstrated)
+        evidence = evidence_by_concept.get(concept_id, {})
+        missing_internal = [item for item in readiness["missing"]
+                            if next((node.get("kind") for node in concepts if node["id"] == item), None) != "external_entry_requirement"]
+        missing_external = [item for item in readiness["missing"] if item not in missing_internal]
+        nodes.append({**concept, "status": "demonstrated" if evidence.get("demonstrated") else "in_progress",
+                      "demonstrated": bool(evidence.get("demonstrated")), "ready_for_study": True,
+                      "ready_for_independent_assessment": not missing_internal,
+                      "missing_prerequisites": missing_internal,
+                      "unassessed_entry_requirements": missing_external,
+                      "evidence": evidence})
+    return {"course_id": course_id, "graph_valid": True,
+            "topological_order": graph.get("topological_order", []), "nodes": nodes,
+            "demonstrated_concept_ids": sorted(demonstrated),
+            "policy": "Free exploration is always allowed. Prerequisites guide recommended order; a concept is considered demonstrated only after an 80% MCQ result and a reviewed non-MCQ artifact judged meets. This is not a mastery or certification claim."}
 
 
 @router.get("/{course_id}/progress")
