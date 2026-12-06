@@ -741,6 +741,23 @@ def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require
         existing_titles = {item.title.casefold() for item in existing_lessons}
         for index, module_title in enumerate(modules):
             if module_title.casefold() in existing_titles:
+                # Upgrade already-seeded shared lessons in place; do not leave earlier
+                # catalogue rows permanently missing the richer curriculum contract.
+                existing = next(item for item in existing_lessons if item.title.casefold() == module_title.casefold())
+                if existing.owner_id is None and existing.payload.get("generated_by") == "platform-course-catalog":
+                    upgraded = _curated_lesson(title, module_title, index)
+                    lab = blueprint["labs"][index]
+                    upgraded.update({
+                        "prerequisites": list(dict.fromkeys([*upgraded.get("prerequisites", []), *blueprint["prerequisites"]])),
+                        "engineering_lab": lab,
+                        "project_ladder": blueprint["project_ladder"],
+                        "capability_outcome": f"Demonstrate: {module_title}",
+                        "assessment_evidence": ["independent solution", "edge-case explanation", "reviewed practical artifact"],
+                        "curriculum_version": blueprint["curriculum_version"],
+                    })
+                    changed = any(existing.payload.get(key) != value for key, value in upgraded.items())
+                    if changed:
+                        existing.payload = {**existing.payload, **upgraded, "version": int(existing.payload.get("version", 1)) + 1, "updated_at": now()}
                 continue
             lesson_data = _curated_lesson(title, module_title, index)
             lab = blueprint["labs"][index]
