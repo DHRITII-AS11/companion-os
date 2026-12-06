@@ -28,7 +28,7 @@ def _scope_owned_resources(execute_state):
         with_loader_criteria(Memory, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Workflow, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Message, lambda row: row.conversation.has(Conversation.owner_id == principal_id), include_aliases=True),
-        with_loader_criteria(WorkflowStep, lambda row: row.workflow.has(Workflow.owner_id == principal_id), include_aliases=True),
+        with_loader_criteria(WorkflowStep, lambda row: row.workflow_id.in_(select(Workflow.id).where(Workflow.owner_id == principal_id)), include_aliases=True),
     )
 
 @event.listens_for(SessionLocal, "before_flush")
