@@ -43,3 +43,10 @@ C compiles and runs in the same restricted `gcc:13-alpine` container. Python run
 The SQL challenge runs in an in-memory SQLite connection with a read-only authorizer, SQL function allowlist, progress handler, row cap and disabled extension loading. It does not access database files.
 
 The challenge bank keeps hidden tests server-side. Submissions are persisted with test outcomes, and one-time XP/achievements are awarded only after all configured tests pass. Scores represent test-suite correctness, not professional certification. See `docs/ENGINEERING_ARENA.md`.
+
+
+## Live Docker verification in CI
+
+The CI workflow pulls the pinned Python, GCC and Node runner images and runs `tests/test_sandbox_live.py` with `COMPANION_RUN_LIVE_SANDBOX_TESTS=1`. These tests exercise actual Python/C/JavaScript containers, verify non-root UID, read-only submitted source and disabled network for Python, and confirm compiler/runtime output. The same tests are skipped in the ordinary unit suite unless explicitly enabled.
+
+This CI runtime check supplements mocked command-construction tests. It does not replace target-machine validation of daemon configuration, CPU/memory/process enforcement, timeout cleanup, image provenance or the production worker isolation boundary.
