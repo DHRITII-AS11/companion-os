@@ -479,7 +479,7 @@ def test_practice_quality_gates_and_adaptive_remediation_identify_missed_concept
     answers = {question["id"]: question["correct_option"] for question in sheet["mcqs"]}
     answers["mcq-01"] = "b"
     scored = score_mcqs(sheet, answers)
-    assert scored["results"][0]["misconception_id"] == "terminology-vs-mechanism"
+    assert scored["results"][0]["misconception_id"] == "mechanism-vs-terminology"
     plan = adaptive_remediation(sheet, scored)
     assert plan["status"] == "targeted_revision_recommended"
     assert plan["mastery_claim"] is False
