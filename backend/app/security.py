@@ -51,6 +51,8 @@ def verify_principal_token(token: str, *, now: int | None = None) -> dict:
             raise ValueError("Invalid signature")
         header = json.loads(_b64decode(header_part))
         claims = json.loads(_b64decode(payload_part))
+        if "ver" in claims and (type(claims["ver"]) is not int or claims["ver"] < 0):
+            raise ValueError("Invalid token version")
         current = int(time.time() if now is None else now)
         if header != {"alg": "HS256", "typ": "COS"}:
             raise ValueError("Unsupported token header")
