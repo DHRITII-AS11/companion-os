@@ -138,3 +138,83 @@ def fallback_teaching_plan(goal: str, title: str, level: str) -> dict[str, Any]:
         "recap": "Summarize the problem, core mechanism, key assumption and one limitation in four concise points.",
         "scaffold_notice": f"Structured {profile['domain']} teaching plan. Configure an AI provider or use curated source material for a fully authored explanation."
     }
+
+
+
+_VOCABULARY = {
+    "backend_api": [
+        ("HTTP", "The shared set of rules that lets a browser or app request something from a server.", "Hypertext Transfer Protocol is an application-layer request/response protocol.", "It defines how clients and servers exchange requests, responses, headers and status codes."),
+        ("API", "A clearly defined way for one program to ask another program for data or an action.", "An Application Programming Interface is a contract exposing operations and data to a software client.", "It lets systems integrate without depending on each other's internal implementation."),
+        ("Endpoint", "A particular API address and method that performs one operation.", "An endpoint is a routable API operation identified by a path and HTTP method.", "It is the boundary where request validation and authorization are enforced."),
+        ("JSON", "A text format for representing structured data using objects, arrays and values.", "JavaScript Object Notation is a language-independent data interchange format.", "It is commonly used for API request and response bodies."),
+        ("Authentication", "Checking who a user or system claims to be.", "Authentication verifies a subject's identity using one or more credentials or factors.", "It establishes identity before access decisions."),
+        ("Authorization", "Checking what an identified user or system is allowed to do.", "Authorization evaluates permissions against a subject, resource and requested action.", "A signed-in user should not automatically gain access to every resource."),
+        ("Idempotency", "Repeating the same request should not accidentally repeat the same real-world action.", "An operation is idempotent when repeated execution has the same intended effect as one execution.", "It protects payment, retry and automation workflows from duplicate effects."),
+        ("Middleware", "A reusable layer that runs between the incoming request and the final handler.", "Middleware is a component in the request/response pipeline that can inspect or transform control and data.", "It is useful for authentication, logging, rate limits and request policies."),
+    ],
+    "algorithms": [
+        ("Algorithm", "A finite, ordered method for solving a problem.", "An algorithm is a well-defined sequence of computational steps that maps inputs to outputs.", "It lets us reason about correctness and efficiency."),
+        ("Data structure", "A way to organise information so operations can use it effectively.", "A data structure is a representation of data together with supported access and update operations.", "The structure chosen changes the cost of searching, inserting and deleting."),
+        ("Invariant", "A fact that must stay true while an algorithm runs.", "An invariant is a property preserved across the relevant state transitions of an algorithm.", "It is a central tool for proving correctness."),
+        ("Time complexity", "A description of how the work grows as the input becomes larger.", "Time complexity characterises an algorithm's asymptotic running-time growth as a function of input size.", "It helps compare approaches at scale."),
+        ("Recursion", "A function solving a problem by calling itself on a smaller version.", "Recursion is a computational technique in which a procedure invokes itself on subproblems.", "The base case stops the chain; the recursive case makes progress."),
+    ],
+    "operating_systems": [
+        ("Operating system", "The software layer that manages hardware and gives applications common services.", "An operating system manages resources and provides abstractions and interfaces for programs.", "It coordinates processes, memory, devices and permissions."),
+        ("Kernel", "The privileged core of an operating system that manages critical resources.", "The kernel is the OS component executing with elevated privilege to manage CPU, memory and devices.", "It enforces isolation and mediates access to hardware."),
+        ("Process", "A running program together with its execution state and resources.", "A process is an OS-managed execution environment with an address space and associated resources.", "It provides isolation between running programs."),
+        ("Thread", "A path of execution inside a process; threads in one process share much of its memory.", "A thread is a schedulable execution unit with its own register and stack state.", "Threads allow concurrent work but introduce coordination problems."),
+        ("System call", "A controlled request from an application to the operating system kernel.", "A system call is the defined interface by which user-space code requests privileged kernel services.", "It marks a security and privilege boundary."),
+        ("Virtual memory", "An abstraction that gives each process its own address-space view.", "Virtual memory maps process virtual addresses to physical memory or backing storage.", "It supports isolation, controlled sharing and flexible memory management."),
+    ],
+    "databases": [
+        ("Database", "An organised system for storing information so it can be queried and updated.", "A database is a structured collection of data managed by a database management system.", "Applications rely on it for durable, consistent state."),
+        ("Query", "A request asking the database to find or change information.", "A database query is a declarative or procedural expression executed against stored data.", "Query shape affects correctness and performance."),
+        ("Index", "An extra lookup structure that helps find selected rows without scanning everything.", "An index is an auxiliary data structure mapping key values to row locations or keys.", "It can speed reads but consumes storage and adds write cost."),
+        ("Transaction", "A group of database changes treated as one logical unit.", "A transaction is a sequence of operations governed by atomicity, consistency, isolation and durability guarantees.", "It prevents partial updates from leaving inconsistent state."),
+        ("Normalization", "A way to organise relational tables to reduce duplicated facts and update problems.", "Normalization decomposes relations according to functional dependencies and normal forms.", "It helps avoid insertion, update and deletion anomalies."),
+    ],
+    "security": [
+        ("Threat model", "A written picture of what needs protection, who might attack it and what they can do.", "A threat model identifies assets, adversaries, capabilities, trust boundaries and attack paths.", "It helps choose controls that address realistic risks."),
+        ("Trust boundary", "A point where data or control crosses from one level of trust to another.", "A trust boundary separates components with different security assumptions or authority.", "Validation and authorization must be enforced at these boundaries."),
+        ("Authentication", "Checking who a user or system claims to be.", "Authentication verifies a subject's identity using one or more credentials or factors.", "It establishes identity before access decisions."),
+        ("Authorization", "Checking what an identified user or system is allowed to do.", "Authorization evaluates permissions against a subject, resource and requested action.", "It limits damage when an account or component is misused."),
+        ("Encryption", "Transforming readable information so only someone with the right key can recover it.", "Encryption is a cryptographic transformation of plaintext into ciphertext using a key.", "It protects confidentiality in storage or transit when implemented correctly."),
+    ],
+    "deep_learning": [
+        ("Tensor", "A container for numbers arranged in one or more dimensions.", "A tensor is a multidimensional numerical array used as the basic data structure in many ML frameworks.", "Its shape determines how data flows through a neural network."),
+        ("Forward propagation", "Passing input through the network to calculate its prediction.", "Forward propagation evaluates the ordered operations of a neural network for a given input and parameter set.", "It produces the output used to calculate the loss."),
+        ("Loss function", "A number that measures how far a model's prediction is from the target.", "A loss function maps predictions and targets to a scalar objective used during training.", "Training tries to reduce this objective."),
+        ("Gradient", "A set of directions showing how a small parameter change affects the loss.", "A gradient is the vector of partial derivatives of a scalar function with respect to its parameters.", "Optimizers use gradients to update model parameters."),
+        ("Backpropagation", "A method for working backward through the network to calculate gradients.", "Backpropagation applies the chain rule to efficiently compute derivatives through a computational graph.", "It makes training deep networks computationally practical."),
+    ],
+    "reverse_engineering": [
+        ("Binary", "A program stored in machine-readable form rather than human-friendly source code.", "A binary is an executable or object representation containing machine instructions and related data.", "Analysts inspect it to understand behaviour when source is unavailable."),
+        ("Disassembly", "Turning machine instructions into a readable assembly listing.", "Disassembly maps encoded machine instructions to assembly-language representations.", "It exposes control flow and low-level operations."),
+        ("Decompilation", "Trying to reconstruct higher-level code-like structure from compiled instructions.", "Decompilation translates binary code into an approximate higher-level representation.", "The output is inferred and may not match the original source."),
+        ("Static analysis", "Inspecting a program without running it.", "Static analysis examines program artefacts or representations without executing the target.", "It can reveal structure and suspicious behaviour, but conclusions need evidence."),
+    ],
+    "automation": [
+        ("Automation", "Using software to perform repeatable work with less manual effort.", "Automation is the execution of defined workflows by software under specified triggers and conditions.", "It improves repeatability but must handle failures and permissions."),
+        ("CI/CD", "A workflow that checks code changes and safely delivers them.", "Continuous Integration and Continuous Delivery/Deployment automate build, test and release stages.", "It helps teams detect integration problems early and ship consistently."),
+        ("Idempotency", "Repeating the same operation should not create duplicate effects.", "An operation is idempotent when repeated execution has the same intended effect as one execution.", "It makes retries safer."),
+        ("Orchestration", "Coordinating several automated tasks and their dependencies.", "Orchestration manages the scheduling, sequencing and state of multiple processes or services.", "It makes complex workflows observable and recoverable."),
+    ],
+    "programming": [
+        ("Variable", "A named place in a program's state that refers to a value.", "A variable is a symbolic binding to a value or storage location according to the language's semantics.", "Tracking variable changes helps understand execution."),
+        ("Function", "A reusable block of code that performs a defined operation.", "A function is a callable program unit with parameters and a return or side-effect contract.", "Functions break large problems into testable pieces."),
+        ("Control flow", "The order in which a program chooses and executes its instructions.", "Control flow is the execution path through branches, loops, calls and returns.", "It explains why some code runs and other code does not."),
+    ],
+}
+
+
+def vocabulary_cards(goal: str, title: str, limit: int = 8) -> list[dict[str, Any]]:
+    """Return curated plain-language glossary cards relevant to the selected teaching domain."""
+    domain = teaching_profile(goal, title)["domain"]
+    bank = _VOCABULARY.get(domain) or _VOCABULARY.get("programming", [])
+    text = (goal + " " + title).casefold()
+    ranked = sorted(bank, key=lambda item: (0 if item[0].casefold() in text else 1, item[0]))
+    chosen = ranked[:max(1, min(12, limit))]
+    return [{"term": term, "plain_language": plain, "technical_definition": technical,
+             "why_it_matters": why, "prerequisite_terms": []}
+            for term, plain, technical, why in chosen]
