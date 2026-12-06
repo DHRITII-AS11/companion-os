@@ -53,15 +53,15 @@ def test_principal_tokens_enforce_tenant_isolation_on_api_requests(monkeypatch):
         assert [item["content"] for item in beta.json()] == ["Beta-only memory"]
 
 
-def test_master_api_token_maps_only_to_legacy_local_principal(monkeypatch):
+def test_master_api_token_is_never_a_user_session_outside_local_development(monkeypatch):
     monkeypatch.setattr(settings, "environment", "staging")
     monkeypatch.setattr(settings, "api_token", "M" * 48)
     monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
     _seed_principals()
     with TestClient(app) as client:
         response = client.get("/api/v1/memory", headers={"Authorization": f"Bearer {'M' * 48}"})
-        assert response.status_code == 200
-        assert [item["content"] for item in response.json()] == ["Legacy local memory"]
+        assert response.status_code == 401
+        assert "provisioning and token rotation" in response.json()["detail"].lower()
 
 
 def test_production_rejects_master_credential_for_user_api_access(monkeypatch):
