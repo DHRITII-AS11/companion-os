@@ -45,6 +45,7 @@ from app.auth_routes import router as auth_router
 from app.business_intelligence import router as business_router
 from app.personal_analytics import router as personal_analytics_router
 from app.proactive import router as proactive_router
+from app.companion_intelligence import seed_companion_knowledge
 from app.security_ops import router as security_ops_router
 import logging
 import uuid
@@ -111,6 +112,7 @@ async def lifespan(app: FastAPI):
     alembic_command.upgrade(alembic_config, "head")
     with SessionLocal() as db:
         seed_data(db)  # Platform catalogue remains ownerless and read-only.
+        seed_companion_knowledge(db)  # Versioned skills, communication and copilot playbooks enter the RAG corpus.
         # Academy paths and skill progress are learner-owned records. Seed the
         # legacy local principal explicitly; provisioning seeds every new user.
         db.info["principal_id"] = "local"
