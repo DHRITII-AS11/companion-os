@@ -18,21 +18,28 @@ from app.main import _rate_limiter
 
 
 def _reset_test_schema():
-    """Reset the test schema while handling migration-only SQLite foreign keys.
+    """Reset the test schema without violating SQLite's FK pragma transaction rules.
 
-    Alembic adds owner foreign keys that are intentionally absent from ORM metadata.
-    SQLAlchemy therefore cannot order every DROP TABLE from metadata alone. Disable
-    FK enforcement only for this isolated test-schema reset, then restore it before
-    any test transaction runs.
+    The migration chain adds foreign keys that are not represented in ORM metadata.
+    SQLite ignores PRAGMA foreign_keys changes made inside a transaction, so set the
+    pragma through the raw DBAPI connection before SQLAlchemy autobegins DDL work.
+    Restore enforcement after the DDL transaction, even if schema creation fails.
     """
     with engine.connect() as connection:
-        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
-        connection.commit()
-        Base.metadata.drop_all(bind=connection)
-        Base.metadata.create_all(bind=connection)
-        connection.commit()
-        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
-        connection.commit()
+        dbapi_connection = connection.connection.driver_connection
+        dbapi_connection.execute("PRAGMA foreign_keys=OFF")
+        try:
+            Base.metadata.drop_all(bind=connection)
+            Base.metadata.create_all(bind=connection)
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            dbapi_connection.execute("PRAGMA foreign_keys=ON")
+        enabled = dbapi_connection.execute("PRAGMA foreign_keys").fetchone()[0]
+        if enabled != 1:
+            raise RuntimeError("SQLite foreign-key enforcement was not restored after test schema reset")
 
 
 @pytest.fixture(autouse=True)
