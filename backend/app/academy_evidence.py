@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.config import settings
-from app.db import get_db
+from app.db import get_db, SessionLocal
 from app.models import Resource
 from app.security import require_local_access
 from app.academy_content import course_row, lesson_row
@@ -65,8 +65,9 @@ def mine(db:Session=Depends(get_db),principal=Depends(require_local_access)):
 @router.get("/review-queue")
 def queue(db:Session=Depends(get_db),principal=Depends(require_local_access)):
     reviewer(principal)
-    rows=db.scalars(select(Resource).where(Resource.resource_type=="academy_homework_evidence",Resource.status!="reviewed").order_by(Resource.created_at.asc()).limit(100)).all()
-    return [{"id":r.id,"owner_id":r.owner_id,"title":r.title,"filename":r.payload.get("filename"),"mime_type":r.payload.get("mime_type"),"analysis":{k:v for k,v in r.payload.get("analysis",{}).items() if k!="extracted_text"},"submitted_at":r.payload.get("submitted_at")} for r in rows]
+    with SessionLocal() as review_db:
+        rows=review_db.scalars(select(Resource).where(Resource.resource_type=="academy_homework_evidence",Resource.status!="reviewed").order_by(Resource.created_at.asc()).limit(100)).all()
+        return [{"id":r.id,"owner_id":r.owner_id,"title":r.title,"filename":r.payload.get("filename"),"mime_type":r.payload.get("mime_type"),"analysis":{k:v for k,v in r.payload.get("analysis",{}).items() if k!="extracted_text"},"submitted_at":r.payload.get("submitted_at")} for r in rows]
 class ReviewInput(BaseModel):
     judgement:str=Field(pattern=r"^(meets|partially_meets|does_not_meet|insufficient_evidence)$")
     dimension_scores:dict[str,int]=Field(default_factory=dict)
@@ -76,8 +77,10 @@ class ReviewInput(BaseModel):
 def review(evidence_id:int,body:ReviewInput,db:Session=Depends(get_db),principal=Depends(require_local_access)):
     reviewer(principal)
     if any(type(v)is not int or v<0 or v>4 for v in body.dimension_scores.values()): raise HTTPException(422,"Rubric scores must be integers from 0 to 4.")
-    row=db.scalar(select(Resource).where(Resource.id==evidence_id,Resource.resource_type=="academy_homework_evidence"))
-    if row is None: raise HTTPException(404,"Evidence not found.")
-    row.payload={**row.payload,"review_status":"reviewed","review":{"reviewer_id":principal["user_id"],"judgement":body.judgement,"dimension_scores":body.dimension_scores,"feedback":body.feedback.strip(),"next_steps":body.next_steps,"reviewed_at":stamp()}}
-    row.status="reviewed";db.commit()
-    return {"id":row.id,"status":"reviewed","review":row.payload["review"]}
+    with SessionLocal() as review_db:
+        row=review_db.scalar(select(Resource).where(Resource.id==evidence_id,Resource.resource_type=="academy_homework_evidence"))
+        if row is None: raise HTTPException(404,"Evidence not found.")
+        review={"reviewer_id":principal["user_id"],"judgement":body.judgement,"dimension_scores":body.dimension_scores,"feedback":body.feedback.strip(),"next_steps":body.next_steps,"reviewed_at":stamp()}
+        row.payload={**row.payload,"review_status":"reviewed","review":review}
+        row.status="reviewed";review_db.commit()
+        return {"id":row.id,"status":"reviewed","review":review}
