@@ -533,6 +533,18 @@ def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int
             "engineering_scenario": str(raw.get("engineering_scenario", ""))[:3000],
             "solution_approach": str(raw.get("solution_approach", ""))[:3000],
             "stage_content": cleaned_stages,
+            "vocabulary": [
+                {"term": str(item.get("term", "")).strip()[:100],
+                 "plain_language": str(item.get("plain_language", "")).strip()[:600],
+                 "technical_definition": str(item.get("technical_definition", "")).strip()[:1000],
+                 "why_it_matters": str(item.get("why_it_matters", "")).strip()[:500],
+                 "prerequisite_terms": [str(term).strip()[:100] for term in item.get("prerequisite_terms", []) if str(term).strip()][:8]}
+                for item in raw.get("vocabulary", [])
+                if isinstance(item, dict) and str(item.get("term", "")).strip()
+                and str(item.get("plain_language", "")).strip()
+                and str(item.get("technical_definition", "")).strip()
+            ][:30] if isinstance(raw.get("vocabulary"), list) else [],
+            "vocabulary_notice": "Each unfamiliar term should be defined before it is used; missing glossary entries must be flagged for authoring review.",
             "teaching_method": str(raw.get("teaching_method", "")).strip()[:1200],
             "teaching_domain": str(raw.get("teaching_domain", "")).strip()[:80],
             "mental_model": str(raw.get("mental_model", "")).strip()[:2400],
@@ -598,7 +610,7 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
             prompt = (
                 "Design a rigorous, learner-centred course. Return JSON only with title, description, tags and lessons. "
                 "Write like an excellent human instructor: warm, conversational, encouraging and clear, while preserving technical precision. "
-                "Use short paragraphs, concrete analogies, explain jargon on first use, and speak directly to the learner. "
+                "Use short paragraphs, concrete analogies, explain jargon on first use, and speak directly to the learner. For every technical term a beginner may not know, return a vocabulary array with term, plain_language, technical_definition, why_it_matters and prerequisite_terms; define prerequisite terms before relying on them. Never invent definitions for terms outside supplied source knowledge. "
                 "Use a small number of meaningful emojis as visual signposts, never as decoration in every sentence. "
                 "Suggest a GIF or short animation only when it genuinely clarifies a process; return a concise visual cue and alt text, not an unverified external URL. "
                 "Every lesson must connect to a realistic product, production incident, startup constraint or mature engineering team's problem. "
