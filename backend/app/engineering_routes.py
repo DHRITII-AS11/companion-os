@@ -89,7 +89,7 @@ def submit_code(body: SubmitRequest, db: Session = Depends(get_db), principal=De
         problem = arena.PROBLEMS[body.problem_id]
         evaluation = result.get("evaluation", {})
         emit_activity_event(
-            db, source="engineering_arena", activity_type="coding_problem",
+            db, owner_id=principal["user_id"], source="engineering_arena", activity_type="coding_problem",
             action="solution_submitted", outcome="passed" if result.get("status") == "accepted" else "failed" if result.get("status") in {"wrong_answer", "runtime_or_compile_error"} else "submitted",
             skill_tags=list(dict.fromkeys([*problem.get("prerequisites", []), *problem.get("patterns", []), problem.get("track_id", "engineering")]))[:20],
             score=result.get("functional_score", result.get("score")),
@@ -138,7 +138,7 @@ def submit_daily_challenge(body:SubmitRequest,db:Session=Depends(get_db),princip
         progress=arena.mark_daily_challenge(db,body.problem_id,result)
         problem = arena.PROBLEMS[body.problem_id]
         emit_activity_event(
-            db, source="engineering_arena", activity_type="challenge",
+            db, owner_id=principal["user_id"], source="engineering_arena", activity_type="challenge",
             action="daily_challenge_submitted", outcome="passed" if result.get("status") == "accepted" else "failed" if result.get("status") in {"wrong_answer", "runtime_or_compile_error"} else "submitted",
             skill_tags=list(dict.fromkeys([*problem.get("prerequisites", []), *problem.get("patterns", []), problem.get("track_id", "engineering")]))[:20],
             score=result.get("functional_score", result.get("score")),
