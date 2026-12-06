@@ -1,0 +1,32 @@
+"""Security audit visibility and production readiness diagnostics."""
+import hashlib
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.db import get_db, engine
+from app.models import SecurityAuditEvent
+from app.security import require_local_access
+
+router = APIRouter(prefix="/api/v1/security", tags=["Security, Reliability & Quality"])
+
+
+@router.get("/audit")
+def audit_events(limit: int = Query(default=100, ge=1, le=250),
+                 db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    rows = db.scalars(select(SecurityAuditEvent).order_by(SecurityAuditEvent.created_at.desc()).limit(limit)).all()
+    return [{"id": row.id, "request_id": row.request_id, "method": row.method, "route": row.route,
+             "status_code": row.status_code, "client_fingerprint": row.client_fingerprint[:12],
+             "created_at": row.created_at.isoformat()} for row in rows]
+
+
+@router.get("/readiness")
+def readiness():
+    try:
+        with engine.connect() as connection:
+            connection.exec_driver_sql("SELECT 1")
+            revision = connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one_or_none()
+        return {"status": "ready", "database": "ok", "migration_revision": revision,
+                "timestamp": datetime.now(timezone.utc).isoformat()}
+    except Exception:
+        return {"status": "not_ready", "database": "unavailable", "migration_revision": None}, 503
