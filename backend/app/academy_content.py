@@ -350,6 +350,17 @@ def submit_lesson_assessment(course_id: int, lesson_id: int, body: LessonAssessm
     if any(len(value.strip()) < 30 for value in body.homework_submissions.values()):
         raise HTTPException(422, "Each homework submission must contain at least 30 non-whitespace characters.")
     scored = score_mcqs(sheet, body.mcq_answers)
+    previous_rows = db.scalars(select(Resource).where(
+        Resource.resource_type == "academy_assessment_submission",
+        Resource.owner_id == principal["user_id"],
+    ).order_by(Resource.created_at.desc())).all()
+    previous_score = next((row.payload.get("mcq", {}).get("percentage") for row in previous_rows
+                           if row.payload.get("course_id") == course_id and row.payload.get("lesson_id") == lesson_id
+                           and isinstance(row.payload.get("mcq"), dict)
+                           and isinstance(row.payload.get("mcq", {}).get("percentage"), (int, float))), None)
+    from app.academy_intelligence import compare_assessment_performance, performance_coach
+    performance = compare_assessment_performance(scored["percentage"], previous_score)
+    coaching = performance_coach(performance)
     stamp = now()
     principal_id = principal["user_id"]
     submission = Resource(
@@ -359,6 +370,7 @@ def submit_lesson_assessment(course_id: int, lesson_id: int, body: LessonAssessm
         owner_id=principal_id,
         payload={
             "course_id": course_id, "lesson_id": lesson_id,
+            "performance_comparison": performance, "coach_feedback": coaching,
             "lesson_version": lesson.payload.get("version", 1),
             "sheet_version": sheet["version"], "mcq": scored,
             "written_answers": body.written_answers,
@@ -380,6 +392,7 @@ def submit_lesson_assessment(course_id: int, lesson_id: int, body: LessonAssessm
     db.refresh(submission)
     return {"submission_id": submission.id, "status": submission.status, "mcq_score": scored,
             "review_status": submission.payload["review_status"], "submitted_at": stamp,
+            "performance_comparison": performance, "coach_feedback": coaching,
             "message": "🎉 Your practice sheet is submitted. Written work is awaiting review." if submission.status == "pending_review" else "🎉 Your MCQ practice sheet is submitted and auto-scored."}
 
 
