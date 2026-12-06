@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, CalendarDays, CheckCircle2, Clock3, Lightbulb, Plus, RefreshCw, ShieldCheck, Target, TrendingUp } from "lucide-react";
+import { Activity, CalendarDays, Clock3, Lightbulb, Plus, RefreshCw, ShieldCheck, Target, TrendingUp } from "lucide-react";
 import { api } from "../api";
 
 type DailyOSProps = { onError: (message: string) => void; onNotice: (message: string) => void; onNavigate: (section: any) => void };
