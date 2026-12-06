@@ -7,7 +7,7 @@
 - `API_TOKEN` is the master provisioning/recovery credential. It is required in production and is used by `POST /api/v1/auth/principals` and `POST /api/v1/auth/tokens/rotate`.
 - `PRINCIPAL_TOKEN_SECRET` is a separate signing secret. Production requires it to be at least 32 characters and distinct from `API_TOKEN`.
 - Provisioned principals receive signed, expiring bearer tokens. `GET /api/v1/auth/me` reports the current non-secret identity. `POST /api/v1/auth/logout` increments the principal token version and revokes all previously issued tokens for that principal.
-- The reserved `local` principal is seeded for the personal workspace. To issue/rotate its production session, use the master credential through the token-rotation endpoint. Do not store the master credential as a normal browser session token.
+- The reserved `local` principal is seeded for the personal workspace. The master `API_TOKEN` is accepted as a legacy local session only in `development` and `test`; staging and production reject it on ordinary user routes. Provisioning and token rotation are the only master-credential operations. To issue/rotate the local principal's production session, use the master credential through the token-rotation endpoint. The API and principal-signing secrets must be distinct. Do not store the master credential as a normal browser session token.
 - The product is a personal growth OS, not a general-purpose multi-user SaaS. Principal isolation is a backend security boundary, not a claim of real-time collaboration or a complete public tenant-management product. Every new private domain record still requires ownership and cross-principal verification.
 
 ## Production configuration
