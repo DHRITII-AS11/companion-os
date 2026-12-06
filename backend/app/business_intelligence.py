@@ -221,17 +221,20 @@ class UsageLimitsInput(BaseModel):
 
 def _usage_snapshot(db: Session):
     current = utc_now()
+    owner_id = db.info.get("principal_id")
+    if not owner_id:
+        raise RuntimeError("Usage accounting requires an authenticated principal context")
     month_start = current.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     used = {
         "workspaces_total": int(db.scalar(select(func.count(Resource.id)).where(
-            Resource.resource_type == "workspace", Resource.status != "archived")) or 0),
+            Resource.owner_id == owner_id, Resource.resource_type == "workspace", Resource.status != "archived")) or 0),
         "tasks_per_month": int(db.scalar(select(func.count(Resource.id)).where(
-            Resource.resource_type == "task", Resource.created_at >= month_start)) or 0),
+            Resource.owner_id == owner_id, Resource.resource_type == "task", Resource.created_at >= month_start)) or 0),
         "creator_drafts_per_month": int(db.scalar(select(func.count(Resource.id)).where(
-            Resource.resource_type == "content_draft", Resource.created_at >= month_start)) or 0),
+            Resource.owner_id == owner_id, Resource.resource_type == "content_draft", Resource.created_at >= month_start)) or 0),
     }
     subscriptions = db.scalars(select(Resource).where(
-        Resource.resource_type == "payment_subscription", Resource.status == "active")
+        Resource.owner_id == owner_id, Resource.resource_type == "payment_subscription", Resource.status == "active")
         .order_by(Resource.updated_at.desc())).all()
     subscription = subscriptions[0] if subscriptions else None
     limits = ((subscription.payload or {}).get("usage_limits") or {}) if subscription else {}
@@ -268,7 +271,7 @@ def update_subscription_usage_limits(subscription_id: str, body: UsageLimitsInpu
                                      db: Session = Depends(get_db), principal=Depends(require_local_access)):
     # Resource owner scoping is applied by the request session; compare provider ID
     # only after tenant filtering so one tenant cannot edit another tenant's limits.
-    rows = db.scalars(select(Resource).where(Resource.resource_type == "payment_subscription")).all()
+    rows = db.scalars(select(Resource).where(Resource.owner_id == principal["user_id"], Resource.resource_type == "payment_subscription")).all()
     row = next((item for item in rows if item.payload.get("subscription_id") == subscription_id), None)
     if row is None:
         raise HTTPException(404, "Subscription not found.")
