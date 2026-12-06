@@ -23,10 +23,10 @@ function errorMessage(detail: unknown, status: number): string {
 }
 
 /** Central transport for JSON and binary/multipart API operations. */
-async function response(path: string, init: RequestInit = {}): Promise<Response> {
+async function response(path: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const token = localStorage.getItem("companion_api_token");
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   const externalSignal = init.signal;
   const abortFromCaller = () => controller.abort();
   if (externalSignal?.aborted) controller.abort();
@@ -85,5 +85,5 @@ export const api = {
   patch: <T,>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
   delete: <T,>(path: string) => request<T>(path, { method: "DELETE" }),
   /** Use for multipart uploads, downloads and other non-JSON responses. */
-  response: (path: string, init?: RequestInit) => response(path, init),
+  response: (path: string, init?: RequestInit, timeoutMs?: number) => response(path, init, timeoutMs),
 };
