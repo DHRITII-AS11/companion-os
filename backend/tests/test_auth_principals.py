@@ -49,3 +49,43 @@ def test_principal_provisioning_requires_master_credential(monkeypatch):
         "handle": "blocked-user", "display_name": "Blocked User",
     })
     assert response.status_code == 403
+
+
+def test_principal_provisioning_rejects_blank_display_name(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    response = client.post(
+        "/api/v1/auth/principals",
+        headers={"Authorization": f"Bearer {'M' * 48}"},
+        json={"handle": "blank-name", "display_name": "   "},
+    )
+    assert response.status_code == 422
+
+
+def test_token_rotation_rejects_reused_master_and_signing_secrets(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "S" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    response = client.post(
+        "/api/v1/auth/tokens/rotate",
+        headers={"Authorization": f"Bearer {'S' * 48}"},
+        json={"handle": "local"},
+    )
+    assert response.status_code == 503
+    assert "distinct" in response.json()["detail"].lower()
+
+
+def test_token_rotation_revokes_previous_token(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    from app.security import issue_principal_token
+    old_token = issue_principal_token("local")
+    response = client.post(
+        "/api/v1/auth/tokens/rotate",
+        headers={"Authorization": f"Bearer {'M' * 48}"},
+        json={"handle": "local"},
+    )
+    assert response.status_code == 200
+    new_token = response.json()["access_token"]
+    assert new_token != old_token
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 401
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code == 200
