@@ -75,6 +75,10 @@ def verify_principal_token(token: str, *, now: int | None = None) -> dict:
 
 
 def require_local_access(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    if settings.api_token and len(settings.api_token) < 32:
+        raise HTTPException(status_code=503, detail="API_TOKEN must contain at least 32 characters")
+    if settings.api_token and len(settings.principal_token_secret) >= 32 and hmac.compare_digest(settings.api_token, settings.principal_token_secret):
+        raise HTTPException(status_code=503, detail="API_TOKEN and PRINCIPAL_TOKEN_SECRET must be distinct")
     if not authorization and not settings.api_token and settings.environment.lower() in {"development", "test"}:
         principal_id = "local"
     elif not authorization or not authorization.startswith("Bearer "):
