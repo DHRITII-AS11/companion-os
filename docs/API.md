@@ -14,7 +14,7 @@ Base: `/api/v1`
 - `POST /api/v1/daily/generate`
 - `GET /api/v1/analytics` — aggregate workspace counts plus longitudinal growth summary.
 - `GET /api/v1/analytics/growth` — 14-day explicitly dated activity series, trend, active days and transparent 7-day moving-average projection. Sparse data is marked low confidence; this is not an ML forecast.
-- `GET /api/v1/intelligence/technology?refresh=true` — fetch allowlisted GitHub Blog and Python Insider RSS feeds, parse bounded items, cache results for 30 minutes and fall back to stale cached items on source failure.
+- `GET /api/v1/intelligence/technology?refresh=true` — fetch seven allowlisted official developer RSS/Atom feeds, parse bounded items, canonicalize URLs, remove tracking parameters, deduplicate cross-feed articles, rank by publication recency, label freshness and cache results for 30 minutes with stale-cache fallback. Items are not independently fact-verified.
 - `POST /api/v1/engineering/run-python` — Docker-isolated Python challenge execution; see `docs/SANDBOX.md`. Docker absence returns 503 and there is no host fallback.
 - `POST /api/v1/academy/tutor/feedback` — evidence checklist feedback for an unlocked skill; deterministic local feedback, not an LLM or correctness judge.
 
