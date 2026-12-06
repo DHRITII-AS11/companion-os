@@ -136,3 +136,68 @@ class ActivityEvent(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     schema_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+
+class BusinessLedgerEntry(Base):
+    """Owner-scoped, integer-minor-unit financial ledger; never stores payment credentials."""
+    __tablename__ = "business_ledger_entries"
+    __table_args__ = (
+        Index("ix_business_ledger_owner_occurred", "owner_id", "occurred_at"),
+        UniqueConstraint("owner_id", "source", "external_ref", name="uq_business_ledger_external_ref"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False, index=True)
+    entry_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
+    category: Mapped[str] = mapped_column(String(48), nullable=False)
+    description: Mapped[str] = mapped_column(String(240), nullable=False)
+    source: Mapped[str] = mapped_column(String(32), default="manual", nullable=False)
+    external_ref: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class Notification(Base):
+    """Persistent in-app notification with tenant-scoped idempotency and delivery state."""
+    __tablename__ = "notifications"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "event_key", name="uq_notification_owner_event"),
+        Index("ix_notifications_owner_status_due", "owner_id", "status", "scheduled_at"),
+    )
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False, index=True)
+    event_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    category: Mapped[str] = mapped_column(String(32), default="reminder", nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    message: Mapped[str] = mapped_column(String(1000), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="scheduled", nullable=False)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+
+
+class SecurityAuditEvent(Base):
+    """Minimal security audit metadata; request bodies and credentials are never captured."""
+    __tablename__ = "security_audit_events"
+    __table_args__ = (Index("ix_security_audit_owner_created", "owner_id", "created_at"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("user_identities.id", ondelete="SET NULL"), nullable=True, index=True)
+    request_id: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    method: Mapped[str] = mapped_column(String(10), nullable=False)
+    route: Mapped[str] = mapped_column(String(180), nullable=False)
+    status_code: Mapped[int] = mapped_column(Integer, nullable=False)
+    client_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class RateLimitBucket(Base):
+    """Database-backed fixed-window counter shared across application workers."""
+    __tablename__ = "rate_limit_buckets"
+    bucket_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    request_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
