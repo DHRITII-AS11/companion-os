@@ -45,10 +45,23 @@ def _attempt_time(row: Resource) -> datetime:
     return _date(row.payload.get("created_at")) or _date(row.created_at) or datetime.min.replace(tzinfo=timezone.utc)
 
 
+def _bounded_score(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+        if not __import__("math").isfinite(number):
+            return None
+        return max(0, min(100, round(number)))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def _score_attempt(row: Resource) -> int:
-    result = row.payload.get("result", {})
-    value = result.get("functional_score", result.get("score"))
-    return max(0, min(100, int(value))) if isinstance(value, (int, float)) else (100 if row.status == "accepted" else 0)
+    result = row.payload.get("result", {}) if isinstance(row.payload, dict) else {}
+    value = result.get("functional_score", result.get("score")) if isinstance(result, dict) else None
+    score = _bounded_score(value)
+    return score if score is not None else (100 if row.status == "accepted" else 0)
 
 
 def build_profile(db: Session, refresh_after_days: int = 30) -> dict[str, Any]:
@@ -94,10 +107,13 @@ def build_profile(db: Session, refresh_after_days: int = 30) -> dict[str, Any]:
             assessment_score = _score_attempt(accepted)
             last_verified = _attempt_time(accepted)
             evidence_kinds.append("hidden-test challenge")
-        elif assessment.get("verified"):
-            assessment_score = int(assessment.get("functional_score") or assessment.get("score") or 100)
-            last_verified = _date(assessment.get("verified_at"))
-            evidence_kinds.append("linked challenge assessment")
+        elif isinstance(assessment, dict) and assessment.get("verified"):
+            assessment_score = _bounded_score(
+                assessment.get("functional_score", assessment.get("score", 100))
+            )
+            if assessment_score is not None:
+                last_verified = _date(assessment.get("verified_at"))
+                evidence_kinds.append("linked challenge assessment")
 
         title_key = skill.title.casefold()
         matching_evidence = verified_by_skill.get(title_key, [])
@@ -105,9 +121,15 @@ def build_profile(db: Session, refresh_after_days: int = 30) -> dict[str, Any]:
         project_score = None
         if approved_submission:
             submission = payload.get("submission") or {}
-            project_score = round(float(submission.get("score", 5)) / 5 * 100)
-            last_verified = max(filter(None, [last_verified, _date(submission.get("reviewed_at"))]), default=None)
-            evidence_kinds.append("reviewed practical project")
+            try:
+                raw_project_score = float(submission.get("score", 5))
+                if __import__("math").isfinite(raw_project_score):
+                    project_score = _bounded_score(raw_project_score / 5 * 100)
+            except (TypeError, ValueError, OverflowError):
+                project_score = None
+            if project_score is not None:
+                last_verified = max(filter(None, [last_verified, _date(submission.get("reviewed_at"))]), default=None)
+                evidence_kinds.append("reviewed practical project")
         elif matching_evidence:
             evidence_kinds.append("verified portfolio evidence")
             evidence_dates = [_date(item.payload.get("verified_at")) or _date(item.created_at) for item in matching_evidence]
@@ -145,6 +167,31 @@ def build_profile(db: Session, refresh_after_days: int = 30) -> dict[str, Any]:
         if completed_stages >= 5 and assessment_score is None:
             weak_signals.append({"skill_id": skill.id, "skill": skill.title, "track_id": track_id, "score": None, "signal": "Learning stages are complete, but independent assessment evidence is missing."})
 
+        stage_order = ["understand", "visualize", "explore", "investigate", "solve", "practice", "demonstrate"]
+        next_stage = next((stage for stage in stage_order if not stages.get(stage)), None)
+        recommended_action = (
+            "Revise the latest linked challenge attempt and inspect failed test cases." if latest_attempt and latest_attempt.status != "accepted"
+            else "Complete the linked Engineering Arena assessment." if assessment_score is None and problem_id
+            else "Revise the linked challenge and review the failed test cases." if assessment_score is not None and assessment_score < 100
+            else "Complete and submit the practical project for review." if not approved_submission and completed_stages >= 5
+            else "Attempt an unfamiliar challenge to strengthen transfer and retention." if competency is not None
+            else f"Complete the {next_stage.title()} stage and record concrete evidence." if next_stage
+            else "Complete an independent assessment to verify demonstrated capability."
+        )
+        if latest_attempt and latest_attempt.status != "accepted":
+            priority_score, priority_reason = 100, "A recent challenge attempt did not pass; close the feedback loop first."
+        elif competency is not None and competency < 70:
+            priority_score, priority_reason = 90, "Verified evidence currently indicates a skill gap below the 70% target."
+        elif refresh_due:
+            priority_score, priority_reason = 80, "Previously verified capability is due for a non-punitive retention check."
+        elif completed_stages >= 5 and assessment_score is None:
+            priority_score, priority_reason = 75, "Learning progress is high but independent assessment evidence is still missing."
+        elif state == "not-started":
+            priority_score, priority_reason = 55, "This skill has not been started; begin with its first guided stage."
+        elif state == "learning":
+            priority_score, priority_reason = 50, "Continue the next incomplete stage and collect evidence."
+        else:
+            priority_score, priority_reason = 30, "Strengthen transfer with a new challenge or practical project."
         item = {
             "skill_id": skill.id, "skill": skill.title, "path_id": payload.get("path_id"),
             "assessment_problem_id": problem_id, "track_id": track_id, "track": TRACK_LABELS.get(track_id, track_id.replace("-", " ").title()),
@@ -155,14 +202,8 @@ def build_profile(db: Session, refresh_after_days: int = 30) -> dict[str, Any]:
             "latest_attempt_status": latest_attempt.status if latest_attempt else None,
             "evidence": evidence_kinds, "last_verified_at": last_verified.isoformat() if last_verified else None,
             "days_since_verification": days_since, "refresh_due": refresh_due,
-            "recommended_action": (
-                "Revise the latest linked challenge attempt and inspect failed test cases." if latest_attempt and latest_attempt.status != "accepted"
-                else "Complete the linked Engineering Arena assessment." if assessment_score is None and problem_id
-                else "Revise the linked challenge and review the failed test cases." if assessment_score is not None and assessment_score < 100
-                else "Complete and submit the practical project for review." if not approved_submission and completed_stages >= 5
-                else "Attempt an unfamiliar challenge to strengthen transfer and retention." if competency is not None
-                else "Start with the Understand stage and collect evidence as you progress."
-            ),
+            "next_stage": next_stage, "recommended_action": recommended_action,
+            "priority_score": priority_score, "priority_reason": priority_reason,
         }
         skill_rows.append(item)
         data = track_data.setdefault(track_id, {"track_id": track_id, "track": item["track"], "skills": [], "scores": [], "verified_count": 0})
@@ -182,8 +223,16 @@ def build_profile(db: Session, refresh_after_days: int = 30) -> dict[str, Any]:
     weak_signals.sort(key=lambda item: (item["score"] is not None, item["score"] if item["score"] is not None else -1))
     refreshers.sort(key=lambda item: item["days_since_verification"], reverse=True)
     next_actions = [
-        {"skill_id": item["skill_id"], "skill": item["skill"], "track": item["track"], "action": item["recommended_action"]}
-        for item in sorted(skill_rows, key=lambda item: (item["competency_score"] is None, item["competency_score"] if item["competency_score"] is not None else 101, -item["stage_progress_percent"]))[:5]
+        {
+            "skill_id": item["skill_id"], "skill": item["skill"], "track": item["track"],
+            "action": item["recommended_action"], "priority_score": item["priority_score"],
+            "reason": item["priority_reason"], "next_stage": item["next_stage"],
+            "competency_score": item["competency_score"], "stage_progress_percent": item["stage_progress_percent"],
+        }
+        for item in sorted(
+            skill_rows,
+            key=lambda item: (-item["priority_score"], item["competency_score"] if item["competency_score"] is not None else 101, -item["stage_progress_percent"]),
+        )[:5]
     ]
     return {
         "generated_at": now.isoformat(), "refresh_after_days": refresh_after_days,
