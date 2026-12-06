@@ -915,7 +915,6 @@ def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require
                         "capability_outcome": f"Demonstrate: {module_title}",
                         "assessment_evidence": ["independent solution", "edge-case explanation", "reviewed practical artifact"],
                         "curriculum_version": blueprint["curriculum_version"],
-                "concept_id": concept_ids.get(module_title.casefold()),
                         "concept_id": concept_ids.get(module_title.casefold()),
                     })
                     changed = any(existing.payload.get(key) != value for key, value in upgraded.items())
@@ -931,6 +930,7 @@ def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require
                 "capability_outcome": f"Demonstrate: {module_title}",
                 "assessment_evidence": ["independent solution", "edge-case explanation", "reviewed practical artifact"],
                 "curriculum_version": blueprint["curriculum_version"],
+                "concept_id": concept_ids.get(module_title.casefold()),
             })
             chapter_order = index // 2
             chapter_title = ("Foundations" if chapter_order == 0 else
