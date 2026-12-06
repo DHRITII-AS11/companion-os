@@ -24,7 +24,7 @@ At commit `2933d16f321458fed09ca9d815f8a6efc8bce56c`:
 ### P1 — Core learning and intelligence loops
 
 - [ ] Verify the full learning loop: goal/profile → recommendation → real lesson/challenge → assessed outcome → evidence → skill-state update → rescheduled next action.
-- [ ] Improve Academy document ingestion for scanned PDFs with an optional OCR adapter, preserving page-level provenance and making OCR failures explicit.
+- [x] Add optional scanned-PDF OCR through PyMuPDF/Pillow/Tesseract, bounded to six image pages, three seconds per page and three million rendered pixels per page; preserve page-level extraction provenance and return explicit 503/413/422 errors.\n- [ ] Verify OCR quality, language packs and throughput on the supported target machine and representative learner scans.
 - [ ] Keep open-response quiz scoring advisory unless a validated semantic grader is available; clearly label keyword-coverage feedback and prevent it from being treated as verified mastery.
 - [x] Add canonical URL normalization, tracking-parameter removal, cross-feed deduplication/source attribution, Atom/RSS date parsing and publication-recency/freshness ranking. Independent fact verification remains explicitly unclaimed.
 - [ ] Evaluate recommendation and retention quality against longitudinal learner outcomes; current small per-principal pass-probability model remains experimental and low-confidence.
