@@ -717,3 +717,25 @@ def test_evidence_ai_judgement_schema_rejects_invalid_scores_and_confidence():
     assert valid["status"] == "analysed"
     assert invalid_score["status"] == "analysis_unavailable"
     assert invalid_confidence["status"] == "analysis_unavailable"
+
+
+
+def test_homework_extracts_notebook_and_office_document_text():
+    import io, json, zipfile
+    from app.academy_evidence import _extract_office_or_notebook
+
+    notebook = json.dumps({"cells": [
+        {"cell_type": "markdown", "source": ["Explain the model."]},
+        {"cell_type": "code", "source": ["print(2 + 2)"]},
+    ]}).encode()
+    extracted_notebook = _extract_office_or_notebook(".ipynb", notebook)
+    assert "Explain the model." in extracted_notebook
+    assert "print(2 + 2)" in extracted_notebook
+
+    presentation = io.BytesIO()
+    with zipfile.ZipFile(presentation, "w") as archive:
+        archive.writestr("ppt/slides/slide1.xml",
+            '<p:sld xmlns:p="p" xmlns:a="a"><a:t>Architecture overview</a:t><a:t>Failure recovery</a:t></p:sld>')
+    extracted_presentation = _extract_office_or_notebook(".pptx", presentation.getvalue())
+    assert "Architecture overview" in extracted_presentation
+    assert "Failure recovery" in extracted_presentation
