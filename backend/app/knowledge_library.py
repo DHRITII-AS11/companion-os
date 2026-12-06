@@ -76,7 +76,9 @@ def _ocr_pdf_pages(raw: bytes, page_indexes: list[int]) -> dict[int, str]:
             except pytesseract.TesseractNotFoundError as exc:
                 raise HTTPException(503, "Tesseract OCR binary is not installed or TESSERACT_CMD is invalid.") from exc
             except RuntimeError as exc:
-                raise HTTPException(422, f"OCR exceeded the {MAX_OCR_PAGE_SECONDS}-second page limit on page {page_index + 1}.") from exc
+                if "timeout" in str(exc).lower():
+                    raise HTTPException(422, f"OCR exceeded the {MAX_OCR_PAGE_SECONDS}-second page limit on page {page_index + 1}.") from exc
+                raise HTTPException(422, f"OCR engine failed on page {page_index + 1}.") from exc
             results[page_index] = extracted or ""
     except HTTPException:
         raise
