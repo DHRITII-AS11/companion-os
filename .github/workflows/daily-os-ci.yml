@@ -94,6 +94,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install backend for browser integration
+        run: pip install -r ../backend/requirements-dev.txt
+      - name: Start isolated test API
+        env:
+          DATABASE_URL: sqlite:///./browser-e2e.db
+          ENVIRONMENT: test
+          API_TOKEN: ""
+          CORS_ORIGINS: http://127.0.0.1:4173
+          TRUSTED_HOSTS: 127.0.0.1,localhost
+          SCHEDULER_ENABLED: "false"
+        run: |
+          cd ../backend
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/companion-browser-api.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail http://127.0.0.1:8000/health; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/companion-browser-api.log
+          exit 1
       - name: Resolve exact frontend versions and generate lockfile
         run: npm install --package-lock-only --save-exact --no-audit --no-fund
       - name: Install reproducible frontend dependency tree
