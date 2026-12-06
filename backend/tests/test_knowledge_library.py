@@ -217,3 +217,16 @@ def test_scanned_pdf_ocr_supplements_short_selectable_text_without_losing_it(mon
     assert "Cover heading" in extracted
     assert "database normalization" in extracted
     assert pages[0]["extraction_method"] == "mixed-pdf-ocr"
+
+
+def test_rag_semantic_retrieval_returns_no_unrelated_chunks_when_all_cosine_scores_are_negative(monkeypatch):
+    import app.knowledge_library as library
+    docs = [
+        {"id": "chunk-1", "document_id": 1, "text": "The database index stores sorted keys for fast range lookup."},
+        {"id": "chunk-2", "document_id": 2, "text": "A network socket provides an endpoint for communication."},
+    ]
+    monkeypatch.setenv("COMPANION_EMBEDDING_MODEL", "/local/test-embedding-model")
+    monkeypatch.setattr(library, "_semantic_chunk_scores", lambda _query, _docs: {
+        "1/chunk-1": -0.55, "2/chunk-2": -0.82,
+    })
+    assert library._rank("quantum chromodynamics", docs, limit=5) == []

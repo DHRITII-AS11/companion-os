@@ -153,7 +153,7 @@ app.include_router(business_router)
 app.include_router(personal_analytics_router)
 app.include_router(proactive_router)
 app.include_router(security_ops_router)
-app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE"],allow_headers=["Authorization","Content-Type","X-Request-ID"])
+app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE"],allow_headers=["Authorization","Content-Type","X-Request-ID"],expose_headers=["Content-Disposition","X-Request-ID"])
 app.add_middleware(RequestSizeLimitMiddleware,max_bytes=settings.max_request_bytes,upload_max_bytes=settings.max_upload_bytes,media_upload_max_bytes=settings.max_media_upload_bytes)
 
 MANAGED_RESOURCE_TYPES={"task","content_draft","knowledge_document","knowledge_quiz","incident_session","media_job","agent_tool_execution","workspace","learning_path","skill","academy_project","integration_secret","oauth_state","payment_event","webhook_event","skill_refresh","agent_plan","course","lesson","lesson_progress","learner_profile","learner_goal","activity_event","daily_recommendation","character_asset","business_invoice"}
@@ -297,7 +297,7 @@ def chat(body:ChatRequest,db:Session=Depends(get_db),_=Depends(require_local_acc
     except (ModelProviderError,ValueError) as exc:
         db.rollback()
         raise HTTPException(502,str(exc))
-    db.add(Message(conversation_id=conversation.id,role="assistant",content=result["reply"],metadata_json={"intent":result["intent"],"entities":result["entities"],"response_mode":result.get("response_mode","deterministic-local")}))
+    db.add(Message(conversation_id=conversation.id,role="assistant",content=result["reply"],metadata_json={"intent":result["intent"],"entities":result["entities"],"knowledge_sources":result.get("knowledge_sources",[]),"response_mode":result.get("response_mode","deterministic-local")}))
     conversation.updated_at=datetime.now(timezone.utc); db.commit()
     return {"conversation_id":conversation.id,**result}
 
@@ -324,7 +324,7 @@ def create_memory(body:MemoryCreate,db:Session=Depends(get_db),_=Depends(require
     duplicate=next((row for row in existing if " ".join(row.content.casefold().split())==normalized),None)
     if duplicate:
         duplicate.importance=max(duplicate.importance,body.importance)
-        duplicate.tags=list(dict.fromkeys([*(duplicate.tags or []),*body.tags]))[:30]
+        duplicate.tags=list(dict.fromkeys([*(duplicate.tags or []),*(tag.strip()[:64] for tag in body.tags if tag.strip())]))[:30]
         db.commit();db.refresh(duplicate);row=duplicate;created=False
     else:
         row=Memory(category=body.category,content=body.content.strip(),importance=body.importance,tags=list(dict.fromkeys(t.strip()[:64] for t in body.tags if t.strip()))[:30])

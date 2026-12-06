@@ -69,3 +69,53 @@ def test_skill_retention_refreshers_are_non_punitive():
         assert "XP is never removed" in refresher["reason"]
     finally:
         db.close()
+
+
+def test_adaptive_recommendations_prioritize_failed_evidence_with_explanation():
+    db = _session()
+    try:
+        seed_academy(db)
+        skills = db.query(Resource).filter_by(resource_type="skill").all()
+        target = next(skill for skill in skills if skill.payload.get("assessment_problem_id"))
+        untouched = next(skill for skill in skills if skill.id != target.id)
+        db.add(Resource(
+            resource_type="engineering_attempt",
+            title="Latest failed challenge",
+            status="rejected",
+            payload={
+                "problem_id": target.payload["assessment_problem_id"],
+                "result": {"functional_score": 35},
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            },
+        ))
+        db.commit()
+        profile = build_profile(db)
+        actions = profile["recommended_next_actions"]
+        assert actions[0]["skill_id"] == target.id
+        assert actions[0]["priority_score"] == 100
+        assert "did not pass" in actions[0]["reason"]
+        untouched_item = next(item for item in profile["skills"] if item["skill_id"] == untouched.id)
+        assert untouched_item["next_stage"] == "understand"
+        assert untouched_item["priority_score"] < actions[0]["priority_score"]
+    finally:
+        db.close()
+
+
+def test_malformed_assessment_and_project_scores_are_not_treated_as_mastery():
+    db = _session()
+    try:
+        seed_academy(db)
+        skill = db.query(Resource).filter_by(resource_type="skill", title="Frontend Foundations").first()
+        skill.payload = {
+            **skill.payload,
+            "assessment": {"verified": True, "functional_score": "NaN"},
+            "submission": {"review_status": "approved", "score": "not-a-number"},
+        }
+        db.commit()
+        profile = build_profile(db)
+        item = next(row for row in profile["skills"] if row["skill_id"] == skill.id)
+        assert item["competency_score"] is None
+        assert item["confidence"] == "insufficient-evidence"
+        assert item["evidence"] == []
+    finally:
+        db.close()

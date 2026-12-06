@@ -24,7 +24,16 @@ export default function Companion3D() {
     const element = host.current; if (!element) return;
     const scene = new THREE.Scene(); scene.background = new THREE.Color("#101923");
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100); camera.position.set(0, 1.35, 5.2);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    } catch {
+      element.classList.add("avatar-stage-fallback");
+      element.setAttribute("role", "img");
+      element.setAttribute("aria-label", "3D companion preview unavailable in this browser. Companion chat remains available.");
+      element.textContent = "3D preview unavailable · Companion chat remains available";
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace;
     element.appendChild(renderer.domElement);
     scene.add(new THREE.HemisphereLight(0xddeeff, 0x536070, 2.1));
