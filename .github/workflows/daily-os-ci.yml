@@ -82,6 +82,8 @@ jobs:
           TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
           SCHEDULER_ENABLED: "false"
         run: python -m pytest -q tests/test_daily_os_migrations.py
+      - name: Report exact backend dependency resolution for lockfile
+        run: pip freeze --all
 
   frontend-build:
     runs-on: ubuntu-latest
