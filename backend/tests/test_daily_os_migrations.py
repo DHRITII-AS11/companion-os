@@ -52,7 +52,13 @@ def test_fresh_database_upgrade_and_downgrade_round_trip(migration_database):
                 "SELECT tablename FROM pg_tables WHERE schemaname='public'"
             )).scalars()
         )
-    assert {"daily_activity_events", "daily_activity_consent", "daily_activity_consent_history", "user_identities"} <= tables
+    assert {"daily_activity_events", "daily_activity_consent", "daily_activity_consent_history", "user_identities", "business_ledger_entries", "notifications", "security_audit_events", "rate_limit_buckets"} <= tables
+    with engine.connect() as connection:
+        if connection.dialect.name == "sqlite":
+            identity_columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(user_identities)").all()}
+        else:
+            identity_columns = set(connection.execute(text("SELECT column_name FROM information_schema.columns WHERE table_name='user_identities'")).scalars())
+    assert "token_version" in identity_columns
     command.downgrade(config, "base")
     command.upgrade(config, "head")
 
