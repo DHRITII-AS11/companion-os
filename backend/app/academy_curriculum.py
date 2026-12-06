@@ -4,6 +4,8 @@ Blueprints are metadata and practical task specifications, not claims that every
 has already been executed or independently assessed.
 """
 from __future__ import annotations
+import re
+from app.academy_graph import validate_concept_graph
 
 CURRICULUM_VERSION = "2026.12.1"
 
@@ -78,9 +80,25 @@ def course_blueprint(course_title: str, modules: list[str]) -> dict:
         chapter_order = start // 2
         chapters.append({"title": chapter_names[min(chapter_order, len(chapter_names)-1)], "order": chapter_order, "lesson_titles": chunk,
                          "outcomes": [f"Explain and apply {module}." for module in chunk]})
+    concepts = [
+        {"id": re.sub(r"[^a-z0-9]+", "-", module.casefold()).strip("-") or f"concept-{index+1}",
+         "title": module, "order": index, "domain_id": domain}
+        for index, module in enumerate(modules)
+    ]
+    # Until a domain expert supplies semantic prerequisite edges, the catalogue
+    # sequence is an explicit provisional dependency, never a hidden assumption.
+    dependencies = [
+        {"prerequisite": concepts[index-1]["id"], "dependent": concepts[index]["id"],
+         "source": "catalogue-sequence-default", "confidence": "provisional"}
+        for index in range(1, len(concepts))
+    ]
+    graph_validation = validate_concept_graph(concepts, dependencies)
     return {
         "curriculum_version": CURRICULUM_VERSION,
         "curriculum_status": "structured-blueprint",
+        "concept_graph": {"concepts": concepts, "dependencies": dependencies,
+                          "validation": graph_validation,
+                          "dependency_semantics": "Provisional sequence edges; replace with reviewed concept-level prerequisites before claiming semantic mastery."},
         "teaching_domain": domain,
         "target_outcome": outcome,
         "prerequisites": prerequisites,
