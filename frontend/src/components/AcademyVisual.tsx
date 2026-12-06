@@ -3,15 +3,16 @@ export default function AcademyVisual({cue="",alt="",domain=""}:Props){
  const text=(domain+" "+cue).toLowerCase();
  let labels=["Input","Process","Check","Output"],title="Concept flow";
  if(/schedul|process|cpu|thread/.test(text)){labels=["Ready queue","Scheduler","CPU","Blocked / ready"];title="Process scheduling timeline";}
- else if(/neural|network|propagat|gradient|attention|transformer/.test(text)){labels=["Input","Weights","Activation","Prediction"];title="Neural network data flow";}
- else if(/api|http|request|server|database|backend/.test(text)){labels=["Client","API boundary","Service","Database"];title="Request lifecycle";}
- else if(/tree|graph|travers|node|search/.test(text)){labels=["Start node","Visit neighbours","Track state","Finish"];title="Graph traversal flow";}
- else if(/memory|page|virtual|address|kernel|system call/.test(text)){labels=["Application","System call","Kernel","Hardware"];title="Operating system boundary flow";} else if(/database|sql|index|transaction|query plan/.test(text)){labels=["Query","Planner","Index / scan","Rows"];title="Database query lifecycle";}
- else if(/dns|tcp|tls|network|packet|http/.test(text)){labels=["DNS","TCP","TLS","HTTP"];title="Network request layers";}
+ else if(/neural|propagat|gradient|attention|transformer|tensor/.test(text)){labels=["Input","Weights","Activation","Prediction"];title="Neural network data flow";}
+ else if(/database|sql|index|transaction|query plan/.test(text)){labels=["Query","Planner","Index / scan","Rows"];title="Database query lifecycle";}
+ else if(/dns|tcp|tls|network|packet/.test(text)){labels=["DNS","TCP","TLS","HTTP"];title="Network request layers";}
  else if(/security|auth|permission|threat|encryption/.test(text)){labels=["Identity","Permission","Policy check","Resource"];title="Security decision boundary";}
- else if(/automation|workflow|pipeline|ci\/cd|orchestrat/.test(text)){labels=["Trigger","Validate","Execute","Verify"];title="Automation workflow";}
+ else if(/automation|workflow|pipeline|ci\\/cd|orchestrat/.test(text)){labels=["Trigger","Validate","Execute","Verify"];title="Automation workflow";}
  else if(/reverse|disassembl|binary|decompil/.test(text)){labels=["Binary","Disassemble","Hypothesis","Cross-check"];title="Reverse engineering workflow";}
+ else if(/memory|page|virtual|address|kernel|system call/.test(text)){labels=["Application","System call","Kernel","Hardware"];title="Operating system boundary flow";}
+ else if(/tree|graph|travers|node/.test(text)){labels=["Start node","Visit neighbours","Track state","Finish"];title="Graph traversal flow";}
  else if(/algorithm|sorting|search|complexity|recursion/.test(text)){labels=["Input","Compare","Update state","Result"];title="Algorithm execution trace";}
+ else if(/api|http|request|server|backend/.test(text)){labels=["Client","API boundary","Service","Database"];title="Request lifecycle";}
  else if(/browser|frontend|dom|html|css|javascript/.test(text)){labels=["Browser","API","Service","Storage"];title="Web application lifecycle";}
  const nodes=labels.map((label,index)=>({x:35+index*155,label}));
  return <div className="academy-visual" role="group" aria-label={alt||title}>
