@@ -187,3 +187,6 @@ Still not complete: private object storage, malware scanning, upload streaming, 
 The deterministic question bank now selects incident scenarios and corrective actions by teaching domain (backend/API, algorithms, databases, system design, deep learning, operating systems, security, networking, automation, reverse engineering, web and programming). Each MCQ carries a concept ID, misconception ID and rationale for every option. Quality gates also check question length, difficulty labels, concept/misconception tags, answer-position concentration and duplicate prompts. This is still a rules-based question bank; it is not psychometrically calibrated and semantic correctness still requires expert review.
 
 The performance API reports per-lesson MCQ deltas and reviewed-artifact rubric deltas separately. Reviewed-work comparisons are made only when consecutive reviews use the same rubric dimension set. Reviewers can assign a 0–4 overall rubric score in the UI; that score is normalized for trend display. Different assignment rubrics are not compared as if they were identical.
+
+
+Goal-generated courses now receive the same curriculum blueprint, external entry requirements, stable concept IDs, validated DAG, domain labs and project ladder as platform-curated courses. The learner-specific readiness endpoint therefore applies to both generated and curated courses.
