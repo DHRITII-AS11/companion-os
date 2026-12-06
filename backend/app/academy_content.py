@@ -11,6 +11,7 @@ from app.models import Resource
 from app.catalog import STARTER_COURSES
 from app.security import require_local_access
 from app.daily_os_intelligence import emit_activity_event
+from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt
 
 router = APIRouter(prefix="/api/v1/academy/courses", tags=["Academy Course Repository"])
 
@@ -331,71 +332,57 @@ class CourseGenerateRequest(BaseModel):
 
 
 def _course_fallback_lessons(goal: str, level: str, count: int) -> list[dict[str, Any]]:
-    """Honest no-provider fallback: a useful structured scaffold, never labelled model-generated."""
-    stages = [
-        ("Understand", "Define the core ideas, terminology and purpose."),
-        ("Visualize", "Draw or trace the mechanism and explain each moving part."),
-        ("Explore", "Compare practical uses, constraints and trade-offs."),
-        ("Investigate", "Analyse a realistic engineering failure or design problem."),
-        ("Solve", "Plan a solution and justify the selected approach."),
-        ("Practice", "Complete independent exercises and test edge cases."),
-        ("Demonstrate", "Build and explain a working artifact that proves the capability."),
-    ]
+    """Honest concept-sensitive teaching scaffold when no model provider is configured."""
     topics = [
-        ("Foundations and mental models", "Establish the vocabulary, purpose and mental model behind the goal."),
-        ("Core concepts and mechanisms", "Explain the central mechanisms and how their parts interact."),
-        ("Working with real inputs", "Apply the concepts to realistic inputs, constraints and expected outputs."),
-        ("Engineering patterns and trade-offs", "Compare alternative approaches and justify when each is appropriate."),
-        ("Debugging, testing and reliability", "Investigate failures, test edge cases and improve reliability."),
-        ("Integrated capstone", "Combine the skills into a complete, reviewable engineering deliverable."),
-        ("Performance and maintainability", "Measure bottlenecks and improve clarity, efficiency and maintainability."),
-        ("Production readiness", "Prepare documentation, deployment considerations and operational checks."),
-        ("Advanced extensions", "Explore advanced variants, limitations and extension points."),
-        ("Independent engineering review", "Defend design decisions and evaluate the result against requirements."),
-        ("Portfolio polish", "Improve the artifact, tests, documentation and evidence of individual contribution."),
-        ("Career application", "Translate the demonstrated capability into interview and portfolio evidence."),
+        ("Foundations and mental models", "Motivate the concept from the problem it solves."),
+        ("Core concepts and mechanisms", "Unpack definitions, assumptions and causal mechanisms."),
+        ("Worked examples and traces", "Show every meaningful intermediate step."),
+        ("Misconceptions and boundaries", "Contrast correct reasoning with plausible near-misses."),
+        ("Applications and trade-offs", "Choose the concept under realistic constraints."),
+        ("Transfer practice and capstone", "Apply the concept in a changed context and combine related ideas."),
+        ("Debugging and deeper reasoning", "Diagnose failures by tracing the mechanism."),
+        ("Performance and reliability", "Evaluate the limits and operating conditions."),
+        ("Advanced extensions", "Explore variants only after the core mechanism is clear."),
+        ("Independent synthesis", "Connect the concepts into one coherent mental model."),
+        ("Applied engineering", "Use the ideas in a practical deliverable."),
+        ("Review and retention", "Retrieve, explain and apply the ideas after a delay."),
     ]
     selected = topics[:count]
     result = []
     for index, (title, purpose) in enumerate(selected):
-        previous = selected[index - 1][0] if index else "Foundational programming and problem-solving"
+        plan = fallback_teaching_plan(goal, title, level)
         result.append({
             "title": title,
-            "objectives": [
-                f"Explain the role of {title.lower()} in {goal}.",
-                f"Apply {title.lower()} to a concrete {goal} task.",
-                "Evaluate the result using explicit requirements and test cases.",
-            ],
-            "prerequisites": [previous] if index else [],
-            "explanation": (
-                f"This lesson develops {title.lower()} for the learning goal: {goal}. {purpose} "
-                "Start by stating the requirement and the assumptions. Identify inputs, outputs, invariants, "
-                "constraints and failure cases before choosing an implementation. Compare at least two possible "
-                "approaches, explain their complexity or operational cost where relevant, and select the simplest "
-                "approach that satisfies the requirements. Implement a small version, validate it with normal, "
-                "boundary and invalid inputs, then document what the evidence demonstrates and what remains uncertain."
-            ),
-            "examples": [
-                {"title": "Worked engineering example", "scenario": f"Apply {title.lower()} to {goal}.", "approach": "Clarify requirements, model the data or control flow, implement the smallest correct solution, and validate it with representative and edge-case tests."}
-            ],
+            "objectives": [f"Explain the role of {title.lower()} in {goal}.",
+                           f"Trace or derive the core mechanism using an example from {goal}.",
+                           "Apply the idea to a changed situation and explain its limits."],
+            "prerequisites": [selected[index - 1][0]] if index else [],
+            "explanation": (f"{purpose} Learning goal: {goal}. {plan['mental_model']} {plan['precise_explanation']} "
+                            + " ".join(plan["step_by_step"])),
+            "examples": [plan["worked_example"], {"title": "Transfer example",
+                         "scenario": f"Change one important condition in a {goal} problem.",
+                         "approach": plan["transfer_example"]}],
             "practice_questions": [
                 {"question": f"What problem does {title.lower()} solve in {goal}?", "difficulty": level},
-                {"question": "Describe one alternative approach and explain its trade-offs.", "difficulty": level},
-                {"question": "Which boundary or failure case would you test first, and why?", "difficulty": "advanced" if level == "advanced" else "intermediate"},
-            ],
-            "hints": [
-                "Write down the expected behaviour before writing code.",
-                "Trace one normal case and one boundary case by hand.",
-                "Explain why the chosen approach is correct, not only why it runs.",
-            ],
-            "difficulty": level if level in {"beginner", "intermediate", "advanced"} else "beginner",
-            "estimated_minutes": 35 if index < 3 else 60,
-            "engineering_scenario": f"A team needs to deliver a reliable feature related to {goal}. Identify the constraints, propose an approach, implement it and verify the result.",
-            "solution_approach": "Requirements → model the problem → compare approaches → implement → test normal and edge cases → review and document.",
-            "stage_content": {key.lower(): {"prompt": label, "why": f"{purpose} Evidence should connect the idea to {goal}."} for key, label in stages},
+                {"question": "Trace the mechanism and explain the purpose of each step.", "difficulty": level},
+                {"question": "Change one assumption: what changes, and why?", "difficulty": "advanced" if level == "advanced" else "intermediate"}],
+            "hints": ["Start from the problem the concept is designed to solve.",
+                      "Make intermediate states visible; do not jump to the final result.",
+                      "Compare a near-miss and explain exactly where its reasoning breaks."],
+            "difficulty": level, "estimated_minutes": 35 if index < 3 else 50,
+            "engineering_scenario": f"Apply {title.lower()} to a realistic situation related to {goal}; state assumptions and constraints before choosing an approach.",
+            "solution_approach": plan["teaching_method"],
+            "stage_content": {
+                "understand": {"prompt": "Motivate the idea, define its vocabulary and establish a mental model.", "why": plan["mental_model"]},
+                "visualize": {"prompt": "Draw a concept map, state trace, derivation or component flow appropriate to this topic.", "why": "Choose a representation that makes the hidden mechanism observable."},
+                "explore": {"prompt": "Compare a normal example with a near-miss or counterexample.", "why": plan["common_misconceptions"][0]},
+                "investigate": {"prompt": "Change one assumption and predict the effect before checking it.", "why": "This reveals boundary conditions and prevents rote memorization."},
+                "solve": {"prompt": "Work through a new problem, showing every intermediate decision.", "why": plan["concept_check"]},
+                "practice": {"prompt": "Solve a transfer problem with different inputs or constraints.", "why": "A changed context checks whether the mental model transfers."},
+                "demonstrate": {"prompt": "Explain the concept, its assumptions, one use case and one limitation.", "why": "A concise explanation exposes gaps in the learner's mental model."}},
+            **plan,
         })
     return result
-
 
 def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int) -> list[dict[str, Any]] | None:
     if not isinstance(raw_lessons, list) or len(raw_lessons) < 4:
@@ -434,6 +421,18 @@ def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int
             "engineering_scenario": str(raw.get("engineering_scenario", ""))[:3000],
             "solution_approach": str(raw.get("solution_approach", ""))[:3000],
             "stage_content": cleaned_stages,
+            "teaching_method": str(raw.get("teaching_method", "")).strip()[:1200],
+            "teaching_domain": str(raw.get("teaching_domain", "")).strip()[:80],
+            "mental_model": str(raw.get("mental_model", "")).strip()[:2400],
+            "precise_explanation": str(raw.get("precise_explanation", "")).strip()[:5000],
+            "step_by_step": [str(x).strip()[:1200] for x in raw.get("step_by_step", []) if str(x).strip()][:16] if isinstance(raw.get("step_by_step"), list) else [],
+            "worked_example": raw.get("worked_example") if isinstance(raw.get("worked_example"), (dict, str)) else {},
+            "common_misconceptions": [str(x).strip()[:1200] for x in raw.get("common_misconceptions", []) if str(x).strip()][:12] if isinstance(raw.get("common_misconceptions"), list) else [],
+            "when_to_use": str(raw.get("when_to_use", "")).strip()[:1600],
+            "tradeoffs": str(raw.get("tradeoffs", "")).strip()[:1600],
+            "transfer_example": str(raw.get("transfer_example", "")).strip()[:1600],
+            "concept_check": str(raw.get("concept_check", "")).strip()[:1200],
+            "recap": str(raw.get("recap", "")).strip()[:1200],
         })
     return cleaned if len(cleaned) >= 4 else None
 
@@ -481,15 +480,20 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
         from app.llm import complete_json, model_is_configured
         if model_is_configured():
             prompt = (
-                "Design a rigorous, practical engineering learning course. Return JSON only with title, description, "
-                "tags (array), and lessons (array). Each lesson must contain title, objectives (array), prerequisites "
-                "(array), explanation (at least 120 words), examples (array of objects), practice_questions "
-                "(array of objects with question and difficulty), hints (array), difficulty, estimated_minutes, "
-                "engineering_scenario, solution_approach, and stage_content (object with understand, visualize, explore, "
-                "investigate, solve, practice, demonstrate; each has prompt and why). Start from fundamentals and progress "
-                "to advanced practical use. Include real engineering constraints, failure modes, testing and a capstone. "
-                "Do not invent external URLs or claim that projects were actually built. Use only supplied source excerpts "
-                "for source-specific facts. Return 4 to the requested lesson count."
+                "Design a rigorous, learner-centred course. Return JSON only with title, description, tags and lessons. "
+                "Each lesson must contain title, objectives, prerequisites, explanation, examples, practice_questions, "
+                "hints, difficulty, estimated_minutes, engineering_scenario, solution_approach, stage_content, teaching_method, "
+                "teaching_domain, mental_model, precise_explanation, step_by_step, worked_example, common_misconceptions, "
+                "when_to_use, tradeoffs, transfer_example, concept_check and recap. Do not reuse one generic explanation template. "
+                "Match the method to the concept: trace algorithms and invariants; derive mathematics; sequence system events; "
+                "model relational data and transactions; walk AI/ML representations, objectives and evaluation; reason from "
+                "security assets and trust boundaries; trace web actions through browser, API and persistence. "
+                "Explain why the idea exists, its mental model, precise definition, stepwise mechanism, fully worked example, "
+                "near-miss misconception, usage boundaries, trade-offs, transfer task, retrieval check with rationale and recap. "
+                "Show intermediate reasoning; avoid vague filler. Adapt to learner level. Ground source-specific claims in excerpts. "
+                "Never invent URLs, citations, outputs, experiments or completed projects. Teaching and understanding take priority; "
+                "this is not a certification workflow. Return 4 to the requested lesson count."
+                + teaching_contract_prompt(goal, body.learner_level)
             )
             request = {
                 "learning_goal": goal, "target_outcome": body.target_outcome,
