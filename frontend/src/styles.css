@@ -490,3 +490,9 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 .daily-os-alternatives>button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:9px 10px;border:1px solid var(--sg-line);border-radius:9px;background:transparent;color:var(--sg-text);cursor:pointer}
 .daily-os-alternatives>button span{font-size:9px;font-weight:600}
 .daily-os-alternatives>button small{font-size:8px;color:var(--sg-muted)}
+
+
+.daily-os-model-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.daily-os-model-metrics span{display:grid;gap:3px;padding:10px;border:1px solid var(--sg-line);border-radius:10px}
+.daily-os-model-metrics b{font:650 17px Manrope,sans-serif}
+.daily-os-model-metrics small{font-size:8px;color:var(--sg-muted);text-transform:uppercase;letter-spacing:1px}
