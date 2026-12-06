@@ -2,6 +2,8 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 async function mockApi(page, failingAnalytics = false) {
+  page.on("pageerror", (error) => console.error("BROWSER PAGE ERROR:", error.stack || error.message));
+  page.on("console", (message) => { if (message.type() === "error") console.error("BROWSER CONSOLE ERROR:", message.text()); });
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (failingAnalytics && path.endsWith("/analytics")) {
