@@ -12,8 +12,9 @@ if settings.database_url.startswith("sqlite"):
 engine = create_engine(settings.database_url, **opts)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
-# A Resource with owner_id=None is intentionally shared catalogue/system content.
-# Once a request is authenticated, owned rows are visible only to that principal.
+# Only explicitly classified catalogue/feed resources may be shared. Unknown null-owner
+# resource types fail closed for authenticated principals.
+SHARED_RESOURCE_TYPES = ("course", "lesson", "feed_item", "challenge", "intel_item")
 @event.listens_for(SessionLocal, "do_orm_execute")
 def _scope_owned_resources(execute_state):
     if not (execute_state.is_select or execute_state.is_update or execute_state.is_delete):
@@ -24,7 +25,7 @@ def _scope_owned_resources(execute_state):
     from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
                             ActivityEvent, ActivityConsent, ActivityConsentHistory)
     execute_state.statement = execute_state.statement.options(
-        with_loader_criteria(Resource, lambda row: or_(row.owner_id == principal_id, row.owner_id.is_(None)), include_aliases=True),
+        with_loader_criteria(Resource, lambda row: or_(row.owner_id == principal_id, (row.owner_id.is_(None) & row.resource_type.in_(SHARED_RESOURCE_TYPES))), include_aliases=True),
         with_loader_criteria(Conversation, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Memory, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Workflow, lambda row: row.owner_id == principal_id, include_aliases=True),
