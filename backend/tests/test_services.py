@@ -248,3 +248,34 @@ def test_model_mission_plan_validates_agents_and_appends_final_reviewer(monkeypa
     monkeypatch.setattr("app.llm.complete_json", lambda *args, **kwargs: {"steps":[{"agent":"shell","instruction":"Run arbitrary shell."}]})
     with pytest.raises(ValueError, match="unknown specialist"):
         model_mission_plan("Unsafe", "Run commands", "guided")
+
+
+def test_technology_feed_parses_atom_dates_and_canonicalizes_tracking_urls():
+    from app.intelligence import _date, _safe_link
+    parsed = _date("2026-12-05T10:30:00Z")
+    assert parsed == "2026-12-05T10:30:00+00:00"
+    assert _safe_link("https://github.blog/updates/?utm_source=feed&ref=home#section",
+                      {"github.blog"}) == "https://github.blog/updates"
+    assert _safe_link("https://user@github.blog/updates", {"github.blog"}) is None
+    assert _safe_link("https://github.blog:8443/updates", {"github.blog"}) is None
+
+
+def test_technology_feed_deduplicates_and_ranks_by_publication_freshness():
+    from datetime import datetime, timezone
+    from app.intelligence import rank_and_dedupe
+    now = datetime(2026, 12, 6, tzinfo=timezone.utc)
+    items = [
+        {"title": "Older update", "url": "https://github.blog/old?utm_source=rss",
+         "source": "GitHub Blog", "published_at": "2026-11-01T00:00:00+00:00", "summary": "Old"},
+        {"title": "New update", "url": "https://github.blog/new",
+         "source": "Python Insider", "published_at": "2026-12-05T00:00:00+00:00", "summary": "Recent"},
+        {"title": "Duplicate new update", "url": "https://github.blog/new/?utm_campaign=feed#top",
+         "source": "Mozilla Hacks", "published_at": "2026-12-05T00:00:00+00:00", "summary": "A longer recent summary"},
+    ]
+    ranked = rank_and_dedupe(items, now)
+    assert len(ranked) == 2
+    assert ranked[0]["url"] == "https://github.blog/new"
+    assert ranked[0]["freshness"] == "fresh"
+    assert ranked[0]["verification_status"] == "source-not-independently-verified"
+    assert "Python Insider" in ranked[0]["also_reported_by"] or "Mozilla Hacks" in ranked[0]["also_reported_by"]
+    assert ranked[1]["freshness"] == "older"
