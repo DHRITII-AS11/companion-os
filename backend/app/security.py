@@ -186,6 +186,8 @@ def validate_production_settings(settings) -> None:
     rate_limit_requests=getattr(settings,"rate_limit_requests",0); rate_limit_window_seconds=getattr(settings,"rate_limit_window_seconds",0)
     if not (10 <= rate_limit_requests <= 10000 and 10 <= rate_limit_window_seconds <= 3600):
         raise RuntimeError("Production rate-limit settings are outside the supported safe range.")
+    if not getattr(settings, "scheduler_enabled", False):
+        raise RuntimeError("Production requires SCHEDULER_ENABLED=true for proactive workflows and maintenance.")
     scheduler_interval_seconds=getattr(settings,"scheduler_interval_seconds",0)
     if not (30 <= scheduler_interval_seconds <= 3600):
         raise RuntimeError("Production scheduler interval must be between 30 and 3600 seconds.")
