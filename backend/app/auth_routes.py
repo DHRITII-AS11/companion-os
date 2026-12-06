@@ -57,6 +57,17 @@ def provision_principal(body: PrincipalProvisionInput, authorization: str | None
             "access_token": token, "token_type": "bearer", "expires_in": settings.principal_token_ttl_seconds}
 
 
+@router.get("/me")
+def current_principal(principal=Depends(require_local_access)):
+    """Return the authenticated principal's non-secret session identity."""
+    return {
+        "user_id": principal["user_id"],
+        "handle": principal["handle"],
+        "display_name": principal["display_name"],
+        "legacy_local": principal["legacy_local"],
+    }
+
+
 @router.post("/logout")
 def revoke_current_sessions(principal=Depends(require_local_access), db: Session = Depends(get_db)):
     identity = db.get(UserIdentity, principal["user_id"])
