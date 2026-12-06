@@ -98,12 +98,13 @@ External acceptance:
 
 Implemented:
 - Playwright runner is pinned to an exact version.
-- Frontend CI resolves direct dependencies to exact versions, generates `package-lock.json`, installs with `npm ci`, and commits the generated lock on the source branch after successful browser/build checks.
+- Frontend CI resolves direct dependencies to exact versions, generates `package-lock.json`, installs from it with `npm ci`, and commits the generated lock on the source branch after successful browser/build checks.
+- Backend CI builds an exact-version `requirements-lock.txt` in a clean Python 3.11 virtual environment, creates a second clean environment from that lock, and runs backend compilation/tests from the lock-installed environment. The generated lock is committed together with the frontend lock after both test jobs pass.
 - Setup, API, security, architecture, operations, database, data-lifecycle, sandbox and workstream completion boundaries are documented.
 - Documentation explicitly distinguishes code/CI verification from external provider, runtime and production acceptance.
 
-Remaining reproducibility boundary:
-- Backend requirements currently use bounded version ranges rather than a committed hash-pinned Python lockfile. The CI Python environment is tested, but a fully hash-locked backend dependency installation is not claimed in this workstream until that lock is generated and committed.
+Reproducibility boundary:
+- The backend lock pins exact package versions but does not yet include artifact hashes. The CI validates installation from the exact-version lock; hash-verified supply-chain enforcement is a future hardening layer.
 
 ## Required CI commands and gates
 
