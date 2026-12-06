@@ -18,7 +18,7 @@ Base: `/api/v1`
 - `POST /api/v1/engineering/run-python` — Docker-isolated Python challenge execution; see `docs/SANDBOX.md`. Docker absence returns 503 and there is no host fallback.
 - `POST /api/v1/academy/tutor/feedback` — evidence checklist feedback for an unlocked skill; deterministic local feedback, not an LLM or correctness judge.
 
-Supported resource types are declared in `backend/app/catalog.py`. Credential-like fields are rejected from generic JSON payloads. If `API_TOKEN` is configured, protected routes require `Authorization: Bearer <token>`.
+Supported resource types are declared in `backend/app/catalog.py`. Credential-like fields are rejected from generic JSON payloads. Protected routes resolve an active principal. In development/test, the reserved `local` principal can be used without a bearer token only when `API_TOKEN` is unset. In production, `API_TOKEN` is reserved for principal provisioning and token rotation; protected user routes require a signed principal access token created with `PRINCIPAL_TOKEN_SECRET`.
 
 ## Academy — capability progression
 
@@ -41,7 +41,7 @@ Academy startup seeding is idempotent and repairs missing skill nodes without re
 - `POST /api/v1/payments/razorpay/orders` — body: `{ "amount_inr": 499, "description": "..." }`; creates a Razorpay INR order and records its order ID.
 - `POST /api/v1/payments/razorpay/verify` — body: `{ "order_id": "...", "payment_id": "...", "signature": "..." }`; verifies the HMAC signature and checks the payment against Razorpay's API. A payment is marked paid only when provider status is `captured`.
 
-Razorpay requires `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. These routes implement one-time order creation and verification, not subscription lifecycle, refunds, tax invoices or webhook reconciliation. Keep provider secrets in environment variables and rotate them if exposed.
+Razorpay requires `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` for the complete payment lifecycle. Subscription, cancellation, refund and signed webhook reconciliation endpoints are documented below. Internal invoice/ledger records are management tools, not statutory tax invoices or accounting certification. Keep provider secrets in backend environment variables and rotate them if exposed.
 
 ### Mission inspection
 
@@ -232,3 +232,20 @@ Creator Studio publishing endpoints:
 - `GET /api/v1/academy/courses/{course_id}/progress` — report completed/current-version lesson counts and remaining lessons.
 
 Editing lesson content increments its version and marks any earlier completion as `needs_refresh`; deleting a lesson also deletes its progress record. Generic resource mutation is blocked for course/lesson/progress records so these invariants cannot be bypassed.
+
+
+## Current identity, business, proactive and security routes
+
+- `GET /api/v1/auth/me` — return the authenticated principal's non-secret identity.
+- `POST /api/v1/auth/principals` — provision a principal with the master `API_TOKEN`; returns a signed principal token.
+- `POST /api/v1/auth/logout` — revoke all previously issued tokens for the current principal.
+- `POST /api/v1/auth/tokens/rotate` — issue a fresh token for an existing principal using the master credential. In production the master credential is not accepted on normal user API routes.
+- `GET|POST /api/v1/business/ledger`, `GET /api/v1/business/summary` — owner-scoped management ledger and currency-safe financial summaries.
+- `GET|POST /api/v1/business/invoices`, `POST /api/v1/business/invoices/{invoice_id}/transition` — draft/issue/pay/void internal invoice lifecycle.
+- `GET /api/v1/business/usage`, `PUT /api/v1/business/subscriptions/{subscription_id}/usage-limits` — usage reporting and subscription quota configuration.
+- `GET /api/v1/analytics/personal?days=90` — consent-aware activity, goal, skill and focus analytics.
+- `GET|POST /api/v1/proactive/notifications`, `POST /api/v1/proactive/notifications/{notification_id}/read|snooze`, `GET /api/v1/proactive/summary` — persistent in-app notifications and reminder controls.
+- `GET /api/v1/security/audit`, `GET /api/v1/security/readiness`, `GET /ready` — owner-scoped mutation audit, operational readiness and liveness/readiness support.
+- `GET /api/v1/implementation` — live 22-phase capability map. Statuses distinguish implemented, bounded, credential-gated, runtime-gated and experimental functionality.
+
+The live API schema is also available from FastAPI's OpenAPI endpoint in a running local development instance. External provider delivery and target-machine runtime support remain credential- and environment-dependent.
