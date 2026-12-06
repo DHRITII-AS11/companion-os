@@ -23,17 +23,18 @@ router = APIRouter(prefix="/api/v1/agents", tags=["Agent Runtime"])
 READ_TOOLS = {"resource.search", "memory.search", "analytics.growth", "academy.paths"}
 TOOL_PERMISSIONS = {
     "research": READ_TOOLS | {"creator.draft.create"},
-    "tutor": READ_TOOLS | {"academy.course.create"},
+    "tutor": READ_TOOLS | {"academy.course.create", "reminder.create"},
     "problem_solver": READ_TOOLS,
-    "engineer": READ_TOOLS | {"workspace.task.create"},
-    "debugger": READ_TOOLS | {"workspace.task.create"},
-    "career": READ_TOOLS | {"workspace.task.create"},
+    "engineer": READ_TOOLS | {"workspace.create", "workspace.task.create", "reminder.create"},
+    "debugger": READ_TOOLS | {"workspace.create", "workspace.task.create"},
+    "career": READ_TOOLS | {"workspace.create", "workspace.task.create", "goal.create", "reminder.create"},
     "creator": READ_TOOLS | {"creator.draft.create"},
     "reviewer": READ_TOOLS,
 }
 
 class ToolInvocation(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
+    confirm: bool = False
 
 
 class AgentPlanProposal(BaseModel):
@@ -146,7 +147,31 @@ def _execute(db: Session, tool: str, args: dict[str, Any]) -> dict[str, Any]:
     if tool == "academy.paths":
         paths = db.scalars(select(Resource).where(Resource.resource_type == "learning_path").order_by(Resource.id)).all()
         return {"paths": [{"id": p.id, "title": p.title, "description": p.payload.get("description"), "skills": len(p.payload.get("node_ids", []))} for p in paths]}
-    if tool == "workspace.task.create":
+    if tool == "workspace.create":
+        title = str(args.get("title", "")).strip()
+        description = str(args.get("description", "")).strip()
+        if not 3 <= len(title) <= 180 or len(description) > 4000:
+            raise ValueError("Workspace title must be 3–180 characters and description at most 4,000")
+        row = Resource(resource_type="workspace", title=title, status="active", payload={"description": description, "created_by_agent": True, "created_at": _now()})
+    elif tool == "goal.create":
+        title = str(args.get("title", "")).strip()
+        target = str(args.get("target", "")).strip()
+        due_date = str(args.get("due_date", "")).strip()
+        if not 3 <= len(title) <= 180 or not 5 <= len(target) <= 2000 or len(due_date) > 40:
+            raise ValueError("Goal title, measurable target or due date is invalid")
+        row = Resource(resource_type="goal", title=title, status="active", payload={"target": target, "due_date": due_date or None, "created_by_agent": True, "created_at": _now()})
+    elif tool == "reminder.create":
+        title = str(args.get("title", "")).strip()
+        due_at = str(args.get("due_at", "")).strip()
+        note = str(args.get("note", "")).strip()
+        try:
+            parsed_due = datetime.fromisoformat(due_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("Reminder due_at must be an ISO-8601 datetime with timezone") from exc
+        if parsed_due.tzinfo is None or not 3 <= len(title) <= 180 or len(note) > 2000:
+            raise ValueError("Reminder title, timezone-aware due_at or note is invalid")
+        row = Resource(resource_type="reminder", title=title, status="active", payload={"due_at": parsed_due.isoformat(), "message": note or title, "created_by_agent": True, "created_at": _now()})
+    elif tool == "workspace.task.create":
         workspace_id = args.get("workspace_id")
         if not isinstance(workspace_id, int):
             raise ValueError("workspace_id must be an integer")
@@ -317,7 +342,10 @@ def list_tools(_=Depends(require_local_access)):
         "memory.search": "Search saved memory text.",
         "analytics.growth": "Read local growth analytics.",
         "academy.paths": "List Academy learning paths.",
+        "workspace.create": "Create a workspace with a bounded description.",
         "workspace.task.create": "Create a task in an existing workspace.",
+        "goal.create": "Create a measurable personal goal.",
+        "reminder.create": "Create a timezone-aware reminder.",
         "academy.course.create": "Create an editable Academy course outline.",
         "creator.draft.create": "Create an unpublished Creator Studio draft.",
     }
@@ -332,6 +360,8 @@ def invoke_tool(agent_key: str, tool_name: str, body: ToolInvocation, db: Sessio
         raise HTTPException(403, "This specialist is not permitted to invoke the requested tool")
     if len(body.arguments) > 20:
         raise HTTPException(422, "Tool argument count exceeds the limit")
+    if tool_name not in READ_TOOLS and not body.confirm:
+        raise HTTPException(409, "Explicit confirmation is required before invoking a write tool")
     try:
         result = _execute(db, tool_name, body.arguments)
         audit = Resource(resource_type="agent_tool_execution", title=f"{agent_key}: {tool_name}", status="completed", payload={"agent_key": agent_key, "tool": tool_name, "permission": "read" if tool_name in READ_TOOLS else "write", "result_id": result.get("id"), "executed_at": _now()})

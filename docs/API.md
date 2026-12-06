@@ -146,7 +146,7 @@ Memory search uses a bounded BM25-style lexical ranking over memory content, cat
 ## Permission-scoped agent tools
 
 - `GET /api/v1/agents/tools` — registry of local tools, read/write classification and allowed specialist keys.
-- `POST /api/v1/agents/{agent_key}/tools/{tool_name}` — invoke a registered tool with `{ "arguments": { ... } }`. Read tools include resource/memory search, growth analytics and Academy path listing. Bounded write tools create a task in an existing workspace, an editable Academy course outline or an unpublished Creator draft. Agent/tool permissions are checked server-side; every successful invocation writes an `agent_tool_execution` audit resource. Arbitrary shell, filesystem, generic network, publishing and payment actions are not exposed.
+- `POST /api/v1/agents/{agent_key}/tools/{tool_name}` — invoke a registered tool with `{ "arguments": { ... }, "confirm": true }`. Read tools include resource/memory search, growth analytics and Academy path listing. Bounded write tools create workspaces, tasks, measurable goals, timezone-aware reminders, editable Academy course outlines or unpublished Creator drafts. Direct write calls and plan execution require explicit confirmation; specialist allowlists are checked server-side and every successful invocation writes an `agent_tool_execution` audit resource. Arbitrary shell, filesystem, generic network, publishing, payment and deployment actions are not exposed.
 
 ## Workspaces and Creator Studio
 

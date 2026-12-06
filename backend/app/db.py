@@ -48,7 +48,7 @@ SessionLocal = sessionmaker(bind=engine, class_=PrincipalScopedSession, autoflus
 
 # Only explicitly classified catalogue/feed resources may be shared. Unknown null-owner
 # resource types fail closed for authenticated principals.
-SHARED_RESOURCE_TYPES = ("course", "lesson", "feed_item", "challenge", "intel_item", "integration")
+SHARED_RESOURCE_TYPES = ("course", "lesson", "feed_item", "challenge", "intel_item", "integration", "knowledge_document")
 @event.listens_for(SessionLocal, "do_orm_execute")
 def _scope_owned_resources(execute_state):
     if not (execute_state.is_select or execute_state.is_update or execute_state.is_delete):
