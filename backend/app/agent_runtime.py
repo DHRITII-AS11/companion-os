@@ -294,7 +294,7 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
             continue
         if step.get("tool") not in TOOL_PERMISSIONS.get(payload.get("agent_key"), set()):
             step.update({"status": "failed", "error": "Tool permission changed after proposal."})
-            payload["last_error"] = step["error"]; payload["steps"] = steps; row.payload = payload; row.status = "blocked"; db.commit()
+            payload["last_error"] = step["error"]; payload["steps"] = steps; payload.pop("execution_started_at", None); row.payload = payload; row.status = "blocked"; db.commit()
             return _plan_view(row)
         step["status"] = "running"; step["attempts"] = int(step.get("attempts", 0)) + 1
         payload["steps"] = steps; payload["updated_at"] = _now(); row.payload = payload; db.commit()
@@ -314,7 +314,7 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
             payload = dict(row.payload); steps = list(payload.get("steps", [])); step = steps[index]
             step.update({"status": "failed", "error": type(exc).__name__, "failed_at": _now()})
             payload["steps"] = steps; payload["last_error"] = f"Step {index + 1} failed ({type(exc).__name__}); completed checkpoints were retained."
-            payload["updated_at"] = _now(); row.payload = payload; row.status = "blocked"; db.commit()
+            payload.pop("execution_started_at", None); payload["updated_at"] = _now(); row.payload = payload; row.status = "blocked"; db.commit()
             return _plan_view(row)
         payload = dict(row.payload)
         steps = list(payload.get("steps", []))
