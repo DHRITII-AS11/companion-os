@@ -108,8 +108,8 @@ def train_model(db: Session = Depends(get_db), principal=Depends(require_local_a
         ActivityEvent.owner_id == owner_id,
         ActivityEvent.score.is_not(None),
         ActivityEvent.outcome.in_(["passed", "failed"]),
-        ActivityEvent.skill_tags != [],
     ).order_by(ActivityEvent.occurred_at.asc(), ActivityEvent.id.asc())).all()
+    rows = [row for row in rows if row.skill_tags]
     if len(rows) < 20:
         raise HTTPException(409, f"At least 20 scored, skill-tagged pass/fail assessments are required; found {len(rows)}.")
     split = max(4, int(len(rows) * 0.2))
