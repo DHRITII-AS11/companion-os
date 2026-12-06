@@ -136,3 +136,68 @@ def test_c_sandbox_links_all_safe_source_files_and_headers(monkeypatch):
     assert result["status"]=="passed"
     assert "/workspace/src/main.c" in command and "/workspace/src/helper.c" in command
     assert "/workspace/src/helper.h" not in command
+
+
+def test_python_sandbox_timeout_kills_container_and_docker_client(monkeypatch):
+    import io
+    import subprocess
+    import app.sandbox as sandbox
+
+    captured = {"killed": False, "container_kill": None}
+    monkeypatch.setattr(sandbox.shutil, "which", lambda _: "/usr/bin/docker")
+
+    class TimedOutProcess:
+        def __init__(self, command, **kwargs):
+            self.stdin = io.BytesIO()
+            self.stdout = io.BytesIO()
+            self.stderr = io.BytesIO()
+            self.returncode = -9
+            cidfile = command[command.index("--cidfile") + 1]
+            with open(cidfile, "w", encoding="utf-8") as handle:
+                handle.write("container-123")
+            self.wait_calls = 0
+
+        def wait(self, timeout=None):
+            self.wait_calls += 1
+            if self.wait_calls == 1:
+                raise subprocess.TimeoutExpired("docker run", timeout)
+            return self.returncode
+
+        def kill(self):
+            captured["killed"] = True
+
+    monkeypatch.setattr(sandbox.subprocess, "Popen", TimedOutProcess)
+    def fake_run(command, **kwargs):
+        captured["container_kill"] = command
+        return type("Result", (), {"returncode": 0})()
+    monkeypatch.setattr(sandbox.subprocess, "run", fake_run)
+
+    result = sandbox.run_python([{"name": "main.py", "content": "while True: pass"}], timeout=1)
+    assert result["status"] == "timeout"
+    assert result["timed_out"] is True
+    assert captured["killed"] is True
+    assert captured["container_kill"] == ["/usr/bin/docker", "kill", "container-123"]
+    assert result["host_fallback"] is False
+
+
+def test_missing_sandbox_image_is_reported_without_host_fallback(monkeypatch):
+    import io
+    import app.sandbox as sandbox
+
+    monkeypatch.setattr(sandbox.shutil, "which", lambda _: "/usr/bin/docker")
+
+    class MissingImageProcess:
+        def __init__(self, command, **kwargs):
+            self.stdin = io.BytesIO()
+            self.stdout = io.BytesIO()
+            self.stderr = io.BytesIO(b"Unable to find image locally")
+            self.returncode = 125
+
+        def wait(self, timeout=None):
+            return self.returncode
+
+    monkeypatch.setattr(sandbox.subprocess, "Popen", MissingImageProcess)
+    result = sandbox.run_python([{"name": "main.py", "content": "print('unsafe fallback')"}])
+    assert result["status"] == "runner_error"
+    assert "Unable to find image locally" in result["stderr"]
+    assert result["host_fallback"] is False
