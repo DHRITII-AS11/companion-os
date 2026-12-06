@@ -21,6 +21,19 @@ def stamp(): return datetime.now(timezone.utc).isoformat()
 def reviewer(principal):
     allowed={x.strip() for x in settings.academy_reviewer_ids.split(",") if x.strip()}
     if principal["user_id"] not in allowed: raise HTTPException(403,"Instructor review access is not configured.")
+def valid_signature(ext, raw):
+    if ext == ".pdf": return raw.startswith(b"%PDF-")
+    if ext == ".png": return raw.startswith(bytes([137,80,78,71,13,10,26,10]))
+    if ext in {".jpg", ".jpeg"}: return raw.startswith(bytes([255,216,255]))
+    if ext == ".webp": return raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"
+    if ext == ".docx": return raw.startswith(b"PK")
+    if ext == ".wav": return raw.startswith(b"RIFF") and raw[8:12] == b"WAVE"
+    if ext == ".mp3": return raw.startswith(b"ID3") or raw[:2] in (bytes([255,251]),bytes([255,243]),bytes([255,242]))
+    if ext in {".m4a", ".mp4"}: return len(raw)>12 and raw[4:8] == b"ftyp"
+    if ext == ".webm": return raw.startswith(bytes([26,69,223,163]))
+    return True
+
+
 def analyze(ext,mime,raw,filename,prompt):
     if ext in {".txt",".md",".py",".js",".ts",".java",".c",".cpp"}:
         try: text=raw.decode("utf-8-sig")
@@ -79,10 +92,9 @@ async def submit(course_id:int=Form(...),lesson_id:int=Form(...),homework_id:str
     if len(raw)>MAX_BYTES: raise HTTPException(413,"Evidence limit is 12 MB.")
     filename=(file.filename or "evidence").replace("\\","/").split("/")[-1][:180]
     ext=os.path.splitext(filename)[1].lower(); mime=(file.content_type or mimetypes.guess_type(filename)[0] or "").lower()
-    if ext not in TYPES or mime!=TYPES[ext]: raise HTTPException(415,"Unsupported file type or MIME mismatch.")
-    if ext==".pdf" and not raw.startswith(b"%PDF-"): raise HTTPException(415,"Invalid PDF signature.")
-    if ext in {".png"} and not raw.startswith(b"\x89PNG\r\n\x1a\n"): raise HTTPException(415,"Invalid PNG signature.")
-    if ext in {".jpg",".jpeg"} and not raw.startswith(b"\xff\xd8\xff"): raise HTTPException(415,"Invalid JPEG signature.")
+    aliases={".md":{"text/plain"},".py":{"text/plain","application/octet-stream"},".js":{"application/javascript","text/plain","application/octet-stream"},".ts":{"application/typescript","text/plain","application/octet-stream"},".java":{"text/plain","application/octet-stream"},".c":{"text/plain","application/octet-stream"},".cpp":{"text/plain","application/octet-stream"}}
+    if ext not in TYPES or (mime!=TYPES[ext] and mime not in aliases.get(ext,set())): raise HTTPException(415,"Unsupported file type or MIME mismatch.")
+    if not valid_signature(ext,raw): raise HTTPException(415,"File signature does not match the selected file type.")
     rubric=task.get("acceptance_criteria",[])
     prompt=f"Course: {course.title}. Lesson: {lesson.title}. Task: {task['title']}. Brief: {task['brief']}. Deliverable: {task['deliverable']}. Rubric: "+ " | ".join(rubric)
     analysis=analyze(ext,mime,raw,filename,prompt)
