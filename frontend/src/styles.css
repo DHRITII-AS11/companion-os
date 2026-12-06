@@ -524,3 +524,10 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 .business-limit-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
 .business-limit-fields label{display:grid;gap:6px;color:var(--sg-muted);font-size:11px}
 .business-limit-fields input{min-width:0;width:100%;box-sizing:border-box}
+
+/* Workstream 1: keyboard-first navigation and reliable focus visibility */
+.skip-link{position:fixed;z-index:1000;top:10px;left:10px;transform:translateY(-160%);padding:11px 15px;border-radius:9px;background:var(--sg-panel-solid,#211b29);color:var(--sg-text,#fff);border:2px solid var(--sg-rose,#b985a5);font-weight:700;text-decoration:none;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.skip-link:focus{transform:translateY(0);outline:3px solid var(--sg-lavender,#aaa0cb);outline-offset:3px}
+:where(button,a,input,textarea,select,[tabindex]):focus-visible{outline:2px solid var(--sg-lavender,#aaa0cb);outline-offset:3px}
+#main-content:focus{outline:none}
+@media(prefers-reduced-motion:reduce){.skip-link{transition:none!important}}
