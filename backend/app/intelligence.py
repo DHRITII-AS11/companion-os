@@ -36,7 +36,7 @@ def _text(node, path: str) -> str:
         found = node.find(atom_path)
     if found is None:
         return ""
-    return re.sub(r"\\s+", " ", "".join(found.itertext())).strip()[:3000]
+    return re.sub(r"\s+", " ", "".join(found.itertext())).strip()[:3000]
 
 
 def _date(value: str) -> str | None:
@@ -111,6 +111,22 @@ def _freshness_label(published: datetime | None, now: datetime) -> str:
     return "older"
 
 
+TOPIC_RULES = {
+    "programming": ("python", "javascript", "typescript", "programming", "developer", "software", "code", "github"),
+    "ai_ml": ("artificial intelligence", "machine learning", " ai ", "llm", "model", "neural", "inference"),
+    "cybersecurity": ("security", "vulnerability", "cve", "exploit", "privacy", "encryption"),
+    "cloud_devops": ("docker", "kubernetes", "cloud", "devops", "container", "deployment", "ci/cd"),
+    "web_platform": ("browser", "web", "mozilla", "frontend", "api", "html", "css"),
+    "career_industry": ("career", "hiring", "jobs", "startup", "industry", "engineering"),
+}
+
+
+def classify_topics(title: str, summary: str) -> list[str]:
+    """Return transparent keyword-based feed topics; this is categorization, not fact verification."""
+    text = f" {title} {summary} ".casefold()
+    return [topic for topic, terms in TOPIC_RULES.items() if any(term in text for term in terms)] or ["technology"]
+
+
 def rank_and_dedupe(items: list[dict], now: datetime | None = None) -> list[dict]:
     """Deduplicate canonical URLs, merge source attribution and rank by publication recency."""
     current = now or datetime.now(timezone.utc)
@@ -124,7 +140,7 @@ def rank_and_dedupe(items: list[dict], now: datetime | None = None) -> list[dict
             continue
         item["url"] = canonical
         published = _item_time(item)
-        item["freshness"] = _freshness_label(published, current)
+        item["freshness"] = _freshness_label(published, current)\n        item["topics"] = classify_topics(str(item.get("title", "")), str(item.get("summary", "")))
         item["verification_status"] = "source-not-independently-verified"
         key = canonical
         existing = unique.get(key)
