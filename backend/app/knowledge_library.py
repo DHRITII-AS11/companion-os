@@ -222,8 +222,12 @@ def _rank(query: str, documents: list[dict[str, Any]], limit: int=8) -> list[dic
     for item,lexical in zip(documents,lexical_scores):
         if semantic is not None:
             key_id=f"{item.get('document_id','')}/{item.get('id','')}"
-            semantic_score=max(0.0,min(1.0,(semantic.get(key_id,-1.0)+1.0)/2.0))
+            # Keep positive cosine similarity only; unrelated excerpts must not
+            # become apparently relevant merely because an embedding model exists.
+            semantic_score=max(0.0,min(1.0,float(semantic.get(key_id,0.0))))
             score=semantic_score*0.65+(lexical/max_lexical)*0.35
+            if score < 0.05:
+                continue
         else:
             if lexical<=0: continue
             score=lexical/max_lexical
