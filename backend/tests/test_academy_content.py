@@ -678,3 +678,27 @@ def test_model_authored_vocabulary_prerequisites_are_explained():
     explanations = cards[0]["prerequisite_explanations"]
     assert len(explanations) == 3
     assert all(item["plain_language"] for item in explanations)
+
+
+
+def test_text_evidence_analyzer_supports_transcript_and_document_rubric_evaluation(monkeypatch):
+    from app import academy_evidence
+
+    monkeypatch.setattr(academy_evidence, "model_is_configured", lambda: True)
+    monkeypatch.setattr(academy_evidence, "complete_json", lambda system, user, max_tokens=900: {
+        "judgement": "partially_meets", "dimension_scores": {"reasoning": 2},
+        "evidence_quotes": ["The submitted explanation"], "strengths": ["Identifies the concept"],
+        "gaps": ["Needs an edge case"], "confidence": 0.8, "next_steps": ["Add a test"]})
+    result = academy_evidence._text_analysis("A learner's explanation.", "Assess this task.")
+    assert result["status"] == "analysed"
+    assert result["result"]["judgement"] == "partially_meets"
+
+
+def test_homework_evidence_signature_checks_include_gif_and_audio_video_containers():
+    from app.academy_evidence import valid_signature
+
+    assert valid_signature(".gif", b"GIF89a" + b"payload")
+    assert valid_signature(".ogg", b"OggS" + b"payload")
+    assert valid_signature(".flac", b"fLaC" + b"payload")
+    assert valid_signature(".mkv", bytes([26, 69, 223, 163]) + b"payload")
+    assert not valid_signature(".gif", b"not-a-gif")
