@@ -149,3 +149,10 @@ Practice sheets pass deterministic structural gates: unique question IDs, exactl
 `GET /api/v1/academy/performance` returns per-lesson attempt counts, current and previous MCQ percentages, point deltas, course-level averages, weak-concept signals and recent coach feedback. Comparisons are advisory and explicitly warn that topic/difficulty differences limit direct comparability. A first attempt is a baseline, not a decline.
 
 The lesson UI now includes a lightweight local SVG concept-flow library with accessible descriptions and reduced-motion handling. It animates generic flows for scheduling, neural computation, API request paths, graph traversal and OS boundaries. It is not a curated GIF catalogue; bespoke concept-specific animations and licensed media curation remain future work.
+
+
+## 11. Curriculum rules and vocabulary support
+
+The prerequisite graph now uses a small curated rule set for common dependencies (for example HTTP before REST API design, REST/API foundations before authentication, forward propagation/gradients before backpropagation, and networking/system design before distributed systems). Rules are labelled `inferred`, not expert-certified. If no curated relation can be resolved for a course, the engine retains provisional sequence edges. Duplicate concept titles receive stable unique IDs. Kahn topological validation still rejects cycles and unknown endpoints.
+
+The teaching strategy layer now supplies curated glossary cards for backend/API engineering, algorithms, operating systems, databases, security, deep learning, reverse engineering, automation, programming, system design, general machine learning, mathematics and web engineering. Model-authored lessons retain their generated definitions and are enriched with relevant curated terms when missing. These glossaries cover common domain vocabulary, not every possible technical term; a full terminology ontology and automated jargon-coverage audit remain outstanding.
