@@ -75,5 +75,7 @@ def test_goal_based_learning_path_can_use_knowledge_library_material(monkeypatch
         created = response.json()
         assert created["source_document"]["id"] == uploaded.json()["id"]
         tree = client.get(f"/api/v1/academy/paths/{created['id']}").json()
-        assert all(node["source_document_id"] == uploaded.json()["id"] for node in tree["nodes"])
-        assert all(node["source_excerpt"] for node in tree["nodes"])
+        for node in tree["nodes"]:
+            detail = client.get(f"/api/v1/academy/skills/{node['id']}").json()
+            assert detail["source_document_id"] == uploaded.json()["id"]
+            assert detail["source_excerpt"]
