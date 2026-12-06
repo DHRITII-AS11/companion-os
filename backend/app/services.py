@@ -206,7 +206,7 @@ def make_chat_reply(db: Session, text: str) -> dict:
     elif intent == "engineering" and len(normalized.split()) < 7:
         follow_up_questions = ["What should the finished behaviour look like, and what error or blocker are you seeing?"]
     if follow_up_questions:
-        reply += "\\n\\nOne quick question so I can be precise: " + follow_up_questions[0]
+        reply += "\n\nOne quick question so I can be precise: " + follow_up_questions[0]
     return {
         "reply": reply, "intent": intent, "entities": entities,
         "follow_up_questions": follow_up_questions,
@@ -484,7 +484,7 @@ def model_chat_reply(db: Session, text: str, history: list[dict] | None = None) 
     if result["follow_up_questions"]:
         question = result["follow_up_questions"][0]
         if question.casefold() not in result["reply"].casefold():
-            result["reply"] += "\\n\\nOne quick question: " + question
+            result["reply"] += "\n\nOne quick question: " + question
     return {
         **result, "memory_matches": memories, "workspace_context": workspace_context,
         "knowledge_sources": [{k: v for k, v in item.items() if k != "text"} for item in knowledge_sources],
