@@ -13,6 +13,7 @@ depends_on = None
 
 
 def upgrade():
+    op.add_column("user_identities", sa.Column("token_version", sa.Integer(), nullable=False, server_default="0"))
     op.create_table(
         "business_ledger_entries",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -76,6 +77,7 @@ def upgrade():
 
 def downgrade():
     op.drop_table("rate_limit_buckets")
+    op.drop_column("user_identities", "token_version")
     op.drop_index("ix_security_audit_owner_created", table_name="security_audit_events")
     op.drop_index("ix_security_audit_events_owner_id", table_name="security_audit_events")
     op.drop_table("security_audit_events")
