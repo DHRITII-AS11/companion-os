@@ -23,7 +23,7 @@ def upgrade():
         op.create_index("ix_resources_owner_id", "resources", ["owner_id"])
     if "ix_resources_owner_type" not in resource_indexes:
         op.create_index("ix_resources_owner_type", "resources", ["owner_id", "resource_type"])
-    bind.execute(sa.text("UPDATE resources SET owner_id='local' WHERE resource_type IN ('learner_profile','learner_goal','daily_recommendation','activity_event') AND owner_id IS NULL"))
+    bind.execute(sa.text("UPDATE resources SET owner_id='local' WHERE resource_type IN ('learner_profile','learner_goal','daily_recommendation','daily_schedule','activity_event') AND owner_id IS NULL"))
 
     if "owner_id" not in _columns(bind, "daily_activity_events"):
         bind.exec_driver_sql("ALTER TABLE daily_activity_events ADD COLUMN owner_id VARCHAR(64)")
@@ -43,6 +43,11 @@ def upgrade():
         if not owner_key_exists:
             batch.create_unique_constraint(
                 "uq_daily_activity_owner_idempotency_key", ["owner_id", "idempotency_key"]
+            )
+        foreign_keys = inspect(bind).get_foreign_keys("daily_activity_events")
+        if not any(fk.get("constrained_columns") == ["owner_id"] for fk in foreign_keys):
+            batch.create_foreign_key(
+                "fk_daily_activity_owner_identity", "user_identities", ["owner_id"], ["id"]
             )
 
     if "owner_id" not in _columns(bind, "daily_activity_consent"):
