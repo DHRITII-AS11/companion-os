@@ -17,7 +17,7 @@ from app.academy_practice import build_practice_sheet
 from app.llm import model_is_configured, complete_json
 router=APIRouter(prefix="/api/v1/academy/evidence",tags=["Academy Assignment Evidence"])
 MAX_BYTES=12*1024*1024
-TYPES={".txt":"text/plain",".md":"text/markdown",".pdf":"application/pdf",".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".py":"text/x-python",".js":"text/javascript",".ts":"text/typescript",".java":"text/x-java-source",".c":"text/x-c",".cpp":"text/x-c++",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".gif":"image/gif",".mp3":"audio/mpeg",".wav":"audio/wav",".m4a":"audio/mp4",".ogg":"audio/ogg",".aac":"audio/aac",".flac":"audio/flac",".mp4":"video/mp4",".webm":"video/webm",".mov":"video/quicktime",".mkv":"video/x-matroska"}
+TYPES={".txt":"text/plain",".md":"text/markdown",".csv":"text/csv",".html":"text/html",".ipynb":"application/x-ipynb+json",".rtf":"application/rtf",".pptx":"application/vnd.openxmlformats-officedocument.presentationml.presentation",".xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",".pdf":"application/pdf",".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".py":"text/x-python",".js":"text/javascript",".ts":"text/typescript",".java":"text/x-java-source",".c":"text/x-c",".cpp":"text/x-c++",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".gif":"image/gif",".mp3":"audio/mpeg",".wav":"audio/wav",".m4a":"audio/mp4",".ogg":"audio/ogg",".aac":"audio/aac",".flac":"audio/flac",".mp4":"video/mp4",".webm":"video/webm",".mov":"video/quicktime",".mkv":"video/x-matroska"}
 def stamp(): return datetime.now(timezone.utc).isoformat()
 def reviewer(principal):
     allowed={x.strip() for x in settings.academy_reviewer_ids.split(",") if x.strip()}
@@ -28,7 +28,7 @@ def valid_signature(ext, raw):
     if ext in {".jpg", ".jpeg"}: return raw.startswith(bytes([255,216,255]))
     if ext == ".webp": return raw.startswith(b"RIFF") and raw[8:12] == b"WEBP"
     if ext == ".gif": return raw.startswith((b"GIF87a", b"GIF89a"))
-    if ext == ".docx": return raw.startswith(b"PK")
+    if ext in {".docx", ".pptx", ".xlsx"}: return raw.startswith(b"PK")
     if ext == ".wav": return raw.startswith(b"RIFF") and raw[8:12] == b"WAVE"
     if ext == ".mp3": return raw.startswith(b"ID3") or raw[:2] in (bytes([255,251]),bytes([255,243]),bytes([255,242]))
     if ext in {".m4a", ".mp4"}: return len(raw)>12 and raw[4:8] == b"ftyp"
@@ -70,6 +70,73 @@ def normalize_analysis_result(result: Any) -> dict[str, Any]:
     }}
 
 
+def _extract_office_or_notebook(ext: str, raw: bytes) -> str:
+    """Extract bounded readable content from presentations, spreadsheets and notebooks."""
+    import json, zipfile, io, re
+    if ext in {".pptx", ".xlsx"}:
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                if ext == ".pptx":
+                    names = sorted(name for name in archive.namelist()
+                                   if name.startswith("ppt/slides/slide") and name.endswith(".xml"))
+                    values = []
+                    for name in names[:100]:
+                        root = __import__("xml.etree.ElementTree", fromlist=["ElementTree"]).fromstring(archive.read(name))
+                        values.extend(node.text or "" for node in root.iter() if node.tag.endswith("}t"))
+                    return "\\n".join(values)[:30000]
+                shared = []
+                if "xl/sharedStrings.xml" in archive.namelist():
+                    root = __import__("xml.etree.ElementTree", fromlist=["ElementTree"]).fromstring(archive.read("xl/sharedStrings.xml"))
+                    shared = ["".join(node.text or "" for node in item.iter() if node.tag.endswith("}t")) for item in root]
+                sheets = sorted(name for name in archive.namelist()
+                                if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"))
+                values = []
+                for name in sheets[:30]:
+                    root = __import__("xml.etree.ElementTree", fromlist=["ElementTree"]).fromstring(archive.read(name))
+                    for cell in root.iter():
+                        if not cell.tag.endswith("}c"):
+                            continue
+                        value = next((child.text for child in cell if child.tag.endswith("}v")), None)
+                        if value is None:
+                            value = "".join(child.text or "" for child in cell.iter() if child.tag.endswith("}t"))
+                        elif cell.attrib.get("t") == "s":
+                            try: value = shared[int(value)]
+                            except (ValueError, IndexError): pass
+                        if value: values.append(str(value))
+                return " | ".join(values)[:30000]
+        except Exception as exc:
+            raise HTTPException(422, f"Office document could not be safely extracted ({type(exc).__name__}).")
+    if ext == ".ipynb":
+        try:
+            notebook = json.loads(raw.decode("utf-8-sig"))
+            cells = notebook.get("cells", [])
+            return "\\n".join("".join(cell.get("source", [])) for cell in cells[:300]
+                               if isinstance(cell, dict) and cell.get("cell_type") in {"markdown", "code"})[:30000]
+        except Exception:
+            raise HTTPException(422, "Notebook is not valid UTF-8 Jupyter JSON.")
+    if ext == ".html":
+        from html.parser import HTMLParser
+        class TextExtractor(HTMLParser):
+            def __init__(self):
+                super().__init__(); self.parts=[]; self.hidden=0
+            def handle_starttag(self, tag, attrs):
+                if tag in {"script","style","noscript"}: self.hidden+=1
+            def handle_endtag(self, tag):
+                if tag in {"script","style","noscript"} and self.hidden: self.hidden-=1
+            def handle_data(self, data):
+                if not self.hidden: self.parts.append(data)
+        parser=TextExtractor()
+        try: parser.feed(raw.decode("utf-8-sig"))
+        except UnicodeDecodeError: raise HTTPException(422, "HTML evidence must be UTF-8.")
+        return " ".join(parser.parts)[:30000]
+    if ext == ".rtf":
+        try: text=raw.decode("utf-8-sig",errors="replace")
+        except Exception: text=raw.decode("latin-1",errors="replace")
+        text=re.sub(r"\\'[0-9a-fA-F]{2}", " ", text)
+        return re.sub(r"\\[a-zA-Z]+-?\\d* ?", " ", text).replace("{"," ").replace("}"," ")[:30000]
+    return ""
+
+
 def _text_analysis(text: str, prompt: str) -> dict[str, Any]:
     """Evaluate extracted transcript/document text with explicit provenance."""
     if not model_is_configured():
@@ -84,12 +151,14 @@ def _text_analysis(text: str, prompt: str) -> dict[str, Any]:
 
 
 def analyze(ext,mime,raw,filename,prompt):
-    if ext in {".txt",".md",".py",".js",".ts",".java",".c",".cpp"}:
+    if ext in {".txt",".md",".csv",".py",".js",".ts",".java",".c",".cpp"}:
         try: text=raw.decode("utf-8-sig")
         except UnicodeDecodeError: raise HTTPException(422,"Text/code evidence must be UTF-8.")
     elif ext in {".pdf",".docx"}:
         from app.knowledge_library import _extract
         text,_=_extract(filename,raw)
+    elif ext in {".pptx",".xlsx",".ipynb",".html",".rtf"}:
+        text=_extract_office_or_notebook(ext,raw)
     elif ext in {".png",".jpg",".jpeg",".webp",".gif"}:
         if not model_is_configured(): return {"status":"awaiting_model","message":"Image stored; configure a vision-capable provider for analysis."}
         from app.llm import complete_vision_json
