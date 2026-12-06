@@ -553,3 +553,19 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 @media(max-width:780px){.overview-home-grid{grid-template-columns:1fr}.overview-feed-panel{grid-column:auto}}
 
 .avatar-stage-fallback{display:grid;place-items:center;padding:22px;text-align:center;font-size:11px;line-height:1.6;color:var(--sg-muted);background:var(--sg-panel);border:1px dashed var(--sg-line);border-radius:14px;min-height:180px}
+
+/* Academy learning environment v1 */
+.academy-tutor-panel{display:grid;gap:12px;padding:18px;margin:16px 0}
+.academy-tutor-panel h3{margin:0 0 5px;font-size:16px}
+.academy-tutor-panel p{margin:0;color:var(--muted);font-size:11px;line-height:1.55}
+.academy-tutor-panel textarea{width:100%;min-height:100px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font:inherit;resize:vertical}
+.tutor-mode-row label,.course-create label{display:grid;gap:6px;color:var(--muted);font-size:10px}
+.tutor-mode-row select,.course-create select{width:100%;min-height:38px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;font:inherit;font-size:11px}
+.course-create label input,.course-create label textarea{margin-top:2px}
+.course-generation-options{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.course-library-heading{padding-top:10px;border-top:1px solid var(--line)}
+.course-library .lesson-editor{margin-top:12px}
+.lesson-detail-block article{padding:8px 0;border-top:1px solid var(--line)}
+.lesson-detail-block article:first-of-type{border-top:0}
+.lesson-detail-block article small{color:var(--muted);line-height:1.5}
+@media(max-width:620px){.course-generation-options{grid-template-columns:1fr}.academy-tutor-panel{padding:13px}}
