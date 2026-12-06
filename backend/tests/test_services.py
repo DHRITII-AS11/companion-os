@@ -108,6 +108,7 @@ def test_production_configuration_fails_closed():
     unsafe.rate_limit_requests = 120
     unsafe.rate_limit_window_seconds = 60
     unsafe.scheduler_interval_seconds = 60
+    unsafe.scheduler_enabled = True
     unsafe.github_redirect_uri = "https://app.example.com/callback"
     unsafe.github_success_url = "https://app.example.com/connected"
     unsafe.github_client_id = "github-client"
