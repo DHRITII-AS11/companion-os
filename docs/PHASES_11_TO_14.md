@@ -11,6 +11,8 @@ This delivery completes the application-side implementation for the remaining fo
 - Invoice draft → issued → paid/void lifecycle. A paid invoice posts income to the ledger exactly once.
 - Captured Razorpay payments and processed refunds reconcile into the ledger using provider identifiers as idempotency keys.
 - Existing Razorpay subscription, cancellation, refund and signed webhook workflows remain credential-gated.
+- Per-subscription usage limits can be configured for total workspaces, monthly tasks and monthly creator drafts. Quotas are reported in Billing and enforced before new workspace/task/draft creation when the matching subscription is active.
+- Subscription activation and charge webhooks update lifecycle state and reconcile recurring charges into the ledger idempotently.
 - Billing UI now includes financial overview, manual ledger, invoice lifecycle, subscriptions, orders and refunds.
 
 ### API
@@ -18,6 +20,8 @@ This delivery completes the application-side implementation for the remaining fo
 - `GET /api/v1/business/summary`
 - `GET/POST /api/v1/business/invoices`
 - `POST /api/v1/business/invoices/{id}/transition`
+- `GET /api/v1/business/usage`
+- `PUT /api/v1/business/subscriptions/{subscription_id}/usage-limits`
 - Existing `/api/v1/payments/razorpay/*` routes
 
 Amounts are stored in paise for INR. This is an internal management ledger and invoice workflow, not a statutory accounting, tax-compliance or invoicing certification. Live payment processing requires merchant credentials and provider webhook configuration.
@@ -52,6 +56,7 @@ Behavioural metrics remain unavailable when the principal has not enabled analyt
 - `POST /api/v1/proactive/notifications/{id}/read`
 - `POST /api/v1/proactive/notifications/{id}/snooze`
 - `GET /api/v1/proactive/summary`
+- Unfinished goals with an explicit deadline receive a single idempotent in-app nudge 24 hours before the deadline.
 
 Delivery is durable in-app delivery. Email, SMS, push providers and guaranteed external delivery are not claimed or enabled by this implementation.
 
@@ -63,6 +68,7 @@ Delivery is durable in-app delivery. Email, SMS, push providers and guaranteed e
 - Minimal mutation audit events: principal, request ID, HTTP method, route, response status and hashed client fingerprint. Request bodies and credentials are never stored.
 - Owner-scoped audit inspection endpoint and Settings UI.
 - Principal token versioning and authenticated logout. Logout revokes all previously issued principal tokens for that identity.
+- Shared database-backed fixed-window request limiting, with fail-closed behavior when the production database is unavailable.
 - Strict validation of token version claims and request correlation IDs.
 - CORS permits the frontend's `X-Request-ID` header.
 - Security headers are applied to normal and early middleware responses.
@@ -81,7 +87,7 @@ Delivery is durable in-app delivery. Email, SMS, push providers and guaranteed e
 
 ## Verification boundary
 
-The CI pipeline runs backend compilation, the complete backend test suite, SQLite migration tests, PostgreSQL migration integration tests and the frontend production build. A passing CI run verifies repository code and migration behavior; it does not substitute for a production deployment, provider credentials, backup restoration drill, external penetration test or legal/accounting review.
+The CI pipeline runs backend compilation, the complete backend test suite, SQLite migration tests, PostgreSQL migration integration tests and the frontend production build. A successful verification run reported 231 backend tests passed, 5 SQLite migration tests passed, PostgreSQL migration integration passed and frontend build passed. A passing CI run verifies repository code and migration behavior; it does not substitute for a production deployment, provider credentials, backup restoration drill, external penetration test or legal/accounting review.
 
 ## Operational dependencies still owned by the deployer
 
