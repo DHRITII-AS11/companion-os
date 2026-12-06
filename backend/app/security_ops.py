@@ -24,8 +24,7 @@ def audit_events(limit: int = Query(default=100, ge=1, le=250),
              "created_at": row.created_at.isoformat()} for row in rows]
 
 
-@router.get("/readiness")
-def readiness():
+def readiness_status():
     try:
         with engine.connect() as connection:
             connection.exec_driver_sql("SELECT 1")
@@ -39,3 +38,8 @@ def readiness():
                 "timestamp": datetime.now(timezone.utc).isoformat()}
     except Exception:
         return JSONResponse({"status": "not_ready", "database": "unavailable", "migration_revision": None}, status_code=503)
+
+
+@router.get("/readiness")
+def readiness(_: dict = Depends(require_local_access)):
+    return readiness_status()
