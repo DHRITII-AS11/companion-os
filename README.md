@@ -1,117 +1,116 @@
 # Companion OS — Personal Growth Edition
 
-A new local-first personal AI growth environment based on the recovered `PART1.rtf` requirements: Learn, Engineer, Practise, Build, Earn and Grow.
+Companion OS is a local-first personal operating environment for **Learn, Engineer, Practise, Build, Earn and Grow**. It combines learning, software-engineering practice, projects, creator workflows, a personal AI companion and evidence-based planning in one application.
+
+The product scope is a personal growth OS, not a general-purpose multi-user SaaS or a real-time team collaboration service. The backend includes principal-aware authentication and ownership boundaries; those controls do not imply that every domain is a supported public multi-tenant product.
+
+## Platform capabilities
+
+- **Personal AI Kernel:** persistent conversations, explicit memory management, retrieval and optional model-assisted responses.
+- **Academy:** learning paths, course/lesson repository, gated skill progression, source-grounded Knowledge Library, quizzes and project evidence.
+- **Daily OS:** consent-controlled activity evidence, learner state, explainable recommendations, adaptive schedules and optional experimental assessment model.
+- **Engineering:** DSA and industry tracks, C/Python/JavaScript/SQL practice, hidden-test assessment, interview mode, mentor and isolated sandbox workflows.
+- **Build & Career:** Project Forge, missions, incident investigations, portfolio evidence and career gap analysis.
+- **Creator Studio:** editable/revisioned drafts, review-first publishing and credential-gated GitHub, LinkedIn, YouTube and Instagram integrations.
+- **Companion & Character Studio:** Three.js GLB viewer, procedural fallback avatar, character profiles, timelines, speech, rendering and export adapters.
+- **Intelligence Hub:** context retrieval, knowledge graph, project/agent telemetry, adaptive plans, operational health and data export.
+- **Business & Growth:** management ledger, invoice lifecycle, Razorpay payment/subscription workflows, usage quotas and consent-aware personal analytics.
+- **Proactive & Security:** persistent in-app notifications, principal-scoped audit records, token revocation/rotation, rate limiting, liveness and readiness checks.
+
+See `docs/PRODUCT_SPEC.md` for product intent and `docs/PLATFORM_COMPLETION_AUDIT.md` for the active pre-deployment completion gates.
 
 ## Stack
-- React + TypeScript + Vite + Three.js
-- Python + FastAPI + SQLAlchemy
-- SQLite by default; PostgreSQL via `postgresql+psycopg://` with the declared psycopg driver
-- REST API under `/api/v1`
-- Local deterministic content generation; no external AI key required for baseline workflows
 
-## Start
-Backend:
+- Frontend: React, TypeScript, Vite, Three.js, Monaco Editor
+- Backend: Python, FastAPI, SQLAlchemy, Pydantic
+- Persistence: SQLite for local development; PostgreSQL for production
+- API: REST under `/api/v1`
+- Migrations: Alembic
+- Baseline AI: deterministic local handlers; optional OpenAI-compatible model provider
+- Isolated code execution: Docker-gated, with no host-execution fallback
+
+## Local development
+
+### Backend
+
 ```bash
 cd backend
 python -m venv .venv
 # Windows: .venv\\Scripts\\activate
 # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
+pip install -r requirements-dev.txt
 cp .env.example .env
-# Production only: run migrations before starting the app
-# alembic upgrade head
+alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
-Frontend, in another terminal:
+
+### Frontend
+
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-API docs: http://127.0.0.1:8000/docs
 
-Tests:
+Set `VITE_API_BASE_URL` when the API is not available at `http://127.0.0.1:8000`. Do not put server credentials in Vite environment variables.
+
+### Tests and builds
+
 ```bash
 cd backend
-pytest -q
+PYTHONPATH=. python -m pytest -q
+python -m compileall -q app
 ```
-
-First run creates `backend/companion_os.db` and seeds courses, challenges, balanced daily feed, integration metadata and a Personal Engineering HQ workspace.
-
-## Optional integrations and runtime requirements
-
-- Engineering Lab Python execution requires Docker and a pre-pulled runtime image: `docker pull python:3.12-alpine`. The API refuses to execute code on the host if Docker is missing. See `docs/SANDBOX.md`.
-- GitHub OAuth and learning-journey publishing require a GitHub OAuth App plus `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI`, `GITHUB_SUCCESS_URL`, `OAUTH_STATE_SECRET` and a generated Fernet `TOKEN_ENCRYPTION_KEY`.
-- Razorpay one-time INR orders, merchant-plan subscriptions, explicit-confirmation cancellation/refunds and signed webhook reconciliation require `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. Configure subscription plans in the merchant dashboard.
-- Daily technology intelligence reads allowlisted GitHub, Python, Mozilla, Microsoft, Docker, NVIDIA and Google developer RSS feeds. It is not broad web research or a fact-checking engine.
-- The Blender character generator is in `assets/blender/create_companion.py`; run it with Blender 4.x to create the rigged `.blend` and `.glb`. The script is syntax-checked; scene generation and visual QA must be performed on the target machine.
-- Model-assisted kernel chat, Academy tutoring and typed agent artifacts are available through an optional OpenAI-compatible provider; no provider key is bundled. Social publishing is implemented for LinkedIn text, YouTube video and Instagram image posts, subject to provider credentials and app permissions. Phoneme-aligned imported-audio processing uses the optional Montreal Forced Aligner; generated speech viseme timing remains estimated unless the configured alignment workflow is used.
-- The local-first release is single-user. Production-grade multi-tenant identity, distributed workers/rate limiting and independently audited code isolation are not claimed.
-
-See `docs/IMPLEMENTATION.md`, `docs/SECURITY.md`, `docs/COMPANION_3D.md` and `docs/SANDBOX.md` for precise implementation boundaries.
-
-This is a clean new implementation, not a byte-for-byte recovery of unavailable previous source code.
-
-
-## Optional AI and billing integrations
-
-- Model-assisted chat, Academy tutoring and typed agent artifacts: configure `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` in `backend/.env`. Deterministic local handlers remain available without these credentials.
-- Razorpay one-time payments, subscriptions, cancellations and refunds: configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. Subscription creation also requires a plan created in the Razorpay merchant dashboard. Configure the signed webhook endpoint in that dashboard.
-- The Billing section exposes local subscription and payment records, cycle-end cancellation and explicit-confirmation refunds. Never expose provider secrets in frontend environment variables.
-
-## Character Studio (CR-26)
-
-Character Studio is available from the navigation. It supports persistent character profiles, reference uploads, optional local Diffusers image generation, eSpeak/Piper speech, speaker-aware script parsing, editable/versioned timelines, MP4/SRT/WAV export and Blender GLB export. The deterministic SVG character path works without model weights.
-
-Install optional Python packages when using the corresponding media features:
 
 ```bash
-pip install -r backend/requirements-character-studio.txt
+cd frontend
+npm ci
+npm run build
 ```
 
-Install FFmpeg, eSpeak NG or Piper, and Blender 4.x separately. Set `COMPANION_DIFFUSION_MODEL`, `COMPANION_PIPER_MODEL` and `BLENDER_BIN` in `backend/.env` where applicable. For transcript-aligned imported audio, install Montreal Forced Aligner and configure `COMPANION_MFA_BIN`, `COMPANION_MFA_DICTIONARY` and `COMPANION_MFA_ACOUSTIC_MODEL`. See `docs/COMPANION_3D.md` and `docs/API.md` for configuration and boundaries.
+The latest recorded successful CI run at commit `37eb451d262d3553b2406d69adc36343a6e21758` reported 232 backend tests passed, 5 SQLite migration tests passed, PostgreSQL migration integration passed and the frontend production build passed. This is a repository verification checkpoint, not a claim that target-machine runtimes or external services have been tested.
 
-## Engineering Arena and delivery workflows
+## Authentication model
 
-Engineering Arena adds DSA (C/Python), JavaScript/Python engineering challenges, SQL practice, hidden-test scoring, progressive hints, code review/interview modes, pattern discovery, achievements and specialized track workspaces. Pull the isolated execution images when Docker is available:
+- Local development can use the reserved `local` principal without a bearer token when `ENVIRONMENT=development` or `test` and `API_TOKEN` is unset.
+- Production requires a strong `API_TOKEN` (master provisioning credential) and a separate strong `PRINCIPAL_TOKEN_SECRET`.
+- `POST /api/v1/auth/principals` provisions a principal using the master credential and returns a signed, expiring principal access token.
+- Principal access tokens are supplied as `Authorization: Bearer <token>`. The Settings panel stores the selected bearer token in this browser's local storage.
+- `POST /api/v1/auth/logout` revokes all issued tokens for the authenticated principal. `POST /api/v1/auth/tokens/rotate` reissues a token for an existing principal using the master credential.
+- The master credential is not a user session token. Keep it server-side and never share it with browser clients for normal daily use.
 
-```bash
-docker pull python:3.12-alpine
-docker pull gcc:13-alpine
-docker pull node:22-alpine
-```
+## Optional integrations and runtime dependencies
 
-Mission Control, Project Forge, Proof of Skill and Career Intelligence are available under **Academy Workflows**. Local team-role simulation is provided; real multi-user collaboration requires a separate identity and synchronization service. See `docs/ENGINEERING_ARENA.md` and `docs/API.md`.
+External capabilities are intentionally credential- and runtime-gated.
 
-Academy capabilities that have a linked Engineering Arena challenge enforce an assessment gate: the accepted hidden-test attempt must be verified before the Practice stage and project submission can proceed. The Academy also includes a structured course/lesson repository, reflection-based progress, a source-grounded Knowledge Library, evidence-weighted skill intelligence and non-punitive retention refreshers. The selected Academy skill is preserved while navigating to the challenge and back.
+- **Docker:** Engineering Arena/Lab execution needs the supported Docker images. Missing Docker must fail closed; never enable a host-execution fallback.
+- **AI provider:** set `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` on the backend to enable model-assisted chat/tutoring/typed agent artifacts. Deterministic local behavior remains available without a provider.
+- **OAuth:** GitHub, Google/YouTube, LinkedIn and Meta/Instagram require provider applications, HTTPS callback URLs, `OAUTH_STATE_SECRET` and a valid Fernet `TOKEN_ENCRYPTION_KEY`. Provider app review and scopes are external prerequisites.
+- **Razorpay:** configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`; test orders, subscriptions, refunds and webhook reconciliation in provider test mode before live use.
+- **Character Studio:** Blender 4.x, FFmpeg, eSpeak NG/Piper and Montreal Forced Aligner are optional target-machine dependencies for the corresponding model, speech, render and forced-alignment workflows. The procedural avatar is a fallback; the Blender generator produces a starter asset, not a final bespoke character.
+- **Local retrieval:** optional SentenceTransformer retrieval requires model weights already present on disk. The application does not download model weights automatically.
+- **Technology intelligence:** uses a bounded allowlist of official RSS sources. It is not broad web research or an independent fact-checking service.
 
-Specialist agents support approval-first tool plans. Plans are role-scoped, sequential, checkpointed and audited; failed steps can be corrected and retried without replaying completed steps. No arbitrary shell or unapproved external side effects are exposed.
+See `backend/.env.example`, `docs/OPERATOR_SETUP.md`, `docs/SANDBOX.md` and `docs/COMPANION_3D.md` for exact configuration.
 
+## Production boundary
 
-Optional learned memory retrieval can be enabled with `pip install -r backend/requirements-neural-retrieval.txt` and `COMPANION_EMBEDDING_MODEL` pointing to a model directory already present on disk. Without a local model, memory search uses BM25-style lexical ranking. The application does not download model weights automatically.
+Production requires PostgreSQL with TLS, Alembic migrations at head, distinct strong secrets, HTTPS origins/hosts, secure proxy configuration, shared database-backed rate limiting, scheduler operation, encrypted off-host backups and tested restoration. Live provider verification, Docker/Blender/FFmpeg browser QA, monitoring/alerting and independent security/accessibility reviews remain environment-specific release gates.
 
+- Notifications currently provide durable in-app delivery; email, SMS and push delivery are not claimed.
+- The business ledger and invoice lifecycle are internal management tools, not statutory accounting, tax or invoicing certification.
+- Open-response quiz feedback is advisory; it is not a validated semantic correctness judge.
+- Daily OS assessment prediction is experimental and low-confidence, not certification or a high-impact decision system.
+- Scanned-PDF OCR, distributed durable workers, broad feed fact verification and real-time team collaboration are not claimed as complete.
 
-Optional social integrations: configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI`, `LINKEDIN_API_VERSION`, `OAUTH_STATE_SECRET` and `TOKEN_ENCRYPTION_KEY`. LinkedIn text publishing and YouTube resumable video upload are implemented for reviewed Ready drafts. Meta/Instagram image publishing uses a public HTTPS image URL and a linked professional account. Provider app approval and scopes are external prerequisites; Instagram Reels/video publishing is not included.
+## Documentation
 
-Meta/Instagram environment variables: `META_CLIENT_ID`, `META_CLIENT_SECRET`, `META_REDIRECT_URI`, `META_GRAPH_VERSION`. The connected Facebook account must have a professional Instagram account linked to a Page and the requested content-publishing scopes approved.
-
-
-## Creator platform connections
-
-Optional Google/YouTube, LinkedIn and Meta/Instagram OAuth settings are in `backend/.env.example`. Configure the provider client ID/secret, callback URL, `OAUTH_STATE_SECRET`, `TOKEN_ENCRYPTION_KEY` and HTTPS `SOCIAL_SUCCESS_URL`. Creator publishing is review-first: a draft must be Ready and each external upload requires explicit confirmation. YouTube accepts bounded MP4/MOV/WebM uploads through resumable transfer; Instagram image publishing requires a linked professional account and a public HTTPS image URL; LinkedIn supports text posts. Provider app review, account permissions and live publishing must be verified with your own accounts.
-
-
-## Current verification boundary
-
-- Backend automated suite: 129 tests pass from a clean test database.
-- Python application and Blender generator scripts compile.
-- Frontend TypeScript checks pass using temporary declarations for unavailable third-party package types; the full Vite build still requires `npm install` on the target machine.
-- Live Blender, Docker, FFmpeg, local TTS, model weights and provider OAuth/payment flows require the corresponding target-machine runtime or user credentials.
-
-## Sakura Glass Academy
-
-The Academy now opens in the **Sakura Glass** environment: a Japanese-inspired, professional technical learning workspace with Sakura Night/Day themes, adjustable accent and glass opacity, Learning Universe, Study Studio, Visual Lab, Practice Hub, Revision Center, Project Forge and Proof of Skill. It reuses the existing persisted Academy, Engineering Arena, Academy Intelligence and project/evidence engines. See `docs/SAKURA_GLASS_ACADEMY.md` for the design system, feature map and verification boundaries.
-
-## Intelligence Hub update
-
-The updated build adds a cross-module Intelligence Hub for context retrieval, memory provenance, knowledge graph records, adaptive learning evidence, project artifact linking, agent telemetry, explainable recommendations, operations health, and logical data export. See [`docs/INTELLIGENCE_HUB.md`](docs/INTELLIGENCE_HUB.md) for routes, data boundaries, verification results, and remaining production work.
+- `docs/PRODUCT_SPEC.md` — product scope and six objectives
+- `docs/PLATFORM_COMPLETION_AUDIT.md` — active product-completion workstreams and acceptance journeys
+- `docs/ARCHITECTURE.md` — system architecture
+- `docs/API.md` — API reference
+- `docs/SECURITY.md` — security model and configuration
+- `docs/PRODUCTION_OPERATIONS.md` — operations, backups and recovery
+- `docs/DAILY_OS_DATA_LIFECYCLE.md` and `docs/DAILY_OS_ML.md` — learner-data and model boundaries
+- `docs/PHASES_11_TO_14.md` — business, growth, proactive and security implementation
