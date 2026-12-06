@@ -2,7 +2,7 @@
 
 ## Scope and operating mode
 
-Daily OS behavioural evidence is optional. Collection is disabled unless the user explicitly opts in through `PUT /api/v1/daily-os/consent`. The current application is single-user and local-first; the consent row is a singleton (`id=1`). This is not a multi-tenant consent model. Do not enable shared/multi-user deployment until consent, events, goals, profiles, recommendations and deletion are all scoped to an authenticated owner.
+Daily OS behavioural evidence is optional. Collection is disabled unless the authenticated principal explicitly opts in through `PUT /api/v1/daily-os/consent`. Signed HMAC bearer tokens resolve to active `UserIdentity` records. Daily OS profiles, goals, recommendations, schedules, normalized events, consent and consent history are scoped by the authenticated `owner_id`. The legacy installation is mapped to the `local` principal; unowned legacy Daily OS Resource rows are backfilled to `local`.
 
 ## Data collected
 
@@ -37,7 +37,7 @@ The cleanup function can also be invoked directly by maintenance code. It commit
 
 ## Deletion
 
-`DELETE /api/v1/daily-os/activity` deletes normalized activity events, legacy activity-event resources and persisted Daily OS recommendations, then disables consent and appends a consent-history entry. Repeating the request is safe. Deletion is committed in one database transaction; callers should treat a failed response as unsuccessful and retry after resolving the database error.
+`DELETE /api/v1/daily-os/activity` deletes only the authenticated principal's normalized activity events, legacy activity-event resources, persisted Daily OS recommendations and adaptive schedules, then disables that principal's consent and appends a consent-history entry. Repeating the request is safe. Deletion is committed in one database transaction; callers should treat a failed response as unsuccessful and retry after resolving the database error.
 
 The endpoint currently does not delete the learner profile or declared goals because those are user-authored planning records, not derived behavioural evidence. Any future cached learner-state snapshots, skill-evidence projections, personalization features, event outbox rows or trained personalization artifacts must be added to the deletion scope before they are introduced.
 
@@ -48,13 +48,13 @@ Alembic revisions are expected to run in order:
 1. `0001_initial_schema` — base application schema.
 2. `0002_daily_activity_events` — normalized event table and legacy Resource event backfill.
 3. `0003_daily_activity_privacy` — consent and consent-history tables.
-4. `0004_user_identity_registry` — stable internal principal registry, seeded with the legacy `local` principal.
+4. `0004_user_identity_registry` — stable internal principal registry, seeded with the legacy `local` principal.\n5. `0005_daily_os_user_ownership` — per-principal event/consent ownership, principal-scoped idempotency, and legacy `local` backfill.
 
 The normalized reader temporarily merges normalized events with legacy Resource-backed events. New writes target the normalized table. Remove legacy reads and JSON scans only after migration/backfill integrity has been verified on supported deployments and no legacy event rows remain.
 
 ## Known release gates
 
-- Consent and event ownership are singleton/local-mode only; multi-user isolation is not implemented.
+- Daily OS data ownership and API-level isolation are implemented for the Daily OS endpoints; source-domain records in other platform modules still require a separate comprehensive ownership audit before declaring the entire platform multi-tenant safe.
 - The legacy event backfill skips rows without parseable occurrence timestamps and does not currently attach a legacy-row idempotency key.
 - Source instrumentation is partial. Academy completion, Engineering Arena submissions, Knowledge Library quiz submissions and Project Forge artifact creation are instrumented; Creative Zone, focus sessions, mission/revision workflows and several start/abandonment signals remain to be covered.
 - Domain-level event writes must remain in the same transaction as their source action. Review any source workflow that commits internally before adding instrumentation.
