@@ -11,6 +11,8 @@ PRIVATE_TYPES = [
     "character", "character_project", "skill_refresh", "integration", "notification",
     "knowledge_graph_node", "knowledge_graph_edge", "learning_evidence", "reminder",
     "memory_metadata", "project", "project_forge", "engineering_project",
+    "publishing_task", "financial_entry", "opportunity", "goal", "habit", "milestone",
+    "portfolio_item", "daily_mission", "review", "companion_profile", "avatar_asset",
 ]
 
 def upgrade():
