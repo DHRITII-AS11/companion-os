@@ -246,6 +246,12 @@ def validate_practice_sheet(sheet: dict) -> dict:
     if not questions:
         errors.append("A practice sheet must contain at least one MCQ.")
     for item in questions:
+        if len(str(item.get("prompt", "")).strip()) < 20:
+            errors.append(f"{item.get('id')}: question prompt is too short to establish a meaningful scenario.")
+        if item.get("difficulty") not in {"beginner", "intermediate", "advanced"}:
+            errors.append(f"{item.get('id')}: difficulty must be beginner, intermediate or advanced.")
+        if not item.get("concept_id") or not item.get("misconception_id"):
+            errors.append(f"{item.get('id')}: concept and misconception identifiers are required.")
         options = item.get("options", [])
         option_ids = [option.get("id") for option in options]
         if len(options) != 4 or len(option_ids) != len(set(option_ids)):
@@ -261,8 +267,18 @@ def validate_practice_sheet(sheet: dict) -> dict:
         rationales = item.get("option_rationales", {})
         if not isinstance(rationales, dict) or set(rationales) != set(option_ids) or any(len(str(value).strip()) < 12 for value in rationales.values()):
             errors.append(f"{item.get('id')}: every option requires a meaningful rationale.")
+    difficulties = sorted({str(item.get("difficulty", "unknown")) for item in questions})
+    if len(difficulties) < 2:
+        warnings.append("Question set has limited difficulty variation.")
+    correct_positions = [item.get("correct_option") for item in questions]
+    if correct_positions and max(correct_positions.count(value) for value in set(correct_positions)) > len(correct_positions) * 0.75:
+        warnings.append("Correct-answer positions are unusually concentrated; review for answer-pattern bias.")
+    prompts = [str(item.get("prompt", "")).strip().casefold() for item in questions]
+    if len(prompts) != len(set(prompts)):
+        errors.append("Question prompts must not be duplicated.")
     return {"valid": not errors, "errors": errors, "warnings": warnings,
-            "question_count": len(questions), "difficulty_coverage": sorted({str(item.get("difficulty", "unknown")) for item in questions})}
+            "question_count": len(questions), "difficulty_coverage": difficulties,
+            "correct_answer_distribution": {value: correct_positions.count(value) for value in sorted(set(correct_positions))}}
 
 
 def adaptive_remediation(sheet: dict, scored: dict) -> dict:
