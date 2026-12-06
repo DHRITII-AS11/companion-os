@@ -54,3 +54,31 @@ def test_kernel_asks_a_focused_follow_up_for_underspecified_requests():
         body = response.json()
         assert body["follow_up_questions"]
         assert body["follow_up_questions"][0] in body["reply"]
+
+
+
+def test_platform_copilot_write_tools_require_confirmation_and_are_scoped():
+    with TestClient(app) as client:
+        tools = {item["name"]: item for item in client.get("/api/v1/agents/tools").json()}
+        assert {"workspace.create", "goal.create", "reminder.create"}.issubset(tools)
+        assert "career" in tools["goal.create"]["available_to"]
+
+        blocked = client.post(
+            "/api/v1/agents/career/tools/goal.create",
+            json={"arguments": {"title": "Ship portfolio", "target": "Publish one reviewed full-stack project"}},
+        )
+        assert blocked.status_code == 409
+
+        denied = client.post(
+            "/api/v1/agents/tutor/tools/goal.create",
+            json={"confirm": True, "arguments": {"title": "Ship portfolio", "target": "Publish one reviewed full-stack project"}},
+        )
+        assert denied.status_code == 403
+
+        created = client.post(
+            "/api/v1/agents/career/tools/goal.create",
+            json={"confirm": True, "arguments": {"title": "Ship portfolio", "target": "Publish one reviewed full-stack project", "due_date": "2027-02-01"}},
+        )
+        assert created.status_code == 200
+        assert created.json()["result"]["type"] == "goal"
+        assert created.json()["status"] == "completed"
