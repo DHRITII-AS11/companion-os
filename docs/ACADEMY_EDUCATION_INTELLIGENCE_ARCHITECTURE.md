@@ -114,3 +114,30 @@ Video requires frame sampling and/or audio transcription. Images need OCR/vision
 ## 8. Delivery gates
 
 A capability is complete only when API, persistence, UI, security and tests are present. The first PR implementation already has course scaffolds, provider-validated lesson generation, deterministic practice sheets, MCQ scoring and text submissions. It does **not** yet have the full graph-backed curriculum, universal media analyzers, secure project-file workflow, full reviewer console, or validated skill mastery. Those remain explicit work, not claims.
+
+
+## 9. Newly implemented evidence and assessment services
+
+### Evidence intake
+`POST /api/v1/academy/evidence/submit` accepts multipart homework evidence tied to a real course, lesson and homework task. Current allowlist: TXT, Markdown, PDF, DOCX, common source-code files, PNG/JPEG/WebP, MP3/WAV/M4A and MP4/WebM. It enforces a 12 MB cap, extension/MIME matching, basic file-signature checks for selected binary formats, authenticated ownership, SHA-256 integrity metadata and private owner-scoped persistence. Raw file bytes are never included in learner API responses.
+
+Small files are stored inline as base64 in the Resource JSON payload. This is a bounded first implementation, not a scalable media object store. Production-scale video/media requires private object storage, lifecycle retention, malware scanning and upload streaming.
+
+### Modality analysis
+- Text/code: UTF-8 extraction and configured structured model rubric analysis.
+- PDF/DOCX: document text extraction followed by rubric analysis.
+- Images: configured vision-capable OpenAI-compatible model analysis.
+- Audio: currently accepted and stored; transcription is not yet integrated.
+- Video: currently accepted and stored; frame sampling/vision analysis is not yet integrated.
+- If a provider is absent, the system returns an explicit awaiting-model status rather than inventing a judgement.
+
+### Instructor review
+Reviewer endpoints are protected by the explicit `ACADEMY_REVIEWER_IDS` backend allowlist:
+- `GET /api/v1/academy/evidence/review-queue`
+- `GET /api/v1/academy/evidence/{id}/file`
+- `POST /api/v1/academy/evidence/{id}/review`
+
+The reviewer can inspect the original evidence, set a judgement, add rubric dimension scores and provide actionable feedback. Reviewer access is denied when no allowlist is configured. The frontend exposes a review queue; operators must provision the allowlist in backend environment variables.
+
+### Question-quality and adaptive feedback
+Practice sheets pass deterministic structural gates: unique question IDs, exactly four unique options, exactly one key, non-duplicate option text and explanation presence. This checks structure, not semantic truth or distractor quality. Assessment responses now include wrong-answer concept/misconception tags and a targeted revision plan. This is an initial rule-based remediation signal, not a calibrated learner model.
