@@ -24,6 +24,11 @@ def course_row(db: Session, course_id: int) -> Resource:
         raise HTTPException(404, "Academy course not found")
     return row
 
+def require_personal_course(row: Resource) -> None:
+    """Shared catalogue courses are immutable; learners can only edit their own courses."""
+    if row.owner_id is None:
+        raise HTTPException(409, "Shared catalogue courses are read-only. Create a personal course to modify course details.")
+
 
 def lesson_row(db: Session, course_id: int, lesson_id: int) -> Resource:
     row = db.get(Resource, lesson_id)
@@ -142,7 +147,9 @@ def get_course(course_id: int, db: Session = Depends(get_db), _=Depends(require_
 
 @router.patch("/{course_id}")
 def update_course(course_id: int, body: CoursePatch, db: Session = Depends(get_db), _=Depends(require_local_access)):
-    row = course_row(db, course_id); data = {key: value for key, value in body.model_dump(exclude_unset=True).items() if value is not None}
+    row = course_row(db, course_id)
+    require_personal_course(row)
+    data = {key: value for key, value in body.model_dump(exclude_unset=True).items() if value is not None}
     if "title" in data:
         title = data["title"].strip()
         if len(title) < 3: raise HTTPException(422, "Course title must contain at least three non-whitespace characters")
@@ -158,6 +165,7 @@ def update_course(course_id: int, body: CoursePatch, db: Session = Depends(get_d
 @router.delete("/{course_id}")
 def delete_course(course_id: int, db: Session = Depends(get_db), _=Depends(require_local_access)):
     row = course_row(db, course_id)
+    require_personal_course(row)
     for item in lessons_for(db, course_id) + progress_for(db, course_id): db.delete(item)
     db.delete(row); db.commit()
     return {"deleted": True, "course_id": course_id}
@@ -173,7 +181,12 @@ def create_lesson(course_id: int, body: LessonCreate, db: Session = Depends(get_
     if any(item.title.casefold() == body.title.strip().casefold() for item in lessons): raise HTTPException(409, "A lesson with this title already exists in the course")
     stamp = now(); payload = {**body.model_dump(exclude={"title", "order"}), "course_id": course_id, "order": order, "version": 1, "generated_at": stamp, "created_at": stamp, "updated_at": stamp}
     row = Resource(resource_type="lesson", title=body.title.strip(), status="active", payload=payload)
-    db.add(row); course.payload = {**course.payload, "updated_at": stamp}; db.commit(); db.refresh(row)
+    # Lessons are learner-owned even when attached to a shared catalogue course.
+    # Do not mutate the ownerless shared course merely to update its timestamp.
+    db.add(row)
+    if course.owner_id is not None:
+        course.payload = {**course.payload, "updated_at": stamp}
+    db.commit(); db.refresh(row)
     return lesson_view(row)
 
 
