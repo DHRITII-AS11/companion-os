@@ -1,0 +1,48 @@
+# Companion Academy — Learning Environment v1
+
+## Product contract
+
+Academy is a learner-centred environment, not a user-facing course authoring dashboard. It combines platform-curated curricula, learner-owned generated learning, source-grounded study material, practice, coaching and evidence-weighted progress.
+
+## Feature coverage
+
+| Capability | Implemented workflow | Evidence boundary |
+|---|---|---|
+| Learning Paths | Curated skill trees and generated paths from a learning goal, target outcome, level and optional Knowledge Library document. Generated nodes use the existing seven-stage graph and prerequisite unlock rules. | Model sequencing requires a configured provider; deterministic fallback is labelled. A generated path is a draft, not a credential. |
+| Courses & Lessons | Platform-owned starter catalogue is materialized idempotently. Learners can generate personal courses, open ordered lessons, inspect objectives/examples/practice/hints, record reflections and track progress. | Lesson completion is self-reported learning activity, not proof of mastery. Shared starter content is read-only. |
+| AI Tutor | Skill-context chat with mentor, hint, debug, architect, review and challenge modes; stage feedback uses the existing tutor endpoint. | Model answers require configured provider credentials. Fallback is not represented as live model reasoning. |
+| Practice Studio | Source-derived written quizzes, server-timed mock tests, Engineering Arena coding challenges, practical projects and review workflows. | Knowledge quiz grading is advisory keyword coverage; coding execution is isolated-runtime gated; project approval is review gated. |
+| Knowledge Library | Upload PDF, DOCX, TXT, Markdown and CSV; index chunks; search and ask source-grounded questions; derive paths, quizzes and course/roadmap content from selected material. | Extraction quality depends on parser availability; scanned-PDF OCR requires its optional runtime. Answers cite retrieved source chunks and must be checked against originals. |
+| Learning Analytics | Track/skill competency signals, evidence provenance, weak areas, recommended next actions and retention refreshers. | Missing evidence is reported as insufficient. Self-reported activity is not promoted to verified mastery. |
+| AI-generated Learning | Generate courses and roadmaps from goals or uploaded source material; lessons contain objectives, examples, scenarios, exercises, hints and seven-stage guides. | Structured model generation is credential-gated. Deterministic scaffolds are clearly labelled and should be reviewed before use. |
+
+## Main user journey
+
+1. Explore a curated learning path or create one from a concrete capability goal.
+2. Optionally select a Knowledge Library source to ground the generated roadmap or course.
+3. Open a lesson and study its explanation, examples, references and guided stages.
+4. Ask the tutor for a concept explanation, hint, debugging help, design review or challenge.
+5. Practise with a source quiz, timed mock test, coding challenge or project assignment.
+6. Record reflections and practical evidence; submit project work for review.
+7. Review analytics for weak areas, verified competency and the next recommended action.
+
+## API entry points
+
+- GET /api/v1/academy/paths and GET /api/v1/academy/paths/{path_id}
+- POST /api/v1/academy/generation/learning-path
+- GET /api/v1/academy/courses and GET /api/v1/academy/courses/{course_id}
+- POST /api/v1/academy/courses/catalog/seed
+- POST /api/v1/academy/courses/generate
+- POST /api/v1/academy/knowledge and its search, ask, learning-path and quiz routes
+- POST /api/v1/academy/knowledge/quizzes/{quiz_id}/start and /submit
+- GET /api/v4/academy/intelligence
+- POST /api/v1/academy/skills/{skill_id}/stages/{stage}/complete
+- POST /api/v1/academy/skills/{skill_id}/submit and /review
+
+## Release gates
+
+- Run the complete backend test suite, frontend production build, browser accessibility/UX tests, PostgreSQL migration tests and sandbox isolation tests.
+- Configure model credentials before expecting model-generated lessons, roadmaps or tutoring.
+- Configure OCR dependencies for scanned PDFs.
+- Validate the user experience in a real browser at desktop and mobile breakpoints.
+- Merge in stack order; do not deploy this branch directly as a production release.
