@@ -112,3 +112,33 @@ def derive_concept_dependencies(modules: list[str]) -> list[dict[str, str]]:
     return [{"prerequisite": concepts[index-1]["id"], "dependent": concepts[index]["id"],
              "source": "catalogue-sequence-default", "confidence": "provisional"}
             for index in range(1, len(concepts))]
+
+
+
+def build_course_graph(modules: list[str], entry_prerequisites: list[str]) -> dict[str, Any]:
+    """Build a stable course DAG including explicit external entry requirements."""
+    used: dict[str, int] = {}
+    concepts: list[dict[str, Any]] = []
+    for index, title in enumerate(modules):
+        base = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-") or f"concept-{index+1}"
+        used[base] = used.get(base, 0) + 1
+        concepts.append({"id": base if used[base] == 1 else f"{base}-{used[base]}",
+                         "title": title, "kind": "course_concept", "order": index})
+    entry_nodes = []
+    for index, title in enumerate(entry_prerequisites):
+        base = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-") or f"entry-{index+1}"
+        node_id = f"entry-{base}"
+        if node_id not in {item["id"] for item in concepts}:
+            entry_nodes.append({"id": node_id, "title": title, "kind": "external_entry_requirement",
+                                "order": -len(entry_prerequisites)+index})
+    all_concepts = entry_nodes + concepts
+    edges = derive_concept_dependencies(modules)
+    if concepts:
+        for entry in entry_nodes:
+            edges.append({"prerequisite": entry["id"], "dependent": concepts[0]["id"],
+                          "source": "domain-entry-requirement", "confidence": "curated-domain"})
+    validation = validate_concept_graph(all_concepts, edges)
+    return {"concepts": all_concepts, "dependencies": edges, "validation": validation,
+            "entry_requirements": [item["id"] for item in entry_nodes],
+            "topological_order": validation["topological_order"],
+            "dependency_semantics": "Edges point prerequisite -> dependent. Domain entry requirements are explicit external nodes; inferred lesson relations are labelled inferred and sequence fallbacks provisional."}
