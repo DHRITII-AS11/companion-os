@@ -49,6 +49,7 @@ from app.security_ops import router as security_ops_router
 import logging
 import uuid
 import hashlib
+import re
 
 def serialize(row):
     return {"id":row.id,"type":row.resource_type,"title":row.title,"status":row.status,"payload":row.payload,"created_at":row.created_at.isoformat() if row.created_at else None,"updated_at":row.updated_at.isoformat() if row.updated_at else None}
@@ -161,10 +162,25 @@ if settings.environment.lower()=="production":
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=settings.allowed_hosts)
 _rate_limiter = SlidingWindowRateLimiter(settings.rate_limit_requests, settings.rate_limit_window_seconds)
 
+
+def _security_error_response(detail: str, status_code: int, request_id: str, retry_after: str | None = None):
+    response = JSONResponse({"detail": detail}, status_code=status_code)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Cache-Control"] = "no-store"
+    if retry_after:
+        response.headers["Retry-After"] = retry_after
+    if settings.environment.lower() == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
 @app.middleware("http")
 async def security_boundary_middleware(request: Request, call_next):
     """Enforce request bounds and attach a correlation ID to each response."""
-    request_id = request.headers.get("x-request-id", "")[:80] or uuid.uuid4().hex
+    supplied_request_id = request.headers.get("x-request-id", "")
+    request_id = supplied_request_id if re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", supplied_request_id) else uuid.uuid4().hex
     request.state.request_id = request_id
     length = request.headers.get("content-length")
     if length:
@@ -172,9 +188,9 @@ async def security_boundary_middleware(request: Request, call_next):
             is_knowledge_upload=request.method=="POST" and request.url.path=="/api/v1/academy/knowledge"
             is_media_upload=request.method=="POST" and request.url.path.startswith("/api/v1/productivity/creator/drafts/") and request.url.path.endswith("/publish-youtube")
             request_limit=settings.max_media_upload_bytes if is_media_upload else settings.max_upload_bytes if is_knowledge_upload else settings.max_request_bytes
-            if int(length) < 0: return JSONResponse({"detail":"Invalid Content-Length header."},status_code=400)
+            if int(length) < 0: return _security_error_response("Invalid Content-Length header.",400,request_id)
             if int(length) > request_limit:
-                return JSONResponse({"detail": "Request body exceeds configured size limit."}, status_code=413)
+                return _security_error_response("Request body exceeds configured size limit.",413,request_id)
         except ValueError:
             return JSONResponse({"detail": "Invalid Content-Length header."}, status_code=400)
     client = request.client.host if request.client else "unknown"
@@ -186,9 +202,9 @@ async def security_boundary_middleware(request: Request, call_next):
                 allowed = _rate_limiter.allow(client)
         except Exception:
             security_logger.exception("Shared rate limiter is unavailable")
-            return JSONResponse({"detail": "Request protection is temporarily unavailable."}, status_code=503)
+            return _security_error_response("Request protection is temporarily unavailable.",503,request_id)
         if not allowed:
-            return JSONResponse({"detail": "Rate limit exceeded. Retry later."}, status_code=429, headers={"Retry-After": str(settings.rate_limit_window_seconds)})
+            return _security_error_response("Rate limit exceeded. Retry later.",429,request_id,str(settings.rate_limit_window_seconds))
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Content-Type-Options"] = "nosniff"
