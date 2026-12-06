@@ -145,6 +145,63 @@ test("API transport distinguishes caller cancellation from timeout", async ({ pa
   expect(message).toBe("Request cancelled.");
 });
 
+test("growth forms validate and persist goals and reminders", async ({ page }) => {
+  await mockApi(page);
+  const goalWrites: any[] = [];
+  const reminderWrites: any[] = [];
+  await page.route("**/api/v1/resources/goal", async (route) => {
+    if (route.request().method() === "POST") goalWrites.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+  });
+  await page.route("**/api/v1/resources/reminder", async (route) => {
+    if (route.request().method() === "POST") reminderWrites.push(route.request().postDataJSON());
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+  });
+  await page.goto("/#/growth");
+  await page.getByRole("textbox", { name: "Growth goal title" }).fill("Complete Workstream 1");
+  await page.getByRole("button", { name: /Save goal/ }).click();
+  await expect(page.locator(".alert.success")).toContainText("Goal saved.");
+  expect(goalWrites).toHaveLength(1);
+  expect(goalWrites[0].title).toBe("Complete Workstream 1");
+
+  await page.getByRole("textbox", { name: "Reminder title" }).fill("Review UX acceptance");
+  await page.getByLabel("Reminder due date and time").fill("2026-12-07T09:00");
+  await page.getByRole("button", { name: /Schedule reminder/ }).click();
+  await expect(page.locator(".alert.success")).toContainText("Reminder scheduled.");
+  expect(reminderWrites).toHaveLength(1);
+  expect(reminderWrites[0].payload.due_at).toBeTruthy();
+});
+
+test("API transport enforces timeouts and returns downloadable binary responses", async ({ page }) => {
+  await page.route("**/api/v1/timeout-probe", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ late: true }) }).catch(() => undefined);
+  });
+  await page.route("**/api/v1/download-probe", async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="artifact.bin"' },
+      body: "companion-artifact-bytes",
+    });
+  });
+  await page.goto("/");
+  const timeoutMessage = await page.evaluate(async () => {
+    const { api } = await import("/src/api.ts");
+    try { await api.response("/api/v1/timeout-probe", {}, 15); return "unexpected success"; }
+    catch (error) { return error instanceof Error ? error.message : String(error); }
+  });
+  expect(timeoutMessage).toBe("Request timed out. Check the connection and retry.");
+
+  const download = await page.evaluate(async () => {
+    const { api } = await import("/src/api.ts");
+    const result = await api.response("/api/v1/download-probe");
+    return { contentType: result.headers.get("content-type"), disposition: result.headers.get("content-disposition"), body: await result.text() };
+  });
+  expect(download.contentType).toContain("application/octet-stream");
+  expect(download.disposition).toContain("artifact.bin");
+  expect(download.body).toBe("companion-artifact-bytes");
+});
+
 test("major workspace screens pass WCAG 2.1 A/AA axe checks", async ({ page }) => {
   await mockApi(page);
   for (const path of ["/#/daily-os", "/#/intelligence-hub", "/#/workspaces", "/#/agents"]) {
