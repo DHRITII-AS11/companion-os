@@ -656,6 +656,11 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
             generated = complete_json(prompt, str(request), max_tokens=6000)
             lessons = _clean_generated_lessons(generated.get("lessons"), goal, body.learner_level, body.lesson_count)
             if lessons:
+                for generated_lesson in lessons:
+                    authored = generated_lesson.get("vocabulary", [])
+                    curated = vocabulary_cards(goal, generated_lesson.get("title", ""))
+                    seen_terms = {str(item.get("term", "")).casefold() for item in authored if isinstance(item, dict)}
+                    generated_lesson["vocabulary"] = (authored + [item for item in curated if item["term"].casefold() not in seen_terms])[:30]
                 generated_title = str(generated.get("title", "")).strip()[:180]
                 generated_description = str(generated.get("description", "")).strip()[:4000]
                 generated_tags = [str(x).strip()[:50] for x in generated.get("tags", []) if str(x).strip()][:20] if isinstance(generated.get("tags"), list) else []
