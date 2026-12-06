@@ -326,3 +326,37 @@ def test_practice_sheet_is_repeatable_and_scores_wrong_answers():
     assert first == second
     answers = {question["id"]: "z" for question in first["mcqs"]}
     assert score_mcqs(first, answers)["score"] == 0
+
+
+
+def test_curriculum_graph_orders_prerequisites_and_rejects_cycles():
+    from app.academy_graph import validate_concept_graph, prerequisite_status
+
+    concepts = [{"id": "programming"}, {"id": "data-structures"}, {"id": "algorithms"}]
+    edges = [
+        {"prerequisite": "programming", "dependent": "data-structures"},
+        {"prerequisite": "data-structures", "dependent": "algorithms"},
+    ]
+    result = validate_concept_graph(concepts, edges)
+    assert result["valid"] is True
+    assert result["topological_order"] == ["programming", "data-structures", "algorithms"]
+    assert prerequisite_status("algorithms", edges, {"programming"})["missing"] == ["data-structures"]
+
+    cyclic = validate_concept_graph(concepts, edges + [
+        {"prerequisite": "algorithms", "dependent": "programming"}
+    ])
+    assert cyclic["valid"] is False
+    assert any("cycle" in error.lower() for error in cyclic["errors"])
+
+
+def test_curriculum_blueprint_exposes_provisional_graph_and_validation():
+    from app.academy_curriculum import course_blueprint
+
+    blueprint = course_blueprint("Backend Engineering & API Development", [
+        "HTTP fundamentals", "REST contracts", "Authentication", "Persistence"
+    ])
+    graph = blueprint["concept_graph"]
+    assert graph["validation"]["valid"] is True
+    assert len(graph["concepts"]) == 4
+    assert len(graph["dependencies"]) == 3
+    assert all(edge["confidence"] == "provisional" for edge in graph["dependencies"])
