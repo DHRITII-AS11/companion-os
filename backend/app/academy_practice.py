@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from app.teaching_strategy import teaching_profile
 
-PRACTICE_SHEET_VERSION = "1.0"
+PRACTICE_SHEET_VERSION = "1.1"
 
 _DOMAIN_CASES = {
     "backend_api": {
