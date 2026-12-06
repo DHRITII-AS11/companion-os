@@ -144,7 +144,9 @@ def test_goal_based_course_generation_uses_configured_model_and_validates_shape(
         }
 
 
-def test_goal_based_course_generation_can_ground_lessons_in_uploaded_material():
+def test_goal_based_course_generation_can_ground_lessons_in_uploaded_material(monkeypatch):
+    import app.llm as llm
+    monkeypatch.setattr(llm, "model_is_configured", lambda: False)
     with TestClient(app) as client:
         uploaded = client.post(
             "/api/v1/academy/knowledge",
@@ -163,6 +165,7 @@ def test_goal_based_course_generation_can_ground_lessons_in_uploaded_material():
         assert course["source_references"]
         assert all(lesson["references"] for lesson in course["lessons"])
         assert all("document_id" in lesson["references"][0] for lesson in course["lessons"])
+        assert all("B-tree" in lesson["source_excerpt"] for lesson in course["lessons"])
 
 
 def test_platform_course_catalog_materializes_shared_lessons_idempotently():
