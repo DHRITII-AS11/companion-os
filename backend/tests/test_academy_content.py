@@ -743,3 +743,17 @@ def test_homework_extracts_notebook_and_office_document_text():
     extracted_presentation = _extract_office_or_notebook(".pptx", presentation.getvalue())
     assert "Architecture overview" in extracted_presentation
     assert "Failure recovery" in extracted_presentation
+
+
+
+def test_practice_questions_use_domain_specific_incidents_and_corrective_actions():
+    from app.academy_practice import build_practice_sheet, validate_practice_sheet
+
+    lesson = {"title": "API idempotency", "teaching_domain": "backend_api",
+              "common_misconceptions": ["Retries are always harmless."],
+              "precise_explanation": "Idempotency prevents duplicate effects when the same request is retried."}
+    sheet = build_practice_sheet(lesson, "Backend API Engineering")
+    assert "duplicate orders" in sheet["mcqs"][1]["prompt"]
+    assert "idempotency key" in sheet["mcqs"][1]["options"][1]["text"]
+    assert "concurrent" in sheet["mcqs"][2]["prompt"]
+    assert validate_practice_sheet(sheet)["valid"] is True
