@@ -355,7 +355,7 @@ def uuid_pattern(value: str) -> bool:
     return bool(re.fullmatch(r"[0-9a-fA-F-]{36}", value))
 
 @router.post("/tutor/respond")
-def tutor_respond(body: TutorRequest, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def tutor_respond(body: TutorRequest, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     try: character = service.get_character(db, body.character_id)
     except ValueError as exc: raise HTTPException(404, str(exc))
     from app.services import make_chat_reply
@@ -382,6 +382,11 @@ def tutor_respond(body: TutorRequest, db: Session = Depends(get_db), _=Depends(r
         result = make_chat_reply(db, body.message)
         emotion = "friendly" if result.get("intent") in {"learning", "planning"} else "thinking"
     speech = service.synthesize_speech(result["reply"], character.payload) if body.speak else None
+    if speech and speech.get("audio_id"):
+        db.add(Resource(resource_type="character_asset", title=speech["audio_id"],
+                        payload={"asset_type": "audio", "character_id": body.character_id,
+                                 "created_at": service.utc_now()}))
+        db.commit()
     return {"character_id": body.character_id, "reply": result["reply"], "intent": result.get("intent"), "response_mode": result.get("response_mode", "deterministic-local"), "speech": speech,
             "emotion": emotion, "gesture": "presenting"}
 
