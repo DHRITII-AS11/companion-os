@@ -13,6 +13,7 @@ export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps)
   const [recommendation, setRecommendation] = useState<any>(null);
   const [schedule, setSchedule] = useState<any>(null);
   const [evaluation, setEvaluation] = useState<any>(null);
+  const [modelEvaluation, setModelEvaluation] = useState<any>(null);
   const [goalTitle, setGoalTitle] = useState("");
   const [goalTags, setGoalTags] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,13 +24,14 @@ export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps)
   const refresh = async () => {
     setBusy(true);
     try {
-      const [c, p, g, s, a, sc] = await Promise.all([
+      const [c, p, g, s, a, sc, me] = await Promise.all([
         api.get<any>("/api/v1/daily-os/consent"),
         api.get<any>("/api/v1/daily-os/profile"),
         api.get<any[]>("/api/v1/daily-os/goals"),
         api.get<any>("/api/v1/daily-os/learner-state"),
         api.get<any[]>("/api/v1/daily-os/activity?days=30&limit=100"),
-        api.get<any>("/api/v1/daily-os/schedule")
+        api.get<any>("/api/v1/daily-os/schedule"),
+        api.get<any>("/api/v1/daily-os/model/evaluation")
       ]);
       setConsent(c);
       setProfile({ ...emptyProfile, ...p, interests: (p.interests || []).join(", ") });
@@ -37,6 +39,7 @@ export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps)
       setState(s);
       setActivity(a);
       setSchedule(sc);
+      setModelEvaluation(me);
     } catch (e: any) { onError(e.message); }
     finally { setBusy(false); }
   };
@@ -87,6 +90,7 @@ export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps)
     catch (e: any) { onError(e.message); }
   };
   const evaluate = async () => { try { setEvaluation(await api.get<any>("/api/v1/daily-os/recommendations/evaluation")); } catch (e: any) { onError(e.message); } };
+  const trainModel = async () => { try { const result = await api.post<any>("/api/v1/daily-os/model/train"); setModelEvaluation({ trained: true, ...result }); onNotice("Learner assessment model trained and evaluated on a chronological holdout."); } catch (e: any) { onError(e.message); } };
   const startFocus = async () => {
     if (!consent.analytics_enabled) { onError("Enable behavioural evidence collection before recording a focus session."); return; }
     try {
@@ -147,6 +151,12 @@ export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps)
       </section>
       <section className="surface-card daily-os-panel"><div className="section-row"><div><div className="eyebrow">QUALITY FEEDBACK LOOP</div><h3>Recommendation evaluation</h3></div><button className="secondary-button" onClick={evaluate}>Evaluate</button></div>
         {evaluation ? <><div className="daily-os-eval-rate">{evaluation.helpful_rate == null ? "—" : `${Math.round(evaluation.helpful_rate*100)}%`}<small>helpful feedback rate</small></div><p className="muted">{evaluation.feedback_count} feedback records across {evaluation.recommendations_evaluated} recommendations.</p></> : <p className="muted">Explicit feedback helps evaluate recommendation relevance; it is not treated as proof of learning gain.</p>}
+      </section>
+      <section className="surface-card daily-os-panel"><div className="section-row"><div><div className="eyebrow">LEARNED ASSESSMENT MODEL</div><h3>Training & holdout evaluation</h3></div><span className="state">{modelEvaluation?.trained ? "TRAINED" : "NOT TRAINED"}</span></div>
+        <p className="muted">Per-learner logistic-regression baseline. Requires at least 20 scored pass/fail assessments and explicit analytics consent.</p>
+        {modelEvaluation?.trained ? <><div className="daily-os-model-metrics"><span><b>{modelEvaluation.metrics?.accuracy ?? "—"}</b><small>accuracy</small></span><span><b>{modelEvaluation.metrics?.f1 ?? "—"}</b><small>F1</small></span><span><b>{modelEvaluation.metrics?.brier_score ?? "—"}</b><small>Brier</small></span></div><small className="muted">{modelEvaluation.training?.sample_count} train · {modelEvaluation.training?.holdout_count} holdout · {modelEvaluation.trained_at}</small></> : <p className="muted">{modelEvaluation?.reason || "No model has been trained for this learner."}</p>}
+        <button className="secondary-button" onClick={trainModel} disabled={!consent.analytics_enabled}>Train / retrain model</button>
+        <p className="micro-note">Predictions are experimental decision support, not a mastery or certification measure. Activity erasure also removes this model.</p>
       </section>
     </div>
   </div>;
