@@ -32,14 +32,18 @@ test("growth goal creation persists through a browser reload", async ({ page }) 
   const growth = page.locator(".sidebar nav button[aria-label=\"Growth\"]");
   await growth.scrollIntoViewIfNeeded();
   await growth.click();
-  await page.getByPlaceholder("e.g. Finish DSA arrays and strings").fill(goalTitle);
+  const goalInput = page.getByPlaceholder("e.g. Finish DSA arrays and strings");
+  await goalInput.fill(goalTitle);
+  await expect(goalInput).toHaveValue(goalTitle);
+  const saveGoal = page.getByRole("button", { name: /Save goal/ });
+  await expect(saveGoal).toBeEnabled();
   const createResponse = page.waitForResponse((response) =>
     response.url().includes("/api/v1/resources/goal") && response.request().method() === "POST",
   );
   const listResponse = page.waitForResponse((response) =>
     response.url().includes("/api/v1/resources/goal") && response.request().method() === "GET",
   );
-  await page.getByRole("button", { name: /Save goal/ }).click();
+  await saveGoal.click();
   const created = await createResponse;
   const createBody = await created.text();
   expect(created.ok(), `Goal creation failed: ${created.status()} ${createBody}`).toBeTruthy();
