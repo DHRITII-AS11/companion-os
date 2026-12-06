@@ -32,6 +32,14 @@ Supported resource types are declared in `backend/app/catalog.py`. Credential-li
 
 Academy startup seeding is idempotent and repairs missing skill nodes without resetting existing progress. Linked Engineering Arena assessments use server-side hidden tests for mapped skills; open-ended Academy projects still require a separate human rubric review and are not automatically certified. The Engineering Lab and Engineering Arena use Docker-gated execution with resource restrictions and no host fallback. Adaptive skill intelligence uses verified assessment/project evidence and explicitly reports insufficient evidence rather than inferring mastery.
 
+## Academy — courses, lessons and knowledge
+
+- `POST /api/v1/academy/courses/catalog/seed` — idempotently materialize the platform-owned starter catalogue and its lesson records. Shared catalogue courses/lessons are immutable; learner progress is stored separately.
+- `GET /api/v1/academy/courses`, `GET /api/v1/academy/courses/{course_id}` — browse course catalogue and inspect ordered lessons with learner progress.
+- `POST /api/v1/academy/courses/generate` — generate a learner-owned course from `goal`, `target_outcome`, `learner_level`, `lesson_count` and optional `source_document_id`. A configured model produces schema-validated lessons; without model credentials a deterministic scaffold is returned and labelled honestly. Generated lessons include objectives, practical examples, engineering scenarios, solution approaches, progressive hints, exercises and a seven-stage guide.
+- `POST /api/v1/academy/courses/{course_id}/lessons/{lesson_id}/complete` — records a learner reflection and confidence. This is learning-activity evidence only; it does not independently establish skill mastery.
+- `POST /api/v1/academy/knowledge` — upload PDF, DOCX, TXT, Markdown or CSV study material. Search, grounded Q&A, document-derived skill paths and source-based quizzes are available under the Knowledge Library routes below.
+
 ## Credential-gated integrations
 
 - `GET /api/v1/integrations/github/connect` — create a 10-minute, one-time HMAC-signed OAuth state and return the GitHub authorization URL. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI`, `GITHUB_SUCCESS_URL`, `OAUTH_STATE_SECRET` and `TOKEN_ENCRYPTION_KEY`.
