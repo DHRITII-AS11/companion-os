@@ -1,0 +1,87 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+async function mockApi(page, failingAnalytics = false) {
+  await page.route("**/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (failingAnalytics && path.endsWith("/analytics")) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "Analytics temporarily unavailable." }) });
+      return;
+    }
+    let body = [];
+    if (path.endsWith("/analytics")) body = { total_records: 3, completed_records: 1, memory_count: 2, workflow_count: 1 };
+    else if (path.endsWith("/implementation")) body = [];
+    else if (path.endsWith("/proactive/summary")) body = { unread: 0 };
+    else if (path.endsWith("/proactive/notifications")) body = [];
+    else if (path.endsWith("/resources/goal")) body = [{ id: 1, type: "goal", title: "Finish Workstream 1", status: "active", payload: { progress: 60, category: "product" } }];
+    else if (path.endsWith("/resources/workspace")) body = [{ id: 2, type: "workspace", title: "Companion OS", status: "active", payload: {} }];
+    else if (path.endsWith("/resources/reminder")) body = [{ id: 3, type: "reminder", title: "Review acceptance tests", status: "active", payload: { due_at: "2026-12-06T18:00:00+05:30" } }];
+    else if (path.endsWith("/resources/feed_item")) body = [{ id: 4, type: "feed_item", title: "Read API reliability notes", status: "active", payload: { category: "Engineering", estimated_minutes: 15, completed: false } }];
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+}
+
+test("navigation synchronizes URL, active page and browser history", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
+  await expect(page).toHaveURL(/#\/overview$/);
+  await page.getByRole("button", { name: /Daily OS/ }).click();
+  await expect(page).toHaveURL(/#\/daily-os$/);
+  await expect(page.getByRole("button", { name: /Daily OS/ })).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/overview$/);
+  await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/#\/daily-os$/);
+});
+
+test("dashboard loads persisted priorities, projects, reminders and learning items", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.getByText("Finish Workstream 1")).toBeVisible();
+  await expect(page.getByText("Companion OS", { exact: true })).toBeVisible();
+  await expect(page.getByText("Review acceptance tests")).toBeVisible();
+  await expect(page.getByText("Read API reliability notes")).toBeVisible();
+  await expect(page.getByText("60%")).toBeVisible();
+});
+
+test("keyboard users can skip navigation and dismiss notifications with Escape", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  await expect(skip).toBeFocused();
+  await skip.press("Enter");
+  await expect(page.locator("#main-content")).toBeFocused();
+  const trigger = page.getByRole("button", { name: "Notifications" });
+  await trigger.click();
+  await expect(page.getByRole("region", { name: "Notifications" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("region", { name: "Notifications" })).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("overview exposes no critical WCAG 2.1 A/AA accessibility violations", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test("backend failures are announced and do not crash the application shell", async ({ page }) => {
+  await mockApi(page, true);
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("Analytics temporarily unavailable.");
+  await expect(page.locator("#main-content")).toBeVisible();
+});
+
+test("mobile layout keeps the document within the viewport", async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
+  const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
+  expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width + 1);
+});
