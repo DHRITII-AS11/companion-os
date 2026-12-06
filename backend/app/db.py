@@ -78,11 +78,24 @@ def _assign_resource_owner(session, _flush_context, _instances):
     principal_id = session.info.get("principal_id")
     if not principal_id:
         return
-    from app.models import (Resource, Conversation, Memory, Workflow, ActivityEvent,
-                            ActivityConsent, ActivityConsentHistory)
+    from app.models import (Resource, Conversation, Message, Memory, Workflow, WorkflowStep,
+                            ActivityEvent, ActivityConsent, ActivityConsentHistory)
     for row in session.new:
         if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory)) and row.owner_id is None:
             row.owner_id = principal_id
+    # Child rows without their own owner column must be attached only to a
+    # parent owned by the active principal. This protects future routes too.
+    for row in session.new:
+        if isinstance(row, Message):
+            parent = row.conversation or session.get(Conversation, row.conversation_id)
+            if parent is None or parent.owner_id != principal_id:
+                raise PermissionError("Messages can only be created inside the active principal's conversations")
+        elif isinstance(row, WorkflowStep):
+            parent = next((item for item in session.new if isinstance(item, Workflow) and item.id == row.workflow_id), None)
+            if parent is None and row.workflow_id is not None:
+                parent = session.get(Workflow, row.workflow_id)
+            if parent is None or parent.owner_id != principal_id:
+                raise PermissionError("Workflow steps can only be created inside the active principal's workflows")
     # Shared catalogue rows are readable but immutable from ordinary principal sessions.
     for row in (*session.dirty, *session.deleted):
         if isinstance(row, Resource) and row.owner_id is None and row.resource_type in SHARED_RESOURCE_TYPES:
