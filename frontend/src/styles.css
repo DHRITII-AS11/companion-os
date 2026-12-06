@@ -531,3 +531,23 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 :where(button,a,input,textarea,select,[tabindex]):focus-visible{outline:2px solid var(--sg-lavender,#aaa0cb);outline-offset:3px}
 #main-content:focus{outline:none}
 @media(prefers-reduced-motion:reduce){.skip-link{transition:none!important}}
+
+/* Workstream 1 dashboard data panels and recovery surface */
+.overview-home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:14px 0}
+.overview-data-panel{min-width:0;padding:17px}
+.overview-data-panel .card-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.overview-data-panel .card-heading h3{margin:5px 0 0;font:650 15px Manrope,sans-serif}
+.overview-data-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--sg-line)}
+.overview-data-row>div{display:grid;gap:4px;min-width:0}
+.overview-data-row b{font-size:11px;overflow-wrap:anywhere}
+.overview-data-row small,.overview-data-row>span{font-size:9px;color:var(--sg-muted)}
+.overview-empty{display:grid;gap:7px;padding:14px 0;border-top:1px solid var(--sg-line)}
+.overview-empty b{font-size:11px}
+.overview-empty small{font-size:10px;line-height:1.5;color:var(--sg-muted)}
+.overview-empty .secondary-button{justify-self:start}
+.overview-feed-panel{grid-column:1/-1}
+.app-error-fallback{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--sg-bg);color:var(--sg-text)}
+.app-error-fallback>div{max-width:520px;padding:28px;border:1px solid var(--sg-line);border-radius:16px;background:var(--sg-panel)}
+.app-error-fallback h1{font:700 22px Manrope,sans-serif}
+.app-error-fallback p{color:var(--sg-muted);line-height:1.6}
+@media(max-width:780px){.overview-home-grid{grid-template-columns:1fr}.overview-feed-panel{grid-column:auto}}
