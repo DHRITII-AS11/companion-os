@@ -62,7 +62,7 @@ pytest -q
 python -m compileall -q app tests
 ```
 
-The repository-wide CI checkpoint at commit `37eb451d262d3553b2406d69adc36343a6e21758` reported **232 backend tests passed**, **5 SQLite migration tests passed**, PostgreSQL migration integration passed and the frontend production build passed. Later platform-completion changes are re-verified by their own CI runs. Target-machine browser/runtime tests remain separate.
+The latest repository-wide CI checkpoint at commit `2933d16f321458fed09ca9d815f8a6efc8bce56c` reported **237 backend tests passed, 3 skipped**, **3 live Docker sandbox checks passed**, **5 SQLite migration tests passed**, PostgreSQL migration integration passed and the frontend production build passed. Target-machine browser/runtime tests remain separate.
 
 ## Remaining platform work and release boundaries
 
