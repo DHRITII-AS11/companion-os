@@ -7,6 +7,23 @@ def test_health_status_agents():
         assert client.get("/api/v1/status").json()["phases"]==22
         assert len(client.get("/api/v1/agents").json())>=5
 
+def test_implementation_tracker_reports_all_22_current_phases():
+    with TestClient(app) as client:
+        response = client.get("/api/v1/implementation")
+        assert response.status_code == 200
+        rows = response.json()
+        assert [row["phase"] for row in rows] == list(range(1, 23))
+        by_phase = {row["phase"]: row for row in rows}
+        assert by_phase[11]["name"] == "Monetization & Business Intelligence"
+        assert "invoice" in by_phase[11]["note"].lower()
+        assert by_phase[13]["status"] == "bounded"
+        assert "in-app" in by_phase[13]["note"]
+        assert by_phase[14]["status"] == "implemented"
+        assert "database-backed" in by_phase[14]["note"]
+        assert by_phase[22]["name"] == "Adaptive Skill Intelligence & Retention"
+        assert by_phase[22]["status"] == "experimental"
+
+
 def test_resource_crud_and_secret_rejection():
     with TestClient(app) as client:
         made=client.post("/api/v1/resources/goal",json={"title":"Finish DSA module","payload":{"target":"January"}})
