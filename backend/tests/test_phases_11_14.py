@@ -1,0 +1,145 @@
+from datetime import datetime, timedelta, timezone
+import uuid
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.db import SessionLocal
+from app.models import ActivityEvent, BusinessLedgerEntry, Notification, Resource
+from app.security import consume_shared_rate_limit
+
+
+def test_business_ledger_is_idempotent_and_currency_safe():
+    with TestClient(app) as client:
+        body = {"entry_type": "income", "amount_minor": 125000, "currency": "INR",
+                "category": "consulting", "description": "Project milestone",
+                "idempotency_key": "project-milestone-01"}
+        first = client.post("/api/v1/business/ledger", json=body)
+        second = client.post("/api/v1/business/ledger", json=body)
+        assert first.status_code == 201 and second.status_code == 201
+        assert first.json()["id"] == second.json()["id"]
+        assert second.json()["idempotent"] is True
+        expense = client.post("/api/v1/business/ledger", json={
+            "entry_type": "expense", "amount_minor": 25000, "currency": "INR",
+            "category": "software", "description": "Hosting",
+            "idempotency_key": "hosting-expense-01"})
+        assert expense.status_code == 201
+        summary = client.get("/api/v1/business/summary").json()
+        inr = next(item for item in summary["currencies"] if item["currency"] == "INR")
+        assert inr["income_minor"] == 125000
+        assert inr["expense_minor"] == 25000
+        assert inr["net_minor"] == 100000
+
+
+def test_invoice_lifecycle_posts_income_once():
+    with TestClient(app) as client:
+        created = client.post("/api/v1/business/invoices", json={
+            "client_name": "Example Client", "currency": "INR",
+            "items": [{"description": "Implementation", "quantity": 2, "unit_amount_minor": 50000}],
+            "notes": "Internal draft invoice"})
+        assert created.status_code == 201
+        invoice = created.json()
+        assert invoice["amount_minor"] == 100000
+        assert invoice["status"] == "draft"
+        assert client.post(f"/api/v1/business/invoices/{invoice['id']}/transition",
+                           json={"status": "paid"}).status_code == 409
+        assert client.post(f"/api/v1/business/invoices/{invoice['id']}/transition",
+                           json={"status": "issued"}).status_code == 200
+        paid = client.post(f"/api/v1/business/invoices/{invoice['id']}/transition",
+                           json={"status": "paid"})
+        assert paid.status_code == 200
+        duplicate = client.post(f"/api/v1/business/invoices/{invoice['id']}/transition",
+                                json={"status": "paid"})
+        assert duplicate.json()["idempotent"] is True
+        summary = client.get("/api/v1/business/summary").json()
+        inr = next(item for item in summary["currencies"] if item["currency"] == "INR")
+        assert inr["income_minor"] == 100000
+
+
+def test_personal_analytics_uses_only_consented_evidence():
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        db.add(ActivityEvent(owner_id="local", source="academy", activity_type="assessment",
+            action="quiz_submitted", outcome="passed", skill_tags=["arrays"], score=88,
+            difficulty="medium", occurred_at=now, idempotency_key="analytics-test-assessment"))
+        db.add(ActivityEvent(owner_id="local", source="daily_os", activity_type="focus",
+            action="focus_session_completed", outcome="completed", skill_tags=[],
+            duration_seconds=1800, occurred_at=now, idempotency_key="analytics-test-focus"))
+        db.commit()
+    with TestClient(app) as client:
+        response = client.get("/api/v1/analytics/personal?days=30")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["consent"]["analytics_enabled"] is True
+        assert data["evidence"]["event_count"] == 2
+        assert data["focus"]["completed_minutes"] == 30
+        assert data["skill_evidence"][0]["skill"] == "arrays"
+        assert data["skill_evidence"][0]["mean_score"] == 88
+
+
+def test_notification_scheduler_is_tenant_scoped_and_idempotent():
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        db.info["principal_id"] = "local"
+        reminder = Resource(resource_type="reminder", title="Review arrays", status="active",
+            payload={"due_at": (now - timedelta(minutes=2)).isoformat(), "message": "Review the arrays lesson", "notified": False})
+        scheduled = Notification(owner_id="local", event_key="scheduled-test:" + uuid.uuid4().hex,
+            category="learning", title="Practice", message="Start the practice set",
+            status="scheduled", scheduled_at=now - timedelta(minutes=1))
+        db.add_all([reminder, scheduled])
+        db.commit()
+        from app.proactive import process_due_notifications
+        first = process_due_notifications(db, "local", now)
+        db.commit()
+        second = process_due_notifications(db, "local", now)
+        db.commit()
+        assert first["reminders_materialized"] == 1
+        assert first["scheduled_delivered"] == 1
+        assert second == {"reminders_materialized": 0, "scheduled_delivered": 0}
+        rows = db.query(Notification).filter(Notification.owner_id == "local").all()
+        assert sum(row.event_key.startswith("reminder:") for row in rows) == 1
+        assert all(row.status == "delivered" for row in rows if row.event_key.startswith("scheduled-test:"))
+
+
+def test_proactive_api_enforces_scheduled_read_state_and_snooze():
+    with TestClient(app) as client:
+        scheduled = client.post("/api/v1/proactive/notifications", json={
+            "title": "Study review", "message": "Review yesterday's concepts",
+            "category": "learning", "scheduled_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+            "idempotency_key": "study-review-unique-01"})
+        assert scheduled.status_code == 201
+        assert client.post(f"/api/v1/proactive/notifications/{scheduled.json()['id']}/read").status_code == 409
+        assert client.post(f"/api/v1/proactive/notifications/{scheduled.json()['id']}/snooze").status_code == 409
+        assert client.get("/api/v1/proactive/summary").json()["scheduled"] == 1
+
+
+def test_shared_rate_limit_is_atomic_and_database_backed():
+    key = "test-client-" + uuid.uuid4().hex
+    assert consume_shared_rate_limit(key, 2, 60, now=1_800_000_000) is True
+    assert consume_shared_rate_limit(key, 2, 60, now=1_800_000_001) is True
+    assert consume_shared_rate_limit(key, 2, 60, now=1_800_000_002) is False
+
+
+def test_mutating_requests_write_owner_scoped_audit_metadata():
+    with TestClient(app) as client:
+        created = client.post("/api/v1/resources/goal", json={"title": "Audit target", "payload": {"progress": 0}})
+        assert created.status_code == 200
+        audit = client.get("/api/v1/security/audit?limit=20")
+        assert audit.status_code == 200
+        assert any(row["method"] == "POST" and row["route"] == "/api/v1/resources/goal"
+                   and row["status_code"] == 200 for row in audit.json())
+        assert "request_id" in audit.json()[0]
+        assert client.get("/ready").json()["status"] == "ready"
+
+
+def test_logout_revokes_all_previously_issued_principal_tokens(monkeypatch):
+    from app.config import settings
+    from app.security import issue_principal_token
+    monkeypatch.setattr(settings, "principal_token_secret", "R" * 48)
+    token = issue_principal_token("local", token_version=0)
+    headers = {"Authorization": "Bearer " + token}
+    with TestClient(app) as client:
+        assert client.get("/api/v1/status", headers=headers).status_code == 200
+        revoked = client.post("/api/v1/auth/logout", headers=headers)
+        assert revoked.status_code == 200 and revoked.json()["revoked"] is True
+        assert client.get("/api/v1/status", headers=headers).status_code == 401
