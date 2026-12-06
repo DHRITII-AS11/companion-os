@@ -120,8 +120,9 @@ def _extract(filename: str, raw: bytes) -> tuple[str, list[dict[str, Any]]]:
             if ocr_targets:
                 recognized=_ocr_pdf_pages(raw,ocr_targets)
                 for page_index,recognized_text in recognized.items():
-                    pages[page_index]["text"]=recognized_text
-                    pages[page_index]["extraction_method"]="tesseract-ocr"
+                    original_text=pages[page_index]["text"]
+                    pages[page_index]["text"]="\n".join(value for value in (original_text,recognized_text) if value.strip())
+                    pages[page_index]["extraction_method"]="mixed-pdf-ocr" if original_text.strip() else "tesseract-ocr"
             text = "\n\n".join(item["text"] for item in pages)
         except ImportError as exc: raise HTTPException(503, "Install backend/requirements-knowledge.txt to ingest PDF files") from exc
         except HTTPException: raise
@@ -266,7 +267,7 @@ async def upload_document(file: UploadFile=File(...), title: str=Form(default=""
     text,pages=_extract(filename,raw); chunks=_chunks(pages)
     if not chunks: raise HTTPException(422,"No searchable text chunks were produced")
     safe_title=(title.strip() or filename.rsplit(".",1)[0])[:180]
-    payload={"filename":filename,"file_type":filename.rsplit(".",1)[-1].lower(),"character_count":len(text),"text":text,"pages":len(pages),"ocr_pages_count":sum(1 for page in pages if page.get("extraction_method")=="tesseract-ocr"),"extraction_methods":sorted({page.get("extraction_method","text") for page in pages}),"chunks":chunks,"created_at":now(),"updated_at":now()}
+    payload={"filename":filename,"file_type":filename.rsplit(".",1)[-1].lower(),"character_count":len(text),"text":text,"pages":len(pages),"ocr_pages_count":sum(1 for page in pages if page.get("extraction_method") in {"tesseract-ocr","mixed-pdf-ocr"}),"extraction_methods":sorted({page.get("extraction_method","text") for page in pages}),"chunks":chunks,"created_at":now(),"updated_at":now()}
     row=Resource(resource_type="knowledge_document",title=safe_title,status="indexed",payload=payload)
     db.add(row);db.commit();db.refresh(row)
     return _document_view(row)
