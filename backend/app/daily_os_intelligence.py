@@ -690,7 +690,9 @@ def _recommend_next(db: Session, owner_id: str = "local") -> dict:
 @router.get("/next-action")
 def next_action(db: Session = Depends(get_db), principal=Depends(require_local_access)):
     owner_id = principal["user_id"]
-    recommendation = _recommend_next(db, owner_id)
+    ranked = _rank_recommendations(db, owner_id)
+    recommendation = ranked[0] if ranked else _recommend_next(db, owner_id)
+    alternatives = ranked[1:4]
     row = Resource(
         owner_id=owner_id,
         resource_type="daily_recommendation",
@@ -701,7 +703,8 @@ def next_action(db: Session = Depends(get_db), principal=Depends(require_local_a
     db.add(row)
     db.commit()
     db.refresh(row)
-    return {"recommendation_id": row.id, **recommendation}
+    return {"recommendation_id": row.id, **recommendation, "alternatives": alternatives,
+            "ranking_method": "evidence severity + goal priority + deadline urgency + daily capacity"}
 
 
 @router.post("/recommendations/{recommendation_id}/feedback")
