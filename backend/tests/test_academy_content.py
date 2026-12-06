@@ -538,6 +538,10 @@ def test_academy_performance_endpoint_compares_repeated_attempts(monkeypatch):
         payload = trend.json()
         assert payload["overall"]["assessment_count"] >= 2
         assert payload["lessons"][0]["comparison"]["delta"] == -100
+        readiness = client.get(f"/api/v1/academy/courses/{course['id']}/curriculum/readiness")
+        assert readiness.status_code == 200, readiness.text
+        assert readiness.json()["graph_valid"] is True
+        assert readiness.json()["policy"].startswith("Free exploration is always allowed.")
 
 
 
