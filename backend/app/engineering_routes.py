@@ -96,7 +96,6 @@ def submit_code(body: SubmitRequest, db: Session = Depends(get_db), principal=De
             difficulty=problem.get("difficulty", "unknown"),
             evidence_ref=f"engineering-attempt:{result.get('attempt_id')}",
             idempotency_key=f"engineering-attempt:{result.get('attempt_id')}",
-            owner_id=principal["user_id"],
         )
         db.commit()
         return result
@@ -145,7 +144,6 @@ def submit_daily_challenge(body:SubmitRequest,db:Session=Depends(get_db),princip
             difficulty=problem.get("difficulty", "unknown"),
             evidence_ref=f"daily-challenge:{progress.get('daily_challenge', {}).get('date', 'today')}:attempt:{result.get('attempt_id')}",
             idempotency_key=f"daily-challenge:{progress.get('daily_challenge', {}).get('date', 'today')}:attempt:{result.get('attempt_id')}",
-            owner_id=principal["user_id"],
         )
         db.commit()
         return {**result,"daily_progress":progress}
