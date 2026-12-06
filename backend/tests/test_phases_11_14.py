@@ -193,3 +193,33 @@ def test_goal_deadline_proactive_nudge_is_generated_once():
         assert len(rows) == 1
         assert rows[0].status == "delivered"
         assert "Finish graph algorithms" in rows[0].message
+
+
+def test_subscription_usage_limits_are_reported_and_enforced(monkeypatch):
+    with SessionLocal() as db:
+        db.add(Resource(owner_id="local", resource_type="payment_subscription", title="Quota plan",
+            status="active", payload={"subscription_id": "sub_quota_test", "plan_id": "plan_quota"}))
+        db.commit()
+    with TestClient(app) as client:
+        configured = client.put("/api/v1/business/subscriptions/sub_quota_test/usage-limits", json={
+            "limits": {"workspaces_total": 1, "tasks_per_month": 1, "creator_drafts_per_month": 1}})
+        assert configured.status_code == 200
+        usage = client.get("/api/v1/business/usage").json()
+        assert usage["limits"]["workspaces_total"] == 1
+        workspace = client.post("/api/v1/productivity/workspaces", json={"title": "Quota workspace"})
+        assert workspace.status_code == 200
+        blocked_workspace = client.post("/api/v1/productivity/workspaces", json={"title": "Second workspace"})
+        assert blocked_workspace.status_code == 429
+        workspace_id = workspace.json()["id"]
+        task = client.post(f"/api/v1/productivity/workspaces/{workspace_id}/tasks", json={"title": "First task"})
+        assert task.status_code == 200
+        blocked_task = client.post(f"/api/v1/productivity/workspaces/{workspace_id}/tasks", json={"title": "Second task"})
+        assert blocked_task.status_code == 429
+        draft = client.post("/api/v1/productivity/creator/drafts", json={"title": "First draft"})
+        assert draft.status_code == 200
+        blocked_draft = client.post("/api/v1/productivity/creator/drafts", json={"title": "Second draft"})
+        assert blocked_draft.status_code == 429
+        usage = client.get("/api/v1/business/usage").json()
+        assert usage["usage"]["workspaces_total"]["used"] == 1
+        assert usage["usage"]["tasks_per_month"]["used"] == 1
+        assert usage["usage"]["creator_drafts_per_month"]["used"] == 1
