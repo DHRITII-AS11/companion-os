@@ -27,7 +27,7 @@ from app.services import make_chat_reply, generate_lesson, generate_daily_items,
 from app.analytics import growth_insights
 from app.intelligence import technology_intelligence
 from app.sandbox import run_python, SandboxUnavailable, SandboxInputError
-from app.integrations import create_github_authorization, complete_github_authorization, publish_github_file, create_razorpay_order, create_razorpay_subscription, cancel_razorpay_subscription, create_razorpay_refund, verify_razorpay_signature, verify_razorpay_webhook_signature, fetch_razorpay_payment, create_social_authorization, complete_social_authorization, social_integration_status
+from app.integrations import create_github_authorization, complete_github_authorization, publish_github_file, create_razorpay_order, create_razorpay_subscription, cancel_razorpay_subscription, create_razorpay_refund, verify_razorpay_signature, verify_razorpay_webhook_signature, fetch_razorpay_payment, create_social_authorization, complete_social_authorization, social_integration_status, disconnect_integration
 from app.academy import seed_academy, tree as academy_tree, get_node as academy_get_node, node_view as academy_node_view, complete_stage as academy_complete_stage, submit_project as academy_submit_project, review_project as academy_review_project, verify_engineering_assessment as academy_verify_assessment, journey_markdown
 from app.character_studio.routes import router as character_studio_router
 from app.engineering_routes import router as engineering_arena_router
@@ -537,6 +537,10 @@ def social_callback(provider:str,code:str,state:str,db:Session=Depends(get_db)):
 @app.get("/api/v1/integrations/{provider}/status")
 def social_status(provider:str,db:Session=Depends(get_db),_=Depends(require_local_access)):
     return social_integration_status(db,provider)
+
+@app.delete("/api/v1/integrations/{provider}/disconnect")
+def integration_disconnect(provider: str, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    return disconnect_integration(db, provider)
 
 @app.get("/api/v1/payments/razorpay/orders")
 def razorpay_orders(db:Session=Depends(get_db),_=Depends(require_local_access)):
