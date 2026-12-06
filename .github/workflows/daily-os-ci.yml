@@ -59,7 +59,9 @@ jobs:
           .venv-lock/bin/python -m pip install --upgrade pip
           .venv-lock/bin/python -m pip install -r requirements-dev.txt -r requirements-knowledge.txt
           .venv-lock/bin/python -m pip freeze --all > requirements-lock.txt
-          echo "$PWD/.venv-lock/bin" >> "$GITHUB_PATH"
+          python -m venv .venv-verify
+          .venv-verify/bin/python -m pip install -r requirements-lock.txt
+          echo "$PWD/.venv-verify/bin" >> "$GITHUB_PATH"
       - name: Compile backend
         run: python -m compileall -q app
       - name: Validate operational shell scripts
