@@ -77,7 +77,7 @@ def _text_analysis(text: str, prompt: str) -> dict[str, Any]:
     try:
         result = complete_json(
             "You are a supportive but exacting engineering instructor. Evaluate only supplied evidence against the rubric. Return JSON: judgement (meets/partially_meets/does_not_meet/insufficient_evidence), dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Never claim tests ran without proof.",
-            prompt + "\\n\\nSUBMITTED EVIDENCE:\\n" + text[:24000], max_tokens=1400)
+            prompt + "\n\nSUBMITTED EVIDENCE:\n" + text[:24000], max_tokens=1400)
     except Exception as exc:
         return {"status": "analysis_unavailable", "message": f"Model evaluation unavailable ({type(exc).__name__}); instructor review is required."}
     return normalize_analysis_result(result)
