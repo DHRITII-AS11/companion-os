@@ -334,6 +334,7 @@ def get_lesson_practice_sheet(course_id: int, lesson_id: int, db: Session = Depe
     for question in sheet.get("mcqs", []):
         question.pop("correct_option", None)
         question.pop("explanation", None)
+        question.pop("option_rationales", None)
     return sheet
 
 
