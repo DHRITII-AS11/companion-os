@@ -104,8 +104,12 @@ async def lifespan(app: FastAPI):
     alembic_config = AlembicConfig(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
     alembic_command.upgrade(alembic_config, "head")
     with SessionLocal() as db:
-        seed_data(db)
+        seed_data(db)  # Platform catalogue remains ownerless and read-only.
+        # Academy paths and skill progress are learner-owned records. Seed the
+        # legacy local principal explicitly; provisioning seeds every new user.
+        db.info["principal_id"] = "local"
         seed_academy(db)
+        db.info.pop("principal_id", None)
         from app.character_studio.service import recover_interrupted_render_jobs
         recover_interrupted_render_jobs(db)
     task=asyncio.create_task(scheduler_loop()) if settings.scheduler_enabled else None
