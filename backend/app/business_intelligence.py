@@ -234,7 +234,9 @@ def _usage_snapshot(db: Session):
         Resource.resource_type == "payment_subscription", Resource.status == "active")
         .order_by(Resource.updated_at.desc())).all()
     subscription = subscriptions[0] if subscriptions else None
-    limits = (subscription.payload or {}).get("usage_limits", {}) if subscription else {}
+    limits = ((subscription.payload or {}).get("usage_limits") or {}) if subscription else {}
+    if not isinstance(limits, dict):
+        limits = {}
     usage = {}
     for metric, count in used.items():
         limit = limits.get(metric)
