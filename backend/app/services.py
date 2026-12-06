@@ -15,11 +15,11 @@ def classify_intent(text: str) -> str:
     """Classify conversational requests with phrase-aware, boundary-safe heuristics."""
     value = " ".join(text.casefold().split())
     rules = [
-        ("learning", (r"\\blearn(?:ing)?\\b", r"\\bexplain\\b", r"\\bteach\\b", r"\\bstudy\\b", r"\\bsyllabus\\b", r"\\bpractice\\b", r"\\bquiz\\b", r"\\bcourse\\b", r"\\bhow does\\b")),
-        ("engineering", (r"\\bcode\\b", r"\\bdebug(?:ging)?\\b", r"\\bbuild\\b", r"\\bimplement(?:ation)?\\b", r"\\bapi\\b", r"\\bbug\\b", r"\\bdeploy(?:ment)?\\b", r"\\bbackend\\b", r"\\bfrontend\\b", r"\\bfix\\b")),
-        ("creator", (r"\\byoutube\\b", r"\\breels?\\b", r"\\binstagram\\b", r"\\blinkedin\\b", r"\\barticle\\b", r"\\bcaption\\b", r"\\bcontent draft\\b", r"\\bpost\\b")),
-        ("career", (r"\\binternship\\b", r"\\bfreelanc(?:e|ing)\\b", r"\\bresume\\b", r"\\bjob\\b", r"\\bcareer\\b", r"\\binterview\\b", r"\\bleadership\\b", r"\\bskill gap\\b")),
-        ("research", (r"\\blatest\\b", r"\\bresearch\\b", r"\\bcompare\\b", r"\\bnews\\b", r"\\brelease\\b", r"\\bmarket trend\\b")),
+        ("learning", (r"\blearn(?:ing)?\b", r"\bexplain\b", r"\bteach\b", r"\bstudy\b", r"\bsyllabus\b", r"\bpractice\b", r"\bquiz\b", r"\bcourse\b", r"\bhow does\b")),
+        ("engineering", (r"\bcode\b", r"\bdebug(?:ging)?\b", r"\bbuild\b", r"\bimplement(?:ation)?\b", r"\bapi\b", r"\bbug\b", r"\bdeploy(?:ment)?\b", r"\bbackend\b", r"\bfrontend\b", r"\bfix\b")),
+        ("creator", (r"\byoutube\b", r"\breels?\b", r"\binstagram\b", r"\blinkedin\b", r"\barticle\b", r"\bcaption\b", r"\bcontent draft\b", r"\bpost\b")),
+        ("career", (r"\binternship\b", r"\bfreelanc(?:e|ing)\b", r"\bresume\b", r"\bjob\b", r"\bcareer\b", r"\binterview\b", r"\bleadership\b", r"\bskill gap\b")),
+        ("research", (r"\blatest\b", r"\bresearch\b", r"\bcompare\b", r"\bnews\b", r"\brelease\b", r"\bmarket trend\b")),
     ]
     for name, patterns in rules:
         if any(re.search(pattern, value) for pattern in patterns):
