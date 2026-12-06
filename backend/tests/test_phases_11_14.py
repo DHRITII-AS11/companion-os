@@ -174,3 +174,22 @@ def test_subscription_charge_webhook_reconciles_recurring_revenue_once(monkeypat
         assert inr["income_minor"] == 19900
         assert summary["subscriptions"]["active_count"] == 1
         assert summary["subscriptions"]["trailing_30d_recurring_income"] == [{"currency": "INR", "amount_minor": 19900}]
+
+
+def test_goal_deadline_proactive_nudge_is_generated_once():
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        db.info["principal_id"] = "local"
+        goal = Resource(resource_type="goal", title="Finish graph algorithms", status="active",
+            payload={"deadline": (now - timedelta(hours=1)).isoformat(), "progress": 65})
+        db.add(goal)
+        db.commit()
+        from app.proactive import process_due_notifications
+        process_due_notifications(db, "local", now)
+        db.commit()
+        process_due_notifications(db, "local", now)
+        db.commit()
+        rows = db.query(Notification).filter(Notification.category == "goal").all()
+        assert len(rows) == 1
+        assert rows[0].status == "delivered"
+        assert "Finish graph algorithms" in rows[0].message
