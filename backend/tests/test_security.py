@@ -140,3 +140,18 @@ def test_production_requires_distinct_strong_principal_signing_secret():
     with pytest.raises(RuntimeError, match="PRINCIPAL_TOKEN_SECRET"):
         validate_production_settings(valid_production_settings(principal_token_secret="A"*48))
     validate_production_settings(valid_production_settings(principal_token_secret="P"*48))
+
+
+@pytest.mark.parametrize("payload", [
+    {"apiKey": "provider-secret"},
+    {"github_access_token": "provider-secret"},
+    {"nested": {"private-key": "provider-secret"}},
+    {"session_cookie": "session-secret"},
+    {"authorization": "Bearer secret"},
+])
+def test_resource_payload_rejects_credential_aliases_recursively(payload):
+    from fastapi import HTTPException
+    from app.security import reject_secret_fields
+    with pytest.raises(HTTPException) as error:
+        reject_secret_fields(payload)
+    assert error.value.status_code == 422
