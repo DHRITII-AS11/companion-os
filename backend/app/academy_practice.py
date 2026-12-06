@@ -1,0 +1,131 @@
+"""Deterministic, versioned practice sheets and assessment scoring for Academy lessons.
+
+This is a transparent assessment generator, not a trained model. It creates a
+repeatable baseline sheet from lesson metadata; provider-authored items can be
+added later behind the same schema and validation contract.
+"""
+from __future__ import annotations
+
+PRACTICE_SHEET_VERSION = "1.0"
+
+
+def build_practice_sheet(lesson: dict, course_title: str) -> dict:
+    title = str(lesson.get("title") or "this lesson")
+    domain = str(lesson.get("teaching_domain") or "general engineering")
+    explanation = str(lesson.get("precise_explanation") or lesson.get("explanation") or "").strip()
+    misconceptions = [str(x).strip() for x in lesson.get("common_misconceptions", []) if str(x).strip()]
+    misconception = misconceptions[0] if misconceptions else f"Knowing the name of {title} is the same as understanding when it applies."
+    misconception_fix = explanation or f"Explain the mechanism behind {title}, state its assumptions, and test its boundaries."
+    scenario = str(lesson.get("engineering_scenario") or f"A small product team needs to apply {title} in {course_title}.")
+    transfer = str(lesson.get("transfer_example") or f"Apply {title} after changing one important input, constraint or failure condition.")
+    lab = lesson.get("engineering_lab") or {}
+    project_tasks = lesson.get("project_ladder") or []
+    mcqs = [
+        {
+            "id": "mcq-01", "type": "mcq", "difficulty": "intermediate",
+            "prompt": f"🧠 A teammate claims: “{misconception}” Which response is the strongest engineering correction?",
+            "options": [
+                {"id": "a", "text": misconception_fix},
+                {"id": "b", "text": "Accept the claim if the happy-path demo works once."},
+                {"id": "c", "text": "Memorise the terminology; implementation details are secondary."},
+                {"id": "d", "text": "Ignore assumptions and choose whichever tool is most popular."},
+            ],
+            "correct_option": "a",
+            "explanation": "The best answer explains the mechanism and its assumptions rather than relying on a slogan or one successful demo.",
+            "skill": domain,
+        },
+        {
+            "id": "mcq-02", "type": "mcq", "difficulty": "intermediate",
+            "prompt": f"🔍 In this situation — {scenario} — what should an engineer do FIRST?",
+            "options": [
+                {"id": "a", "text": "Start coding immediately and investigate failures only after release."},
+                {"id": "b", "text": "Clarify constraints, trace the relevant mechanism, and define observable success and failure cases."},
+                {"id": "c", "text": "Choose the most complex architecture to avoid future redesign."},
+                {"id": "d", "text": "Skip tests because the concept was covered in the lesson."},
+            ],
+            "correct_option": "b",
+            "explanation": "Engineering starts with constraints and observable behaviour; implementation follows a testable model.",
+            "skill": domain,
+        },
+        {
+            "id": "mcq-03", "type": "mcq", "difficulty": "advanced",
+            "prompt": f"⚙️ A first implementation of {title} passes the normal case but fails when an input, dependency or workload changes. What is the best next step?",
+            "options": [
+                {"id": "a", "text": "Remove the failing test because the normal case already passed."},
+                {"id": "b", "text": "Increase complexity until the failure disappears."},
+                {"id": "c", "text": "Revisit assumptions, reproduce the boundary condition, inspect intermediate state and compare alternatives."},
+                {"id": "d", "text": "Assume the platform is unreliable without collecting evidence."},
+            ],
+            "correct_option": "c",
+            "explanation": "A boundary failure is evidence about the model's assumptions. Reproduce it and inspect the mechanism before changing the design.",
+            "skill": domain,
+        },
+        {
+            "id": "mcq-04", "type": "mcq", "difficulty": "advanced",
+            "prompt": f"🔄 Which task best proves that you can transfer {title} beyond the exact example shown in the lesson?",
+            "options": [
+                {"id": "a", "text": "Repeat the same example with identical inputs."},
+                {"id": "b", "text": "Copy the worked solution without explaining it."},
+                {"id": "c", "text": "Recite the definition from memory."},
+                {"id": "d", "text": transfer},
+            ],
+            "correct_option": "d",
+            "explanation": "Transfer requires applying the idea after a meaningful condition changes and explaining why the result changes.",
+            "skill": domain,
+        },
+    ]
+    short_answers = [
+        {"id": "written-01", "type": "short_answer", "difficulty": "intermediate",
+         "prompt": f"✍️ Explain {title} in your own words. Include the problem it solves, its mechanism, one assumption and one limitation.",
+         "min_words": 45, "rubric": ["conceptual accuracy", "causal reasoning", "assumptions", "limitations"]},
+        {"id": "written-02", "type": "short_answer", "difficulty": "advanced",
+         "prompt": f"🧩 Transfer challenge: {transfer} Describe your approach and explain what you would test.",
+         "min_words": 60, "rubric": ["transfer", "trade-off reasoning", "test strategy", "clarity"]},
+    ]
+    homework = [
+        {"id": "homework-01", "type": "homework", "title": "🔧 Build a small, testable implementation",
+         "brief": str(lab.get("objective") or f"Build a small implementation or experiment demonstrating {title}."),
+         "acceptance_criteria": ["works for a normal case", "handles at least two edge/failure cases", "includes reproducible tests or experiment steps", "explains one design trade-off"],
+         "deliverable": str(lab.get("deliverable") or "Source/notebook, tests, and a short README with setup and results."),
+         "estimated_hours": 2},
+        {"id": "homework-02", "type": "homework", "title": "🏢 Industry case study",
+         "brief": f"{scenario} Prepare a practical solution for a resource-constrained startup or a growing engineering organisation. State the users, constraints, expected load or scale, risks, and why your design is appropriate.",
+         "acceptance_criteria": ["problem and users are explicit", "constraints and assumptions are stated", "solution is technically plausible", "failure modes and operational costs are discussed", "success metrics are measurable"],
+         "deliverable": "A concise engineering proposal, architecture/flow diagram, and risk/metric table.",
+         "estimated_hours": 3},
+        {"id": "homework-03", "type": "homework", "title": "🚀 Improve an existing solution",
+         "brief": f"Find or create a deliberately limited implementation of {title}. Improve it for reliability, performance, security or maintainability; justify the change with evidence.",
+         "acceptance_criteria": ["baseline behaviour is recorded", "change is justified by evidence", "before/after comparison is included", "regressions are tested", "limitations are documented"],
+         "deliverable": "A pull request or patch, test evidence, and an engineering decision note.",
+         "estimated_hours": 4},
+    ]
+    return {
+        "version": PRACTICE_SHEET_VERSION,
+        "title": f"Practice sheet: {title}",
+        "welcome": "🌱 You do not need to get everything right first time. Think aloud, test your assumptions, and use the hints from the lesson when you get stuck.",
+        "lesson_title": title,
+        "course_title": course_title,
+        "mcqs": mcqs,
+        "written_questions": short_answers,
+        "homework": homework,
+        "submission_note": "Submit your answers after the lesson. MCQs are auto-scored; written answers and homework remain pending review until a reviewer or a separately configured evaluator checks them.",
+        "source_notice": "Generated from the lesson's current structured content. Review technical correctness before treating it as authoritative.",
+    }
+
+
+def score_mcqs(sheet: dict, answers: dict) -> dict:
+    questions = sheet.get("mcqs", [])
+    correct = 0
+    results = []
+    for question in questions:
+        selected = str(answers.get(question["id"], "")).strip().lower()
+        expected = question["correct_option"]
+        is_correct = selected == expected
+        correct += int(is_correct)
+        results.append({
+            "question_id": question["id"], "selected_option": selected or None,
+            "correct_option": expected, "is_correct": is_correct,
+            "explanation": question["explanation"],
+        })
+    total = len(questions)
+    return {"score": correct, "total": total, "percentage": round(correct / total * 100) if total else 0, "results": results}
