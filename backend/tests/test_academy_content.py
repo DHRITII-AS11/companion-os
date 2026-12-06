@@ -538,6 +538,8 @@ def test_academy_performance_endpoint_compares_repeated_attempts(monkeypatch):
         payload = trend.json()
         assert payload["overall"]["assessment_count"] >= 2
         assert payload["lessons"][0]["comparison"]["delta"] == -100
+        evidence_trend = next(item for item in payload["skill_evidence"] if item["course_id"] == course["id"] and item["lesson_id"] == lesson["id"])
+        assert evidence_trend["reviewed_work_comparison"]["direction"] == "baseline"
         readiness = client.get(f"/api/v1/academy/courses/{course['id']}/curriculum/readiness")
         assert readiness.status_code == 200, readiness.text
         assert readiness.json()["graph_valid"] is True
