@@ -79,3 +79,8 @@ A feature is not called complete merely because a route or screen exists. The re
 - Academy command centre provides entry points into the existing learning, visualisation, practice, engineering and proof workflows.
 - The seven-stage learning progression is surfaced as a shared journey indicator. Existing API-backed progression remains authoritative.
 - Remaining work includes browser validation, responsive QA on real devices, deeper dedicated Visual Lab and Revision Center experiences, full subject-specific simulation coverage, and end-to-end evidence/mentor synchronization. Do not mark those deferred items complete until implemented and tested.
+
+
+## Teaching quality priority — current direction
+
+The current Academy iteration prioritizes concept understanding and effective teaching over certification or credential workflows. Teaching strategy is selected by concept family: trace-based instruction for algorithms, derivation for mathematics, event/state walkthroughs for systems, data modelling for databases, pipeline reasoning for AI/ML, trust-boundary reasoning for security, and end-to-end request tracing for web engineering. Model-generated lessons include mental models, precise explanations, stepwise reasoning, worked examples, misconception contrasts, usage boundaries, trade-offs, transfer tasks, concept checks and recaps. The deterministic fallback remains clearly labelled as a teaching scaffold rather than a fully authored subject explanation.
