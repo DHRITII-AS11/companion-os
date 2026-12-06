@@ -1,32 +1,45 @@
 # Companion OS Security and Production Configuration
 
-## Security boundary
+## Authentication and principal scope
 
-- All non-health API routes use the configured bearer token when `API_TOKEN` is set. Production startup fails unless the token is at least 32 characters.
-- Production requires explicit HTTPS CORS origins, explicit public `TRUSTED_HOSTS`, HTTPS redirection, PostgreSQL with TLS, bounded request sizes, and bounded rate-limit/scheduler settings.
-- `RequestSizeLimitMiddleware` counts streamed body bytes, including chunked requests; the HTTP boundary also rejects oversized or malformed `Content-Length` headers.
-- Responses include `nosniff`, frame denial, strict referrer policy, permissions policy, same-site resource policy, no-store cache headers and production HSTS.
-- Tool execution uses Docker isolation, no network, read-only root filesystem, non-root execution, dropped capabilities, resource limits and bounded output. There is no host execution fallback.
-- GitHub OAuth state is signed; provider tokens are encrypted with Fernet before persistence. Payment webhooks are signature-verified and deduplicated.
-- Secret-like keys are rejected from generic Resource payloads. Credentials belong in environment variables or encrypted integration storage, never in source control.
+- Protected API routes resolve an active principal and attach that identity to the request-scoped database session. Private ORM records are filtered and writes are ownership-checked in that principal context.
+- Local development/test mode can use the reserved `local` principal without a bearer token only when `API_TOKEN` is unset.
+- `API_TOKEN` is the master provisioning/recovery credential. It is required in production and is used by `POST /api/v1/auth/principals` and `POST /api/v1/auth/tokens/rotate`.
+- `PRINCIPAL_TOKEN_SECRET` is a separate signing secret. Production requires it to be at least 32 characters and distinct from `API_TOKEN`.
+- Provisioned principals receive signed, expiring bearer tokens. `GET /api/v1/auth/me` reports the current non-secret identity. `POST /api/v1/auth/logout` increments the principal token version and revokes all previously issued tokens for that principal.
+- The reserved `local` principal is seeded for the personal workspace. To issue/rotate its production session, use the master credential through the token-rotation endpoint. Do not store the master credential as a normal browser session token.
+- The product is a personal growth OS, not a general-purpose multi-user SaaS. Principal isolation is a backend security boundary, not a claim of real-time collaboration or a complete public tenant-management product. Every new private domain record still requires ownership and cross-principal verification.
 
-## Production environment
+## Production configuration
 
-Set at minimum:
+Production startup fails closed unless the required settings are safe:
 
 ```env
 ENVIRONMENT=production
 API_TOKEN=<random-secret-at-least-32-characters>
+PRINCIPAL_TOKEN_SECRET=<different-random-secret-at-least-32-characters>
+PRINCIPAL_TOKEN_TTL_SECONDS=86400
 CORS_ORIGINS=https://app.example.com
 TRUSTED_HOSTS=app.example.com,api.example.com
 DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST:5432/companion_os?sslmode=require
+SCHEDULER_ENABLED=true
+SCHEDULER_INTERVAL_SECONDS=60
 MAX_REQUEST_BYTES=1048576
+MAX_UPLOAD_BYTES=12582912
+MAX_MEDIA_UPLOAD_BYTES=268435456
 RATE_LIMIT_REQUESTS=120
 RATE_LIMIT_WINDOW_SECONDS=60
-SCHEDULER_INTERVAL_SECONDS=60
 ```
 
-If GitHub OAuth is enabled, also set a client ID, client secret, HTTPS redirect/success URLs, `OAUTH_STATE_SECRET` (32+ characters), and a valid Fernet `TOKEN_ENCRYPTION_KEY`. If Razorpay is enabled, set all three key ID, key secret and webhook secret values. If model assistance is enabled, set both `AI_API_KEY` and `AI_MODEL`, and use an HTTPS `AI_BASE_URL`.
+Production also requires PostgreSQL with TLS, explicit HTTPS CORS origins, explicit trusted hosts, bounded upload/request/rate-limit/scheduler settings, and a valid token TTL. Configure only the external providers that will actually be enabled.
+
+### OAuth and AI providers
+
+For GitHub, Google, LinkedIn or Meta OAuth, configure the matching client ID/secret and HTTPS redirect URI, a 32+ character `OAUTH_STATE_SECRET`, a valid Fernet `TOKEN_ENCRYPTION_KEY`, and the HTTPS frontend success URL. OAuth state is signed, expires and is one-time; provider tokens are encrypted at rest. Provider app approval and scopes remain external prerequisites.
+
+If Razorpay is enabled, configure all three `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. Verify orders, subscriptions, cancellations, refunds and duplicate webhook delivery in test mode before live processing.
+
+If model assistance is enabled, configure `AI_API_KEY`, `AI_MODEL` and an HTTPS `AI_BASE_URL`. Model output remains advisory and must not be treated as assessment or certification evidence.
 
 Generate a Fernet key with:
 
@@ -34,18 +47,28 @@ Generate a Fernet key with:
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
+## Request, browser and execution safeguards
+
+- Streamed request-size middleware counts chunked bodies and rejects oversized/malformed content lengths. Media uploads use a separate bounded limit.
+- Responses include `nosniff`, frame denial, strict referrer policy, permissions policy, same-site resource policy, no-store cache headers and production HSTS.
+- Production request throttling uses database-backed fixed-window counters shared across application workers. Protected requests fail closed if the shared limiter cannot operate.
+- Mutation audit records contain principal, request ID, method, route, response status and a hashed client fingerprint; they do not store request bodies or credentials.
+- Code execution is Docker-gated, with no host fallback. Container security settings and runtime behavior still require real target-machine validation.
+- Generic resource payloads reject credential-like fields. Provider credentials belong in environment variables or encrypted integration storage, never in ordinary resource payloads, browser bundles, logs or source control.
+
 When running behind a TLS reverse proxy, configure Uvicorn `--proxy-headers` and set `--forwarded-allow-ips` to the exact trusted proxy addresses. Never trust arbitrary forwarded headers from the public internet. HTTPS redirect middleware assumes the proxy forwards the original HTTPS scheme correctly.
 
-## Operational limitations
+## Recovery and operational controls
 
-- The rate limiter is process-local. Multi-worker/multi-instance deployments require a shared Redis-backed limiter before horizontal scaling.
-- OAuth and payment functionality requires provider credentials, verified callback/webhook URLs and provider-side configuration.
-- Use Alembic migrations, encrypted backups, least-privilege database credentials, log redaction and a managed secret store before production launch.
-- This project has not undergone an independent penetration test or formal security certification.
+- `GET /health` is liveness; `GET /ready` checks database connectivity and Alembic head alignment.
+- PostgreSQL backup and restore scripts are in `scripts/`. Store encrypted backups off-host, restrict access and perform a restore drill against an isolated database before release.
+- If a principal token is compromised, revoke it through authenticated logout and issue a replacement using the master token rotation endpoint. Rotate compromised provider credentials at the provider.
+- The audit trail is application metadata, not a tamper-proof external SIEM. Database-backed rate limiting is not a WAF or DDoS mitigation service.
+- Notification delivery is durable in-app delivery; external push/email/SMS is not implemented.
+- This project has not undergone an independent penetration test or formal security certification. External security review, backup restoration, monitoring/alerting, proxy validation and provider verification remain release gates.
 
+## OAuth and media-upload safeguards
 
-## OAuth and media upload safeguards
-
-- GitHub, Google, LinkedIn and Meta OAuth state is signed, one-time and expiry-checked. Tokens are encrypted at rest using Fernet; production validates complete configured credential pairs, HTTPS redirect URLs and encryption configuration.
-- YouTube media uploads have a separate configurable request-size limit (256 MB default, bounded to 16–512 MB in production), accepted MIME types, byte-signature checks and an allowlisted resumable-upload host.
+- GitHub, Google, LinkedIn and Meta OAuth state is signed, one-time and expiry-checked. Tokens are encrypted at rest using Fernet.
+- YouTube media uploads use a separate bounded request-size limit, accepted MIME types, byte-signature checks and an allowlisted resumable-upload host.
 - Instagram publishing accepts only public HTTPS media URLs and rejects embedded credentials, private IP literals and local/private hostnames before asking Meta to fetch the asset.
