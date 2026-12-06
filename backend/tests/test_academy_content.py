@@ -160,6 +160,8 @@ def test_goal_based_course_generation_uses_configured_model_and_validates_shape(
         assert course["title"] == "Secure API Engineering"
         assert len(course["lessons"]) == 4
         assert course["lessons"][0]["mental_model"]
+        assert course["lessons"][0]["vocabulary"]
+        assert all(item["plain_language"] and item["technical_definition"] for item in course["lessons"][0]["vocabulary"])
         assert len(course["lessons"][0]["step_by_step"]) >= 3
         assert course["lessons"][0]["worked_example"]
         assert course["lessons"][0]["concept_check"]
