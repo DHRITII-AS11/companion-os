@@ -86,8 +86,10 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
              "score":row.payload.get("mcq",{}).get("percentage"),"submitted_at":row.payload.get("submitted_at"),
              "coach_feedback":row.payload.get("coach_feedback")} for row in rows[-20:]][::-1]
     latest_comparison=None
+    latest_weak_concepts=[]
     if rows:
         latest_payload=rows[-1].payload or {}
+        latest_weak_concepts=(latest_payload.get("adaptive_plan") or {}).get("weak_concepts", [])
         latest_key=(latest_payload.get("course_id"),latest_payload.get("lesson_id"))
         previous_same_lesson=next((row for row in reversed(rows[:-1])
             if (row.payload or {}).get("course_id")==latest_key[0]
@@ -100,7 +102,7 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
             latest_comparison=compare_assessment_performance(latest_score,previous_score)
     return {"overall":{"assessment_count":len(rows),"lesson_count":len(lessons),
                        "latest_attempt_comparison":latest_comparison,
-                       "coach_feedback":performance_coach(latest_comparison) if latest_comparison else None},
+                       "coach_feedback":performance_coach(latest_comparison, latest_weak_concepts) if latest_comparison else None},
             "courses":sorted(course_trends,key=lambda item:item["course_id"] or 0),
             "skill_evidence":sorted(skill_model,key=lambda item:(item["course_id"] or 0,item["lesson_id"] or 0)),
             "lessons":sorted(lessons,key=lambda item:(item["course_id"] or 0,item["lesson_id"] or 0)),
