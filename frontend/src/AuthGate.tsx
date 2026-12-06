@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 const TOKEN_KEY = "companion_api_token";
+const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
 
 type Session = { user_id: string; handle: string; display_name: string; legacy_local?: boolean };
 type AuthResponse = { access_token: string; user_id: string; handle: string; display_name: string };
@@ -88,6 +89,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     try { if (saved) await request("/api/v1/auth/logout", saved, {}); } catch { /* Always clear this browser session locally. */ }
     localStorage.removeItem(TOKEN_KEY); setSession(null); setToken(""); setCreatedToken("");
   }
+
+  if (AUTH_BYPASS) return <>{children}</>;
 
   if (session) return <>{children}<button type="button" onClick={logout} title={`Sign out ${session.display_name}`} style={{position:"fixed",right:18,bottom:18,zIndex:9999,border:"1px solid #ffffff35",borderRadius:999,padding:"9px 14px",background:"#242331ee",color:"#e8e2ed",fontSize:11,cursor:"pointer"}}>↪ {session.display_name} · Sign out</button></>;
 
