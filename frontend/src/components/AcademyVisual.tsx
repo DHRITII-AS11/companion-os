@@ -20,7 +20,7 @@ export default function AcademyVisual({cue="",alt="",domain=""}:Props){
   <svg viewBox="0 0 650 150" role="img" aria-label={alt||title}>
    <title>{title}</title><desc>{alt||"A simplified animated flow showing how the concept moves through its main stages."}</desc>
    {nodes.slice(0,-1).map((node,index)=><g key={"edge"+index}><path d={"M "+(node.x+105)+" 65 H "+(node.x+145)} stroke="currentColor" strokeWidth="2" opacity=".55"/><path d={"M "+(node.x+137)+" 58 L "+(node.x+145)+" 65 L "+(node.x+137)+" 72"} fill="none" stroke="currentColor" strokeWidth="2" opacity=".65"/></g>)}
-   {nodes.map((node,index)=><g key={node.label}><rect x={node.x} y="38" width="105" height="54" rx="12" fill="currentColor" opacity=".10" stroke="currentColor" strokeOpacity=".5"/><text x={node.x+52} y="69" textAnchor="middle" fontSize="11" fill="currentColor">{node.label}</text><text x={node.x+52} y="112" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".65}>STAGE {index+1}</text></g>)}
+   {nodes.map((node,index)=><g key={node.label}><rect x={node.x} y="38" width="105" height="54" rx="12" fill="currentColor" opacity=".10" stroke="currentColor" strokeOpacity=".5"/><text x={node.x+52} y="69" textAnchor="middle" fontSize="11" fill="currentColor">{node.label}</text><text x={node.x+52} y="112" textAnchor="middle" fontSize="9" fill="currentColor" opacity=".65">STAGE {index+1}</text></g>)}
    <circle className="academy-visual-pulse" cx="40" cy="22" r="5" fill="currentColor" />
   </svg>
   <small>{alt||"Follow the highlighted signal through each stage. Pause the animation and explain what changes at every boundary."}</small>

@@ -140,7 +140,7 @@ def fallback_teaching_plan(goal: str, title: str, level: str) -> dict[str, Any]:
         "transfer_example": "Give a second example with changed inputs or constraints so the learner must transfer the idea rather than repeat a memorized trace.",
         "concept_check": profile["concept_check_style"],
         "recap": "Summarize the problem, core mechanism, key assumption and one limitation in four concise points.",
-        "scaffold_notice": f"Structured {profile['domain']} teaching plan. Configure an AI provider or use curated source material for a fully authored explanation."
+        "scaffold_notice": f"Structured {profile['domain']} scaffold teaching plan. Configure an AI provider or use curated source material for a fully authored explanation."
     }
 
 

@@ -369,7 +369,8 @@ def test_curriculum_blueprint_exposes_provisional_graph_and_validation():
     ])
     graph = blueprint["concept_graph"]
     assert graph["validation"]["valid"] is True
-    assert len(graph["concepts"]) == 4
+    assert len([item for item in graph["concepts"] if item["kind"] == "course_concept"]) == 4
+    assert len(graph["entry_requirements"]) == 3
     assert len(graph["dependencies"]) == 3
     assert all(edge["confidence"] == "provisional" for edge in graph["dependencies"])
 
