@@ -98,5 +98,9 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Verify user-experience contracts
         run: node scripts/verify-ux-contract.mjs
+      - name: Install Chromium for browser acceptance tests
+        run: npx playwright install --with-deps chromium
+      - name: Run browser acceptance and accessibility tests
+        run: npx playwright test
       - name: Build frontend
         run: npm run build
