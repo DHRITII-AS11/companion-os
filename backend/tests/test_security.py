@@ -155,3 +155,10 @@ def test_resource_payload_rejects_credential_aliases_recursively(payload):
     with pytest.raises(HTTPException) as error:
         reject_secret_fields(payload)
     assert error.value.status_code == 422
+
+
+def test_production_rejects_unbounded_uploads_and_principal_token_lifetime():
+    with pytest.raises(RuntimeError, match="MAX_UPLOAD_BYTES"):
+        validate_production_settings(valid_production_settings(max_upload_bytes=100_000_000))
+    with pytest.raises(RuntimeError, match="PRINCIPAL_TOKEN_TTL_SECONDS"):
+        validate_production_settings(valid_production_settings(principal_token_ttl_seconds=60 * 60 * 24 * 31))
