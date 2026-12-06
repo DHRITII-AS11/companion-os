@@ -192,7 +192,7 @@ async def security_boundary_middleware(request: Request, call_next):
             if int(length) > request_limit:
                 return _security_error_response("Request body exceeds configured size limit.",413,request_id)
         except ValueError:
-            return JSONResponse({"detail": "Invalid Content-Length header."}, status_code=400)
+            return _security_error_response("Invalid Content-Length header.",400,request_id)
     client = request.client.host if request.client else "unknown"
     if request.url.path not in {"/health", "/ready"}:
         try:
