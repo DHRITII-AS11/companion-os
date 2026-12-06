@@ -234,16 +234,120 @@ _VOCABULARY = {
 }
 
 
+_TERM_PREREQUISITES = {
+    "http": ["networking", "client", "server"],
+    "api": ["programming", "function"],
+    "endpoint": ["api", "http"],
+    "authentication": ["identity", "credential"],
+    "authorization": ["authentication", "permission"],
+    "idempotency": ["operation", "state"],
+    "middleware": ["request", "response"],
+    "time complexity": ["algorithm", "input size"],
+    "recursion": ["function", "base case"],
+    "backpropagation": ["derivative", "chain rule", "gradient"],
+    "gradient": ["derivative", "function"],
+    "kernel": ["operating system", "process"],
+    "system call": ["user space", "kernel"],
+    "virtual memory": ["address", "process"],
+    "index": ["database", "query"],
+    "transaction": ["database", "consistency"],
+    "disassembly": ["binary", "instruction"],
+    "decompilation": ["binary", "disassembly"],
+    "ci/cd": ["version control", "automated test"],
+    "orchestration": ["automation", "workflow"],
+    "threat model": ["asset", "attacker", "risk"],
+    "encryption": ["plaintext", "ciphertext", "key"],
+}
+
+
 def vocabulary_cards(goal: str, title: str, limit: int = 8) -> list[dict[str, Any]]:
-    """Return curated plain-language glossary cards relevant to the selected teaching domain."""
+    """Return plain-language definitions plus the prerequisite words needed to understand each term."""
     domain = teaching_profile(goal, title)["domain"]
     bank = _VOCABULARY.get(domain) or _VOCABULARY.get("programming", [])
     text = (goal + " " + title).casefold()
     ranked = sorted(bank, key=lambda item: (0 if item[0].casefold() in text else 1, item[0]))
     chosen = ranked[:max(1, min(12, limit))]
-    return [{"term": term, "plain_language": plain, "technical_definition": technical,
-             "why_it_matters": why, "prerequisite_terms": []}
-            for term, plain, technical, why in chosen]
+    cards = []
+    for term, plain, technical, why in chosen:
+        prerequisites = _TERM_PREREQUISITES.get(term.casefold(), [])
+        cards.append({"term": term, "plain_language": plain, "technical_definition": technical,
+                      "why_it_matters": why, "prerequisite_terms": prerequisites,
+                      "prerequisite_explanations": [
+                          {"term": item, "plain_language": _PREREQUISITE_PLAIN.get(item, f"A foundational idea needed before {term}.")}
+                          for item in prerequisites
+                      ]})
+    return cards
+
+
+_PREREQUISITE_PLAIN = {
+    "networking": "How computers exchange information over connections.",
+    "client": "The app or computer asking another system to do something.",
+    "server": "A program or computer that receives requests and provides a service.",
+    "programming": "Writing instructions that a computer can execute.",
+    "function": "A named, reusable operation in a program.",
+    "identity": "The person, program or device an action is associated with.",
+    "credential": "Evidence used to prove an identity, such as a password or key.",
+    "permission": "A rule saying which actions an identity may perform.",
+    "operation": "One action a program or system carries out.",
+    "state": "The information describing what a system is like at a particular moment.",
+    "request": "A message asking a system for information or an action.",
+    "response": "The message returned after a request is processed.",
+    "algorithm": "A finite set of steps for solving a problem.",
+    "input size": "How much data an algorithm receives.",
+    "base case": "The condition that stops a recursive function from calling itself.",
+    "derivative": "A measure of how quickly a value changes when its input changes.",
+    "chain rule": "A calculus rule for finding how a sequence of dependent functions changes.",
+    "gradient": "A collection of derivatives showing how a value changes across parameters.",
+    "process": "A running program and the resources assigned to it.",
+    "operating system": "The software that manages hardware and provides services to applications.",
+    "user space": "The restricted environment where ordinary applications run.",
+    "kernel": "The privileged core that manages operating-system resources.",
+    "address": "A location used to identify data in memory or storage.",
+    "database": "An organised system for storing and retrieving information.",
+    "query": "A request to read or change information in a database.",
+    "consistency": "A guarantee that data follows the rules an application depends on.",
+    "binary": "A program represented as machine-readable instructions and data.",
+    "instruction": "A low-level operation a processor can execute.",
+    "version control": "A system that records and manages changes to files over time.",
+    "automated test": "A check run by software to see whether expected behaviour still holds.",
+    "automation": "Using software to perform repeatable work.",
+    "workflow": "A sequence of tasks and decisions that together complete a job.",
+    "asset": "Something valuable that needs protection.",
+    "attacker": "A person or system attempting an unauthorised action.",
+    "risk": "The possibility and impact of something harmful happening.",
+    "plaintext": "Information in its readable, original form.",
+    "ciphertext": "Information transformed so it cannot be understood without the right key.",
+    "key": "A value that controls a cryptographic operation.",
+}
+
+
+def audit_vocabulary_coverage(lesson: dict[str, Any]) -> dict[str, Any]:
+    """Check curated jargon and acronyms; report actionable definitions to add."""
+    import re
+    fields = [lesson.get("title", ""), lesson.get("explanation", ""),
+              lesson.get("precise_explanation", ""), lesson.get("mental_model", ""),
+              lesson.get("tradeoffs", ""), lesson.get("transfer_example", "")]
+    for key in ("step_by_step", "objectives", "examples", "practice_questions"):
+        value = lesson.get(key, [])
+        fields.extend(value if isinstance(value, list) else [])
+    full_text = " ".join(str(item) for item in fields)
+    text = full_text.casefold()
+    defined = {str(item.get("term", "")).casefold() for item in lesson.get("vocabulary", []) if isinstance(item, dict)}
+    profile = teaching_profile(lesson.get("teaching_domain", ""), lesson.get("title", ""))
+    bank = _VOCABULARY.get(profile["domain"], _VOCABULARY.get("programming", []))
+    missing = [term for term, _plain, _technical, _why in bank
+               if term.casefold() in text and term.casefold() not in defined]
+    acronym_matches = sorted(set(re.findall(r"\\b[A-Z][A-Z0-9]{1,7}\\b", full_text)))
+    acronym_cards = []
+    for acronym in acronym_matches:
+        if acronym in {"I", "A", "OK"}:
+            continue
+        match = next((item for item in bank if item[0].casefold() == acronym.casefold()), None)
+        if match:
+            acronym_cards.append({"term": acronym, "plain_language": match[1], "technical_definition": match[2]})
+    return {"complete": not missing and not acronym_matches, "missing_known_terms": missing,
+            "unresolved_acronyms": acronym_matches, "acronym_explanations": acronym_cards,
+            "notice": "This audit covers known domain glossary terms and acronym patterns; human review is still required for unfamiliar jargon."}
 
 
 
