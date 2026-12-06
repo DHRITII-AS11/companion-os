@@ -290,3 +290,18 @@ def test_speech_routes_register_generated_files_to_the_requesting_tenant(monkeyp
     finally:
         for path in created_files:
             path.unlink(missing_ok=True)
+
+
+def test_weak_or_reused_master_credentials_fail_closed(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "weak-master")
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    with TestClient(app) as client:
+        response = client.get("/api/v1/status", headers={"Authorization": "Bearer weak-master"})
+        assert response.status_code == 503
+
+    monkeypatch.setattr(settings, "api_token", "S" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    with TestClient(app) as client:
+        response = client.get("/api/v1/status", headers={"Authorization": f"Bearer {'S' * 48}"})
+        assert response.status_code == 503
