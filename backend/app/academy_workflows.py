@@ -5,6 +5,7 @@ from typing import Any, Literal
 import re
 import json
 import uuid
+import hashlib
 from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, HttpUrl
@@ -304,7 +305,7 @@ def project_run(project_id:int,body:ProjectRunRequest,db:Session=Depends(get_db)
     try: result=runner(files,body.entrypoint,body.stdin,body.timeout_seconds)
     except SandboxUnavailable as exc: raise HTTPException(503,str(exc))
     except SandboxInputError as exc: raise HTTPException(422,str(exc))
-    execution={"id":str(uuid.uuid4()),"language":body.language,"entrypoint":body.entrypoint,"status":result.get("status"),"exit_code":result.get("exit_code"),"stdout":str(result.get("stdout", ""))[:12000],"stderr":str(result.get("stderr", ""))[:12000],"execution_ms":result.get("execution_ms"),"isolation":result.get("isolation"),"created_at":now()}
+    execution={"id":str(uuid.uuid4()),"language":body.language,"entrypoint":body.entrypoint,"status":result.get("status"),"exit_code":result.get("exit_code"),"stdout":str(result.get("stdout", ""))[:12000],"stderr":str(result.get("stderr", ""))[:12000],"execution_ms":result.get("execution_ms"),"isolation":result.get("isolation"),"source_files":[{"path":item["name"],"sha256":hashlib.sha256(item["content"].encode("utf-8")).hexdigest(),"bytes":len(item["content"].encode("utf-8"))} for item in files],"created_at":now()}
     history=list(row.payload.get("executions",[]));history.append(execution)
     row.payload={**row.payload,"executions":history[-30:],"last_execution":execution,"updated_at":now()};db.commit()
     return execution
