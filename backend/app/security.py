@@ -25,7 +25,7 @@ def _b64decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
-def issue_principal_token(user_id: str, *, now: int | None = None, ttl_seconds: int | None = None) -> str:
+def issue_principal_token(user_id: str, *, now: int | None = None, ttl_seconds: int | None = None, token_version: int = 0) -> str:
     secret = settings.principal_token_secret
     if len(secret) < 32:
         raise RuntimeError("PRINCIPAL_TOKEN_SECRET must contain at least 32 characters")
@@ -34,7 +34,7 @@ def issue_principal_token(user_id: str, *, now: int | None = None, ttl_seconds: 
     if not 60 <= ttl <= 2_592_000:
         raise ValueError("Principal token TTL must be between 60 seconds and 30 days")
     header = _b64encode(json.dumps({"alg": "HS256", "typ": "COS"}, separators=(",", ":"), sort_keys=True).encode())
-    payload = _b64encode(json.dumps({"sub": user_id, "iat": issued, "nbf": issued, "exp": issued + ttl, "iss": "companion-os", "aud": "companion-os-api"}, separators=(",", ":"), sort_keys=True).encode())
+    payload = _b64encode(json.dumps({"sub": user_id, "ver": int(token_version), "iat": issued, "nbf": issued, "exp": issued + ttl, "iss": "companion-os", "aud": "companion-os-api"}, separators=(",", ":"), sort_keys=True).encode())
     signing_input = f"{header}.{payload}".encode("ascii")
     signature = hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
     return f"{header}.{payload}.{_b64encode(signature)}"
@@ -80,6 +80,7 @@ def require_local_access(request: Request, authorization: str | None = Header(de
         raise HTTPException(status_code=503, detail="API_TOKEN must contain at least 32 characters")
     if settings.api_token and len(settings.principal_token_secret) >= 32 and hmac.compare_digest(settings.api_token, settings.principal_token_secret):
         raise HTTPException(status_code=503, detail="API_TOKEN and PRINCIPAL_TOKEN_SECRET must be distinct")
+    token_claims = None
     if not authorization and not settings.api_token and settings.environment.lower() in {"development", "test"}:
         principal_id = "local"
     elif not authorization or not authorization.startswith("Bearer "):
@@ -91,10 +92,13 @@ def require_local_access(request: Request, authorization: str | None = Header(de
         else:
             if len(settings.principal_token_secret) < 32:
                 raise HTTPException(status_code=503, detail="Principal authentication is not configured")
-            principal_id = verify_principal_token(credential)["sub"]
+            token_claims = verify_principal_token(credential)
+            principal_id = token_claims["sub"]
     identity = db.scalar(select(UserIdentity).where(UserIdentity.id == principal_id, UserIdentity.is_active.is_(True)))
     if identity is None:
         raise HTTPException(status_code=401, detail="Principal is inactive or unknown")
+    if token_claims is not None and token_claims.get("ver", 0) != identity.token_version:
+        raise HTTPException(status_code=401, detail="Session has been revoked. Authenticate again.")
     # The same request-scoped SQLAlchemy session is shared by FastAPI dependencies.
     # This context drives ORM-level Resource read filtering and automatic ownership.
     db.info["principal_id"] = identity.id
