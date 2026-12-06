@@ -40,3 +40,46 @@ def test_hybrid_memory_retrieval_blends_local_embedding_scores(monkeypatch):
         results = services.retrieve_memories(db, "phoneme synchronization", limit=5)
         assert results[0]["id"] == first.id
         assert results[0]["retrieval_mode"] == "hybrid-local-embeddings"
+
+
+def test_memory_semantic_retrieval_does_not_return_unrelated_negative_similarity(monkeypatch):
+    import app.services as services
+    from app.db import SessionLocal
+    from app.models import Memory
+
+    with SessionLocal() as db:
+        row = Memory(category="project", content="Building a local speech companion", importance=3, tags=["voice"])
+        db.add(row); db.commit(); db.refresh(row)
+        monkeypatch.setenv("COMPANION_EMBEDDING_MODEL", "/local/test-model")
+        monkeypatch.setattr(services, "_semantic_memory_scores", lambda _query, _rows: {row.id: -0.7})
+        assert services.retrieve_memories(db, "quantum chromodynamics", limit=5) == []
+
+
+def test_personal_ai_kernel_retrieves_owner_scoped_knowledge_sources(monkeypatch):
+    import app.llm as llm
+
+    monkeypatch.setattr(llm, "model_is_configured", lambda: False)
+    source = (
+        b"# B-tree indexes\n\nA B-tree keeps keys sorted and supports efficient equality and range lookups. "
+        b"Balanced tree nodes maintain logarithmic height while inserts and deletes rebalance the structure."
+    )
+    with TestClient(app) as client:
+        uploaded = client.post(
+            "/api/v1/academy/knowledge",
+            files={"file": ("btree-notes.md", source, "text/markdown")},
+        )
+        assert uploaded.status_code == 200
+        document = uploaded.json()
+        response = client.post(
+            "/api/v1/kernel/chat",
+            json={"message": "Explain how B-tree indexes support range lookups."},
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["knowledge_sources"]
+        citation = payload["knowledge_sources"][0]
+        assert citation["document_id"] == document["id"]
+        assert citation["document_title"] == document["title"]
+        assert citation["chunk_id"].startswith("chunk-")
+        assert citation["page"] == 1
+        assert "Knowledge Library" in payload["reply"]
