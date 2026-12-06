@@ -60,7 +60,7 @@ jobs:
       - name: Validate operational shell scripts
         run: bash -n ../scripts/backup-postgres.sh ../scripts/restore-postgres.sh
       - name: Pull isolated sandbox runtime images
-        run: docker pull python:3.12-alpine && docker pull gcc:13-alpine && docker pull node:22-alpine
+        run: docker pull python:3.12-alpine && docker pull gcc:13.5.0-bookworm && docker pull node:22-alpine
       - name: Verify live Docker sandbox isolation
         env:
           COMPANION_RUN_LIVE_SANDBOX_TESTS: "1"
