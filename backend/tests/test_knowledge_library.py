@@ -192,3 +192,28 @@ def test_scanned_pdf_ocr_page_limit_fails_before_running_ocr(monkeypatch):
     with pytest.raises(HTTPException) as error:
         library._extract("large-scanned-notes.pdf", b"test-pdf-bytes")
     assert error.value.status_code == 413
+
+
+def test_scanned_pdf_ocr_supplements_short_selectable_text_without_losing_it(monkeypatch):
+    import pypdf
+    import app.knowledge_library as library
+
+    class MixedPage:
+        def extract_text(self):
+            return "Cover heading"
+        @property
+        def images(self):
+            return [object()]
+
+    class FakeReader:
+        pages = [MixedPage()]
+
+    monkeypatch.setattr(pypdf, "PdfReader", lambda *_args, **_kwargs: FakeReader())
+    monkeypatch.setattr(library, "_ocr_pdf_pages", lambda _raw, indexes: {
+        index: "Scanned page body explains database normalization and dependencies."
+        for index in indexes
+    })
+    extracted, pages = library._extract("mixed-notes.pdf", b"test-pdf-bytes")
+    assert "Cover heading" in extracted
+    assert "database normalization" in extracted
+    assert pages[0]["extraction_method"] == "mixed-pdf-ocr"
