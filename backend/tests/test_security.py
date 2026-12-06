@@ -15,6 +15,7 @@ def valid_production_settings(**overrides):
         "rate_limit_requests":120,
         "rate_limit_window_seconds":60,
         "scheduler_interval_seconds":60,
+        "scheduler_enabled":True,
     }
     values.update(overrides)
     return Settings(**values)
