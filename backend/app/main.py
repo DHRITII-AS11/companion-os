@@ -116,7 +116,7 @@ async def lifespan(app: FastAPI):
         # principal context must not hide jobs belonging to provisioned learners.
         from app.character_studio.service import recover_interrupted_render_jobs
         from app.models import UserIdentity
-        principals = db.scalars(select(UserIdentity).where(UserIdentity.is_active.is_(True))).all()
+        principals = db.scalars(select(UserIdentity)).all()
         for identity in principals:
             db.info["principal_id"] = identity.id
             try:
