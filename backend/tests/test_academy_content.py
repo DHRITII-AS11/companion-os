@@ -313,6 +313,11 @@ def test_practice_sheet_generates_twisted_mcqs_written_work_and_industry_homewor
     assert len(sheet["written_questions"]) >= 2
     assert len(sheet["homework"]) >= 3
     assert any("startup" in task["brief"].lower() for task in sheet["homework"])
+    assert sheet["homework"][1]["context_mode"] == "hypothetical industry scenario"
+    grounded = build_practice_sheet({**lesson, "references": [{"label": "Internal course source"}],
+                                     "source_excerpt": "An index can improve selected lookup paths."}, "Backend API Engineering")
+    assert grounded["homework"][1]["context_mode"] == "source-informed hypothetical scenario"
+    assert grounded["homework"][1]["source_references"]
     answers = {question["id"]: question["correct_option"] for question in sheet["mcqs"]}
     result = score_mcqs(sheet, answers)
     assert result["score"] == result["total"]
