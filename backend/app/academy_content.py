@@ -1,7 +1,7 @@
 """Persistent Academy course and lesson repository with explicit progress provenance."""
 from __future__ import annotations
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -308,3 +308,220 @@ def course_progress(course_id: int, db: Session = Depends(get_db), _=Depends(req
             "progress_percent": round(len(completed) / max(1, len(lessons)) * 100) if lessons else 0,
             "completed": [{"lesson_id": lesson.id, "title": lesson.title, "verification": current[lesson.id].payload.get("verification"), "completed_at": current[lesson.id].payload.get("completed_at")} for lesson in completed],
             "remaining": [{"lesson_id": lesson.id, "title": lesson.title} for lesson in lessons if lesson not in completed]}
+
+
+class CourseGenerateRequest(BaseModel):
+    goal: str = Field(min_length=8, max_length=1000)
+    learner_level: Literal["beginner", "intermediate", "advanced"] = "beginner"
+    lesson_count: int = Field(default=6, ge=4, le=12)
+    source_document_id: int | None = None
+    target_outcome: str = Field(default="", max_length=500)
+
+
+def _course_fallback_lessons(goal: str, level: str, count: int) -> list[dict[str, Any]]:
+    """Honest no-provider fallback: a useful structured scaffold, never labelled model-generated."""
+    stages = [
+        ("Understand", "Define the core ideas, terminology and purpose."),
+        ("Visualize", "Draw or trace the mechanism and explain each moving part."),
+        ("Explore", "Compare practical uses, constraints and trade-offs."),
+        ("Investigate", "Analyse a realistic engineering failure or design problem."),
+        ("Solve", "Plan a solution and justify the selected approach."),
+        ("Practice", "Complete independent exercises and test edge cases."),
+        ("Demonstrate", "Build and explain a working artifact that proves the capability."),
+    ]
+    topics = [
+        ("Foundations and mental models", "Establish the vocabulary, purpose and mental model behind the goal."),
+        ("Core concepts and mechanisms", "Explain the central mechanisms and how their parts interact."),
+        ("Working with real inputs", "Apply the concepts to realistic inputs, constraints and expected outputs."),
+        ("Engineering patterns and trade-offs", "Compare alternative approaches and justify when each is appropriate."),
+        ("Debugging, testing and reliability", "Investigate failures, test edge cases and improve reliability."),
+        ("Integrated capstone", "Combine the skills into a complete, reviewable engineering deliverable."),
+        ("Performance and maintainability", "Measure bottlenecks and improve clarity, efficiency and maintainability."),
+        ("Production readiness", "Prepare documentation, deployment considerations and operational checks."),
+        ("Advanced extensions", "Explore advanced variants, limitations and extension points."),
+        ("Independent engineering review", "Defend design decisions and evaluate the result against requirements."),
+        ("Portfolio polish", "Improve the artifact, tests, documentation and evidence of individual contribution."),
+        ("Career application", "Translate the demonstrated capability into interview and portfolio evidence."),
+    ]
+    selected = topics[:count]
+    result = []
+    for index, (title, purpose) in enumerate(selected):
+        previous = selected[index - 1][0] if index else "Foundational programming and problem-solving"
+        result.append({
+            "title": title,
+            "objectives": [
+                f"Explain the role of {title.lower()} in {goal}.",
+                f"Apply {title.lower()} to a concrete {goal} task.",
+                "Evaluate the result using explicit requirements and test cases.",
+            ],
+            "prerequisites": [previous] if index else [],
+            "explanation": (
+                f"This lesson develops {title.lower()} for the learning goal: {goal}. {purpose} "
+                "Start by stating the requirement and the assumptions. Identify inputs, outputs, invariants, "
+                "constraints and failure cases before choosing an implementation. Compare at least two possible "
+                "approaches, explain their complexity or operational cost where relevant, and select the simplest "
+                "approach that satisfies the requirements. Implement a small version, validate it with normal, "
+                "boundary and invalid inputs, then document what the evidence demonstrates and what remains uncertain."
+            ),
+            "examples": [
+                {"title": "Worked engineering example", "scenario": f"Apply {title.lower()} to {goal}.", "approach": "Clarify requirements, model the data or control flow, implement the smallest correct solution, and validate it with representative and edge-case tests."}
+            ],
+            "practice_questions": [
+                {"question": f"What problem does {title.lower()} solve in {goal}?", "difficulty": level},
+                {"question": "Describe one alternative approach and explain its trade-offs.", "difficulty": level},
+                {"question": "Which boundary or failure case would you test first, and why?", "difficulty": "advanced" if level == "advanced" else "intermediate"},
+            ],
+            "hints": [
+                "Write down the expected behaviour before writing code.",
+                "Trace one normal case and one boundary case by hand.",
+                "Explain why the chosen approach is correct, not only why it runs.",
+            ],
+            "difficulty": level if level in {"beginner", "intermediate", "advanced"} else "beginner",
+            "estimated_minutes": 35 if index < 3 else 60,
+            "engineering_scenario": f"A team needs to deliver a reliable feature related to {goal}. Identify the constraints, propose an approach, implement it and verify the result.",
+            "solution_approach": "Requirements → model the problem → compare approaches → implement → test normal and edge cases → review and document.",
+            "stage_content": {key.lower(): {"prompt": label, "why": f"{purpose} Evidence should connect the idea to {goal}."} for key, label in stages},
+        })
+    return result
+
+
+def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int) -> list[dict[str, Any]] | None:
+    if not isinstance(raw_lessons, list) or len(raw_lessons) < 4:
+        return None
+    cleaned = []
+    stage_names = ("understand", "visualize", "explore", "investigate", "solve", "practice", "demonstrate")
+    for index, raw in enumerate(raw_lessons[:count]):
+        if not isinstance(raw, dict):
+            return None
+        title = str(raw.get("title", "")).strip()[:180]
+        explanation = str(raw.get("explanation", "")).strip()[:16000]
+        objectives = [str(x).strip()[:300] for x in raw.get("objectives", []) if str(x).strip()][:12] if isinstance(raw.get("objectives"), list) else []
+        if len(title) < 3 or len(explanation) < 30 or not objectives:
+            return None
+        stage_content = raw.get("stage_content") if isinstance(raw.get("stage_content"), dict) else {}
+        cleaned_stages = {}
+        for stage in stage_names:
+            item = stage_content.get(stage, {})
+            if not isinstance(item, dict):
+                item = {}
+            cleaned_stages[stage] = {
+                "prompt": str(item.get("prompt") or f"{stage.title()} the concept and connect it to the learning goal.")[:600],
+                "why": str(item.get("why") or f"Apply this stage to {goal}.")[:800],
+            }
+        cleaned.append({
+            "title": title,
+            "objectives": objectives,
+            "prerequisites": [str(x).strip()[:180] for x in raw.get("prerequisites", []) if str(x).strip()][:20] if isinstance(raw.get("prerequisites"), list) else [],
+            "explanation": explanation,
+            "examples": [x for x in raw.get("examples", []) if isinstance(x, dict)][:8] if isinstance(raw.get("examples"), list) else [],
+            "practice_questions": [x for x in raw.get("practice_questions", []) if isinstance(x, dict)][:12] if isinstance(raw.get("practice_questions"), list) else [],
+            "hints": [str(x).strip()[:500] for x in raw.get("hints", []) if str(x).strip()][:12] if isinstance(raw.get("hints"), list) else [],
+            "references": [],
+            "difficulty": str(raw.get("difficulty", level)) if str(raw.get("difficulty", level)) in {"beginner", "intermediate", "advanced"} else level,
+            "estimated_minutes": max(5, min(240, int(raw.get("estimated_minutes", 35) or 35))),
+            "engineering_scenario": str(raw.get("engineering_scenario", ""))[:3000],
+            "solution_approach": str(raw.get("solution_approach", ""))[:3000],
+            "stage_content": cleaned_stages,
+        })
+    return cleaned if len(cleaned) >= 4 else None
+
+
+@router.post("/generate")
+def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    """Generate a learner-owned, goal-driven course; model output is schema-checked with a deterministic fallback."""
+    goal = body.goal.strip()
+    source = None
+    source_context = ""
+    source_refs: list[dict[str, Any]] = []
+    if body.source_document_id is not None:
+        source = db.get(Resource, body.source_document_id)
+        if not source or source.resource_type != "knowledge_document":
+            raise HTTPException(404, "Source document not found in your Knowledge Library")
+        chunks = source.payload.get("chunks", [])[:8]
+        source_context = "\n\n".join(
+            f"[{source.title} · page {chunk.get('page', 1)} · {chunk.get('id', 'chunk')}]\n{str(chunk.get('text', ''))[:1400]}"
+            for chunk in chunks if isinstance(chunk, dict)
+        )[:10000]
+        source_refs = [
+            {"label": f"{source.title} · page {chunk.get('page', 1)} · {chunk.get('id', 'chunk')}",
+             "document_id": source.id, "chunk_id": chunk.get("id"), "page": chunk.get("page", 1)}
+            for chunk in chunks[:5] if isinstance(chunk, dict)
+        ]
+
+    lessons = None
+    generation_mode = "deterministic-scaffold"
+    generated_title = ""
+    generated_description = ""
+    generated_tags = []
+    try:
+        from app.llm import complete_json, model_is_configured
+        if model_is_configured():
+            prompt = (
+                "Design a rigorous, practical engineering learning course. Return JSON only with title, description, "
+                "tags (array), and lessons (array). Each lesson must contain title, objectives (array), prerequisites "
+                "(array), explanation (at least 120 words), examples (array of objects), practice_questions "
+                "(array of objects with question and difficulty), hints (array), difficulty, estimated_minutes, "
+                "engineering_scenario, solution_approach, and stage_content (object with understand, visualize, explore, "
+                "investigate, solve, practice, demonstrate; each has prompt and why). Start from fundamentals and progress "
+                "to advanced practical use. Include real engineering constraints, failure modes, testing and a capstone. "
+                "Do not invent external URLs or claim that projects were actually built. Use only supplied source excerpts "
+                "for source-specific facts. Return 4 to the requested lesson count."
+            )
+            request = {
+                "learning_goal": goal, "target_outcome": body.target_outcome,
+                "learner_level": body.learner_level, "lesson_count": body.lesson_count,
+                "source_excerpts": source_context,
+            }
+            generated = complete_json(prompt, str(request), max_tokens=6000)
+            lessons = _clean_generated_lessons(generated.get("lessons"), goal, body.learner_level, body.lesson_count)
+            if lessons:
+                generated_title = str(generated.get("title", "")).strip()[:180]
+                generated_description = str(generated.get("description", "")).strip()[:4000]
+                generated_tags = [str(x).strip()[:50] for x in generated.get("tags", []) if str(x).strip()][:20] if isinstance(generated.get("tags"), list) else []
+                generation_mode = "configured-model-structured-generation"
+    except Exception:
+        # A provider outage or malformed response must not create a partial course.
+        lessons = None
+
+    if lessons is None:
+        lessons = _course_fallback_lessons(goal, body.learner_level, body.lesson_count)
+    title = generated_title or f"{goal[:145]} — Learning Path"
+    description = generated_description or (
+        f"A {body.learner_level}-level, practical course generated from the learning goal. "
+        f"Target outcome: {body.target_outcome.strip() or 'understand, apply, test and demonstrate the skill'}. "
+        "Each lesson includes a seven-stage learning guide, engineering scenario, solution approach and independent practice."
+    )
+    stamp = now()
+    course = Resource(
+        resource_type="course", title=title, status="active",
+        payload={
+            "description": description, "level": body.learner_level,
+            "tags": list(dict.fromkeys([*generated_tags, "ai-generated", "capability-based"])),
+            "version": 1, "generated_by": "academy-course-generator",
+            "generation_mode": generation_mode, "learning_goal": goal,
+            "target_outcome": body.target_outcome.strip(),
+            "source_document_id": source.id if source else None,
+            "source_references": source_refs, "lesson_count": len(lessons),
+            "progress_model": "lesson-progress-is-not-mastery",
+            "created_at": stamp, "updated_at": stamp,
+        },
+    )
+    db.add(course)
+    db.flush()
+    for index, item in enumerate(lessons):
+        references = [
+            {"label": ref["label"], "url": f"companion://knowledge/{ref['document_id']}/{ref['chunk_id']}",
+             "document_id": ref["document_id"], "chunk_id": ref["chunk_id"], "page": ref["page"]}
+            for ref in source_refs[:3]
+        ]
+        payload = {
+            **item, "course_id": course.id, "order": index, "version": 1,
+            "skill_tags": [goal[:80]], "references": references,
+            "generated_at": stamp, "created_at": stamp, "updated_at": stamp,
+        }
+        db.add(Resource(resource_type="lesson", title=item["title"], status="active", payload=payload))
+    db.commit()
+    db.refresh(course)
+    return {**course_view(db, course, True), "generation_mode": generation_mode,
+            "source_document": {"id": source.id, "title": source.title} if source else None,
+            "notice": "Generated lesson content is a learning draft. Verify technical details and complete practical work before treating any capability as demonstrated."}
