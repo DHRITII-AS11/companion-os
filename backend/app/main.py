@@ -76,12 +76,19 @@ async def scheduler_loop():
                     purge_expired_activity_events(db, now=now_dt)
                     last_retention_date = now_dt.date()
                 now=now_dt.isoformat()
-                reminders=db.scalars(select(Resource).where(Resource.resource_type=="reminder",Resource.status=="active")).all()
-                for reminder in reminders:
-                    if reminder.payload.get("due_at") and reminder.payload["due_at"]<=now and not reminder.payload.get("notified"):
-                        db.add(Resource(resource_type="notification",title=reminder.title,payload={"message":reminder.payload.get("message",reminder.title),"created_at":now}))
-                        reminder.payload={**reminder.payload,"notified":True}
-                db.commit()
+                # Process reminders in an explicit principal context. Never run a
+                # background query over every user's private resources at once.
+                from app.models import UserIdentity
+                principals=db.scalars(select(UserIdentity).where(UserIdentity.is_active.is_(True))).all()
+                for identity in principals:
+                    db.info["principal_id"] = identity.id
+                    reminders=db.scalars(select(Resource).where(Resource.resource_type=="reminder",Resource.status=="active")).all()
+                    for reminder in reminders:
+                        if reminder.payload.get("due_at") and reminder.payload["due_at"]<=now and not reminder.payload.get("notified"):
+                            db.add(Resource(owner_id=identity.id,resource_type="notification",title=reminder.title,payload={"message":reminder.payload.get("message",reminder.title),"created_at":now}))
+                            reminder.payload={**reminder.payload,"notified":True}
+                    db.commit()
+                db.info.pop("principal_id", None)
         except Exception:
             logger.exception("Reminder scheduler iteration failed")
         await asyncio.sleep(max(15,settings.scheduler_interval_seconds))
