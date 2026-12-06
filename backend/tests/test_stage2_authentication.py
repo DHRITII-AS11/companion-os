@@ -139,6 +139,7 @@ def test_every_api_route_has_an_explicit_authentication_boundary():
 
     public_security_boundaries = {
         ("/api/v1/auth/principals", "POST"),  # checks the master provisioning credential itself
+        ("/api/v1/auth/tokens/rotate", "POST"),  # reissues a principal token using the master credential
         ("/api/v1/integrations/github/callback", "GET"),  # one-time signed OAuth state
         ("/api/v1/integrations/{provider}/callback", "GET"),  # one-time signed OAuth state
         ("/api/v1/payments/razorpay/webhook", "POST"),  # provider HMAC signature
