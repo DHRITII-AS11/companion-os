@@ -632,6 +632,8 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
 
 
 def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[str, Any]:
+    level = "beginner" if order == 0 else "intermediate" if order < 2 else "advanced"
+    plan = fallback_teaching_plan(f"{course_title}: {module_title}", module_title, level)
     stage_copy = {
         "understand": ("Explain the purpose, vocabulary and core mental model.", "A strong mental model prevents cargo-cult implementation."),
         "visualize": ("Draw the flow, data structure or system boundary.", "A visual trace makes hidden state and dependencies inspectable."),
@@ -650,15 +652,23 @@ def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[st
         ],
         "prerequisites": [],
         "explanation": (
-            f"This module introduces {module_title} as part of {course_title}. Begin with the problem it solves, "
-            "the terminology used by practitioners and the assumptions behind the common approach. Build a small "
-            "worked example and trace each important state transition. Then examine a realistic engineering context: "
-            "identify requirements, inputs, outputs, constraints, failure modes and operational consequences. "
-            "Compare alternative approaches, including their complexity, maintainability, security and performance "
-            "trade-offs where relevant. Implement the simplest approach that meets the requirements. Validate it with "
-            "normal cases, boundary cases and invalid inputs. Finish by documenting the design, tests, limitations and "
-            "the evidence that would convince another engineer the implementation works."
+            f"This module introduces {module_title} as part of {course_title}. "
+            f"{plan['mental_model']} {plan['precise_explanation']} "
+            + " ".join(plan["step_by_step"])
+            + " Connect the mechanism to a realistic task, identify assumptions and failure modes, and compare relevant alternatives."
         ),
+        "teaching_method": plan["teaching_method"],
+        "teaching_domain": plan["teaching_domain"],
+        "mental_model": plan["mental_model"],
+        "precise_explanation": plan["precise_explanation"],
+        "step_by_step": plan["step_by_step"],
+        "worked_example": plan["worked_example"],
+        "common_misconceptions": plan["common_misconceptions"],
+        "when_to_use": plan["when_to_use"],
+        "tradeoffs": plan["tradeoffs"],
+        "transfer_example": plan["transfer_example"],
+        "concept_check": plan["concept_check"],
+        "recap": plan["recap"],
         "examples": [{
             "title": "Practical engineering walkthrough",
             "scenario": f"A team must use {module_title} in a deliverable from {course_title}.",
@@ -679,7 +689,16 @@ def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[st
         "estimated_minutes": 45,
         "engineering_scenario": f"Deliver a small, testable feature that uses {module_title}. Include requirements, implementation, tests and a concise design note.",
         "solution_approach": "Requirements → model → compare approaches → implement → test edge cases → review → document.",
-        "stage_content": {key: {"prompt": value[0], "why": value[1]} for key, value in stage_copy.items()},
+        "stage_content": {
+            **{key: {"prompt": value[0], "why": value[1]} for key, value in stage_copy.items()},
+            "understand": {"prompt": plan["mental_model"], "why": "The mental model explains the problem and mechanism before terminology becomes abstract."},
+            "visualize": {"prompt": f"Create a representation suited to {plan['teaching_domain']}: {', '.join(plan['worked_example'].get('approach', [])) if isinstance(plan['worked_example'], dict) else 'a worked example'}.", "why": "The representation should expose the hidden state, data flow or derivation."},
+            "explore": {"prompt": plan["common_misconceptions"][0], "why": "A near-miss reveals the boundary between correct and incorrect reasoning."},
+            "investigate": {"prompt": plan["tradeoffs"], "why": "Trade-offs make assumptions and operating conditions explicit."},
+            "solve": {"prompt": plan["step_by_step"][0], "why": plan["concept_check"]},
+            "practice": {"prompt": plan["transfer_example"], "why": "A changed context checks transfer rather than memorization."},
+            "demonstrate": {"prompt": plan["recap"], "why": "A concise explanation exposes gaps in the learner's mental model."},
+        },
     }
 
 
