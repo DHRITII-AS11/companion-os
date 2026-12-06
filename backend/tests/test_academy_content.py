@@ -199,3 +199,31 @@ def test_platform_course_catalog_materializes_shared_lessons_idempotently():
         assert client.patch(f"/api/v1/academy/courses/{curated['id']}", json={"description": "tamper"}).status_code == 409
         lesson_id = detail.json()["lessons"][0]["id"]
         assert client.patch(f"/api/v1/academy/courses/{curated['id']}/lessons/{lesson_id}", json={"explanation": "This should not mutate shared catalogue content."}).status_code == 409
+
+
+
+def test_teaching_strategy_selects_a_method_for_the_concept_family():
+    from app.teaching_strategy import teaching_profile, fallback_teaching_plan, teaching_contract_prompt
+
+    algorithms = teaching_profile("Learn data structures and algorithms", "Binary Search")
+    mathematics = teaching_profile("Study calculus and mathematics")
+    systems = teaching_profile("Understand operating systems and processes")
+    security = teaching_profile("Learn cybersecurity and authentication")
+
+    assert algorithms["domain"] == "algorithms"
+    assert "Trace" in algorithms["method"]
+    assert mathematics["domain"] == "mathematics"
+    assert "derive" in mathematics["method"]
+    assert systems["domain"] == "systems"
+    assert security["domain"] == "security"
+
+    plan = fallback_teaching_plan("Learn database indexing", "Index trade-offs", "intermediate")
+    assert plan["teaching_domain"] == "databases"
+    assert plan["step_by_step"]
+    assert plan["concept_check"]
+    assert "scaffold" in plan["scaffold_notice"].lower()
+
+    prompt = teaching_contract_prompt("Learn machine learning", "beginner")
+    assert "worked example" in prompt.lower()
+    assert "misconception" in prompt.lower()
+    assert "certification" in prompt.lower()
