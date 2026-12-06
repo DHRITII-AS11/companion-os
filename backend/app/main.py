@@ -89,38 +89,8 @@ async def scheduler_loop():
                 principals = db.scalars(select(UserIdentity).where(UserIdentity.is_active.is_(True))).all()
                 for identity in principals:
                     db.info["principal_id"] = identity.id
-                    reminders = db.scalars(select(Resource).where(Resource.resource_type == "reminder", Resource.status == "active")).all()
-                    for reminder in reminders:
-                        if reminder.payload.get("notified") or not reminder.payload.get("due_at"):
-                            continue
-                        try:
-                            due_at = datetime.fromisoformat(str(reminder.payload["due_at"]).replace("Z", "+00:00"))
-                            if due_at.tzinfo is None:
-                                due_at = due_at.replace(tzinfo=timezone.utc)
-                        except (TypeError, ValueError):
-                            security_logger.warning("Skipping malformed reminder due_at for resource %s", reminder.id)
-                            continue
-                        due_at = due_at.astimezone(timezone.utc)
-                        if due_at > now_dt:
-                            continue
-                        event_key = "reminder:" + str(reminder.id) + ":" + due_at.isoformat()
-                        existing = db.scalar(select(Notification).where(Notification.event_key == event_key))
-                        if not existing:
-                            try:
-                                with db.begin_nested():
-                                    db.add(Notification(owner_id=identity.id, event_key=event_key, category="reminder",
-                                        title=reminder.title[:180], message=str(reminder.payload.get("message", reminder.title))[:1000],
-                                        status="delivered", scheduled_at=due_at, delivered_at=now_dt, attempts=1))
-                                    db.flush()
-                            except IntegrityError:
-                                pass
-                        reminder.payload = {**reminder.payload, "notified": True, "notified_at": now_dt.isoformat()}
-                    due_notifications = db.scalars(select(Notification).where(Notification.status == "scheduled", Notification.scheduled_at <= now_dt)).all()
-                    for notification in due_notifications:
-                        notification.status = "delivered"
-                        notification.delivered_at = now_dt
-                        notification.attempts += 1
-                        notification.last_error = None
+                    from app.proactive import process_due_notifications
+                    process_due_notifications(db, identity.id, now_dt)
                     db.commit()
                     db.info.pop("principal_id", None)
         except Exception:
