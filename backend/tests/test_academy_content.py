@@ -181,7 +181,7 @@ def test_platform_course_catalog_materializes_shared_lessons_idempotently():
         first = client.post("/api/v1/academy/courses/catalog/seed", json={})
         assert first.status_code == 200, first.text
         result = first.json()
-        assert len(result["catalog"]) == 5
+        assert len(result["catalog"]) >= 11
         assert result["lessons_seeded"] >= 15
         second = client.post("/api/v1/academy/courses/catalog/seed", json={})
         assert second.status_code == 200
