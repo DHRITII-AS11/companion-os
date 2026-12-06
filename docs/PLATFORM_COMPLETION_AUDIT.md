@@ -26,7 +26,7 @@ At commit `37eb451d262d3553b2406d69adc36343a6e21758`:
 - [ ] Verify the full learning loop: goal/profile → recommendation → real lesson/challenge → assessed outcome → evidence → skill-state update → rescheduled next action.
 - [ ] Improve Academy document ingestion for scanned PDFs with an optional OCR adapter, preserving page-level provenance and making OCR failures explicit.
 - [ ] Keep open-response quiz scoring advisory unless a validated semantic grader is available; clearly label keyword-coverage feedback and prevent it from being treated as verified mastery.
-- [ ] Improve Daily Feed ranking, canonical URL/source deduplication and freshness metadata. Do not claim independent fact verification unless a source-checking workflow is implemented.
+- [x] Add canonical URL normalization, tracking-parameter removal, cross-feed deduplication/source attribution, Atom/RSS date parsing and publication-recency/freshness ranking. Independent fact verification remains explicitly unclaimed.
 - [ ] Evaluate recommendation and retention quality against longitudinal learner outcomes; current small per-principal pass-probability model remains experimental and low-confidence.
 
 ### P2 — Engineering, projects and agents
