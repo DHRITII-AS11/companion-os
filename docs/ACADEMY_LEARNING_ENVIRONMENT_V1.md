@@ -113,3 +113,12 @@ The curriculum engine is not a trained ML model. It is a deterministic Python ru
 Configured AI-provider course generation remains a separate model-backed path with structural validation. It is not fine-tuned by this curriculum module. Without provider credentials, lesson text and practice sheets remain deterministic scaffolds. Model-authored output still needs source grounding, factual checks, rubric validation, evaluation datasets and human review before it should be treated as production-grade instruction.
 
 The next maturity gates are: explicit course-domain metadata instead of title substring inference; prerequisite DAG validation and cycle detection; richer domain-specific question banks with answer rationales and difficulty calibration; assessment rubrics and reviewer workflows; retrieval-grounded industry case studies with citations; and automated quality evaluation for factuality, ambiguity, answer-key correctness, accessibility and reading level.
+
+
+## Evidence upload and instructor review update
+
+Academy now has a multipart evidence intake and a reviewer workflow. Learners can submit text, documents, source code, images, audio and video formats from homework forms. Evidence is owner-scoped, size-limited, MIME-checked and stored with a checksum. Instructors are selected through the backend `ACADEMY_REVIEWER_IDS` allowlist and can inspect the original file, judge against the assignment and provide written feedback.
+
+Current analysis boundaries are explicit: text/code and PDF/DOCX can be extracted; images can be analysed only when a compatible vision provider is configured. Audio and video are accepted and retained, but their speech/frame analysis adapters are not yet implemented. The bounded inline database blob is not a long-term replacement for private object storage.
+
+Practice sheets now have deterministic structural quality gates and assessment feedback includes an initial misconception-driven revision plan. These gates do not certify semantic correctness, and a wrong answer is not sufficient evidence of a stable misconception.
