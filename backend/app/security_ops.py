@@ -30,6 +30,7 @@ def readiness_status():
             connection.exec_driver_sql("SELECT 1")
             revision = connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one_or_none()
         config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+        config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "migrations"))
         expected = ScriptDirectory.from_config(config).get_current_head()
         if revision != expected:
             return JSONResponse({"status": "not_ready", "database": "ok", "migration_revision": revision,
