@@ -466,8 +466,11 @@ def _course_fallback_lessons(goal: str, level: str, count: int) -> list[dict[str
     result = []
     for index, (title, purpose) in enumerate(selected):
         plan = fallback_teaching_plan(goal, title, level)
+        import re
+        concept_id = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-") or f"concept-{index+1}"
         result.append({
             "title": title,
+            "concept_id": concept_id,
             "vocabulary": vocabulary_cards(goal, title),
             "objectives": [f"Explain the role of {title.lower()} in {goal}.",
                            f"Trace or derive the core mechanism using an example from {goal}.",
@@ -539,8 +542,11 @@ def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int
                 "prompt": str(item.get("prompt") or f"{stage.title()} the concept and connect it to the learning goal.")[:600],
                 "why": str(item.get("why") or f"Apply this stage to {goal}.")[:800],
             }
+        import re
+        concept_id = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-") or f"concept-{index+1}"
         cleaned.append({
             "title": title,
+            "concept_id": concept_id,
             "objectives": objectives,
             "prerequisites": [str(x).strip()[:180] for x in raw.get("prerequisites", []) if str(x).strip()][:20] if isinstance(raw.get("prerequisites"), list) else [],
             "explanation": explanation,
@@ -892,6 +898,8 @@ def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require
         }
         existing_lessons = lessons_for(db, course.id)
         existing_titles = {item.title.casefold() for item in existing_lessons}
+        concept_ids = {item["title"].casefold(): item["id"] for item in blueprint["concept_graph"]["concepts"]
+                       if item.get("kind") == "course_concept"}
         for index, module_title in enumerate(modules):
             if module_title.casefold() in existing_titles:
                 # Upgrade already-seeded shared lessons in place; do not leave earlier
@@ -907,6 +915,8 @@ def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require
                         "capability_outcome": f"Demonstrate: {module_title}",
                         "assessment_evidence": ["independent solution", "edge-case explanation", "reviewed practical artifact"],
                         "curriculum_version": blueprint["curriculum_version"],
+                "concept_id": concept_ids.get(module_title.casefold()),
+                        "concept_id": concept_ids.get(module_title.casefold()),
                     })
                     changed = any(existing.payload.get(key) != value for key, value in upgraded.items())
                     if changed:
