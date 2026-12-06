@@ -103,6 +103,8 @@ def test_production_configuration_fails_closed():
     unsafe.database_url = "postgresql://user:pass@db.example/app?sslmode=require"
     unsafe.allowed_hosts = ["app.example.com"]
     unsafe.max_request_bytes = 1048576
+    unsafe.max_upload_bytes = 12_582_912
+    unsafe.principal_token_ttl_seconds = 86400
     unsafe.rate_limit_requests = 120
     unsafe.rate_limit_window_seconds = 60
     unsafe.scheduler_interval_seconds = 60
