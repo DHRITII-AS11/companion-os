@@ -38,6 +38,7 @@ from app.incident_lab import router as incident_lab_router
 from app.knowledge_library import router as knowledge_library_router
 from app.academy_intelligence import router as academy_intelligence_router
 from app.academy_content import router as academy_content_router
+from app.academy_evidence import router as academy_evidence_router
 from app.academy_generation import router as academy_generation_router
 from app.intelligence_hub import router as intelligence_hub_router
 from app.daily_os_intelligence import router as daily_os_intelligence_router, emit_activity_event
@@ -148,6 +149,7 @@ app.include_router(incident_lab_router)
 app.include_router(knowledge_library_router)
 app.include_router(academy_intelligence_router)
 app.include_router(academy_content_router)
+app.include_router(academy_evidence_router)
 app.include_router(academy_generation_router)
 app.include_router(intelligence_hub_router)
 app.include_router(daily_os_intelligence_router)
