@@ -138,5 +138,5 @@ jobs:
           if ! git diff --quiet -- frontend/package.json frontend/package-lock.json; then
             git add frontend/package.json frontend/package-lock.json
             git commit -m "build: lock frontend dependency versions"
-            git push
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
