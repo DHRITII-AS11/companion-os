@@ -17,14 +17,31 @@ from app.config import settings
 from app.main import _rate_limiter
 
 
+def _reset_test_schema():
+    """Reset the test schema while handling migration-only SQLite foreign keys.
+
+    Alembic adds owner foreign keys that are intentionally absent from ORM metadata.
+    SQLAlchemy therefore cannot order every DROP TABLE from metadata alone. Disable
+    FK enforcement only for this isolated test-schema reset, then restore it before
+    any test transaction runs.
+    """
+    with engine.connect() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        connection.commit()
+        Base.metadata.drop_all(bind=connection)
+        Base.metadata.create_all(bind=connection)
+        connection.commit()
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        connection.commit()
+
+
 @pytest.fixture(autouse=True)
 def isolate_database_and_rate_limiter():
     """Give every integration test a clean schema and independent request budget."""
     _rate_limiter.reset()
     settings.api_token = ""
     settings.environment = "development"
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    _reset_test_schema()
     # Integration tests explicitly opt in to behavioural event collection.
     with SessionLocal() as db:
         db.add(UserIdentity(id="local", handle="local", display_name="Local Companion OS"))
@@ -32,4 +49,4 @@ def isolate_database_and_rate_limiter():
         db.commit()
     yield
     _rate_limiter.reset()
-    Base.metadata.drop_all(bind=engine)
+    _reset_test_schema()
