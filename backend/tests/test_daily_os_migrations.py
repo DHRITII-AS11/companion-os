@@ -156,11 +156,11 @@ def test_user_ownership_migration_backfills_legacy_rows_to_local_and_adds_constr
         ))
         connection.execute(text(
             "INSERT INTO daily_activity_consent (id, analytics_enabled, retention_days, policy_version, updated_at) "
-            "VALUES (1, 1, 90, 'legacy', CURRENT_TIMESTAMP)"
+            "VALUES (1, TRUE, 90, 'legacy', CURRENT_TIMESTAMP)"
         ))
         connection.execute(text(
             "INSERT INTO daily_activity_consent_history (analytics_enabled, retention_days, policy_version, changed_at) "
-            "VALUES (1, 90, 'legacy', CURRENT_TIMESTAMP)"
+            "VALUES (TRUE, 90, 'legacy', CURRENT_TIMESTAMP)"
         ))
         connection.execute(text(
             "INSERT INTO daily_activity_events "
