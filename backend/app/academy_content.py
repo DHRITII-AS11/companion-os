@@ -764,6 +764,16 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
                 excerpt = str(chunk.get("text", ""))[:1200]
                 item["source_excerpt"] = excerpt
                 item["explanation"] += "\n\nSource material to study and verify:\n" + excerpt
+    curriculum = course_blueprint(goal, [item["title"] for item in lessons])
+    graph_concepts = [item for item in curriculum["concept_graph"]["concepts"] if item.get("kind") == "course_concept"]
+    for index, item in enumerate(lessons):
+        item["concept_id"] = graph_concepts[index]["id"]
+        item["prerequisites"] = list(dict.fromkeys([*(item.get("prerequisites") or []), *curriculum["prerequisites"]]))
+        item["engineering_lab"] = {**curriculum["labs"][index], **(item.get("engineering_lab") or {})}
+        item["project_ladder"] = curriculum["project_ladder"]
+        item["capability_outcome"] = f"Demonstrate: {item['title']}"
+        item["assessment_evidence"] = ["independent solution", "edge-case explanation", "reviewed practical artifact"]
+        item["curriculum_version"] = curriculum["curriculum_version"]
     title = generated_title or f"{goal[:145]} — Learning Path"
     description = generated_description or (
         f"A {body.learner_level}-level, practical course generated from the learning goal. "
@@ -778,7 +788,11 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
             "tags": list(dict.fromkeys([*generated_tags, "ai-generated", "capability-based"])),
             "version": 1, "generated_by": "academy-course-generator",
             "generation_mode": generation_mode, "learning_goal": goal,
-            "target_outcome": body.target_outcome.strip(),
+            "target_outcome": body.target_outcome.strip() or curriculum["target_outcome"],
+            "curriculum": curriculum,
+            "prerequisites": curriculum["prerequisites"],
+            "progression_model": curriculum["progression_model"],
+            "curriculum_version": curriculum["curriculum_version"],
             "source_document_id": source.id if source else None,
             "source_references": source_refs, "lesson_count": len(lessons),
             "progress_model": "lesson-progress-is-not-mastery",
