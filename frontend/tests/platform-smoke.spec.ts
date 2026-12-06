@@ -28,6 +28,20 @@ test("primary navigation changes the active destination", async ({ page }) => {
 
 test("growth goal creation persists through a browser reload", async ({ page }) => {
   const goalTitle = "Ship a tested learning dashboard";
+  const browserApiProbe = await page.evaluate(async () => {
+    try {
+      const response = await fetch("http://127.0.0.1:8000/health");
+      return { status: response.status, body: await response.text() };
+    } catch (error) {
+      return { status: 0, body: String(error) };
+    }
+  });
+  expect(browserApiProbe.status, `Browser cannot reach API: ${browserApiProbe.body}`).toBe(200);
+  const browserFailures: string[] = [];
+  page.on("requestfailed", (request) => {
+    if (request.url().includes("127.0.0.1:8000")) browserFailures.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText}`);
+  });
+  page.on("pageerror", (error) => browserFailures.push(`pageerror: ${error.message}`));
   await page.goto("/");
   const growth = page.locator(".sidebar nav button[aria-label=\"Growth\"]");
   await growth.scrollIntoViewIfNeeded();
@@ -48,7 +62,9 @@ test("growth goal creation persists through a browser reload", async ({ page }) 
     { timeout: 10_000 },
   );
   await saveGoal.click({ timeout: 5_000 });
-  const created = await createResponse;
+  let created;
+  try { created = await createResponse; }
+  catch (error) { throw new Error(`No goal POST response. Browser failures: ${browserFailures.join(" | ") || "none"}; ${String(error)}`); }
   const createBody = await created.text();
   expect(created.ok(), `Goal creation failed: ${created.status()} ${createBody}`).toBeTruthy();
   const listed = await listResponse;
