@@ -244,3 +244,25 @@ def vocabulary_cards(goal: str, title: str, limit: int = 8) -> list[dict[str, An
     return [{"term": term, "plain_language": plain, "technical_definition": technical,
              "why_it_matters": why, "prerequisite_terms": []}
             for term, plain, technical, why in chosen]
+
+
+
+def audit_vocabulary_coverage(lesson: dict[str, Any]) -> dict[str, Any]:
+    """Check whether known domain glossary terms used in lesson text are defined."""
+    import re
+    fields = [lesson.get("title", ""), lesson.get("explanation", ""),
+              lesson.get("precise_explanation", ""), lesson.get("mental_model", ""),
+              lesson.get("tradeoffs", ""), lesson.get("transfer_example", "")]
+    for key in ("step_by_step", "objectives", "examples", "practice_questions"):
+        value = lesson.get(key, [])
+        fields.extend(value if isinstance(value, list) else [])
+    text = " ".join(str(item) for item in fields).casefold()
+    defined = {str(item.get("term", "")).casefold() for item in lesson.get("vocabulary", []) if isinstance(item, dict)}
+    profile = teaching_profile(lesson.get("teaching_domain", ""), lesson.get("title", ""))
+    bank = _VOCABULARY.get(profile["domain"], _VOCABULARY.get("programming", []))
+    missing = [term for term, _plain, _technical, _why in bank
+               if term.casefold() in text and term.casefold() not in defined]
+    acronyms = sorted(set(re.findall(r"\b[A-Z][A-Z0-9]{1,7}\b", " ".join(str(item) for item in fields))))
+    return {"complete": not missing, "missing_known_terms": missing,
+            "unresolved_acronyms": acronyms,
+            "notice": "This audit checks the curated domain glossary only; it cannot prove that every unfamiliar phrase has been defined."}
