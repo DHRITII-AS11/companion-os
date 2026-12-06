@@ -10,6 +10,12 @@ opts = {"pool_pre_ping": True}
 if settings.database_url.startswith("sqlite"):
     opts["connect_args"] = {"check_same_thread": False}
 engine = create_engine(settings.database_url, **opts)
+if settings.database_url.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
+        # SQLite parses FK declarations but does not enforce them by default.
+        dbapi_connection.execute("PRAGMA foreign_keys=ON")
+
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 # Only explicitly classified catalogue/feed resources may be shared. Unknown null-owner
