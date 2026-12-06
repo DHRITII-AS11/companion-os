@@ -445,7 +445,14 @@ def list_activity(
 
 
 def build_learner_state(db: Session, days: int = 90, owner_id: str = "local") -> dict:
+    """Estimate skill state from scored evidence without treating participation as mastery.
+
+    The reported raw mean remains available for transparency. A separate recency-
+    weighted estimate uses a weak 70-point prior and a 45-day half-life; confidence
+    is driven by sample count and evidence freshness, not time-on-platform.
+    """
     cutoff = utc_now() - timedelta(days=days)
+    now = utc_now()
     events = _activity_events(db, cutoff, 5000, owner_id)
     skills: dict[str, dict] = {}
     sources: dict[str, int] = {}
@@ -465,51 +472,83 @@ def build_learner_state(db: Session, days: int = 90, owner_id: str = "local") ->
             if event.get("outcome") in {"completed", "passed", "submitted"}:
                 state["completed"] += 1
             if event.get("score") is not None:
-                state["assessments"].append(float(event["score"]))
+                try:
+                    score = float(event["score"])
+                    occurred = datetime.fromisoformat(str(event.get("occurred_at", "")).replace("Z", "+00:00"))
+                    if occurred.tzinfo is None:
+                        occurred = occurred.replace(tzinfo=timezone.utc)
+                    state["assessments"].append((occurred, score, source))
+                except (TypeError, ValueError):
+                    pass
             if not state["last_activity"] or stamp > state["last_activity"]:
                 state["last_activity"] = stamp
+
     skill_views = {}
     knowledge_gaps = []
     for tag, state in skills.items():
-        scores = state["assessments"]
-        average = (sum(scores) / len(scores)) if scores else None
-        last_activity = state["last_activity"]
+        assessments = sorted(state["assessments"], key=lambda item: item[0])
+        scores = [item[1] for item in assessments]
+        average = sum(scores) / len(scores) if scores else None
+        last_assessment = assessments[-1][0] if assessments else None
+        age_days = max(0, (now - last_assessment).days) if last_assessment else None
+        weighted_sum = 70.0 * 2.0
+        weight_total = 2.0
+        for occurred, score, _source in assessments:
+            age = max(0.0, (now - occurred).total_seconds() / 86400)
+            weight = 0.5 ** (age / 45.0)
+            weighted_sum += score * weight
+            weight_total += weight
+        estimate = weighted_sum / weight_total if assessments else None
+
         if len(scores) < 2:
             gap_kind = "insufficient_evidence"
         elif average < 65:
             gap_kind = "needs_support"
-        elif last_activity and last_activity < (utc_now() - timedelta(days=21)).date().isoformat():
+        elif age_days is not None and age_days > 21:
             gap_kind = "review_due"
         else:
             gap_kind = "monitor"
-        ordered_scores = scores
+
         score_trend = None
-        if len(ordered_scores) >= 4:
-            midpoint = len(ordered_scores) // 2
-            score_trend = round(
-                sum(ordered_scores[midpoint:]) / len(ordered_scores[midpoint:])
-                - sum(ordered_scores[:midpoint]) / len(ordered_scores[:midpoint]), 1
-            )
+        if len(scores) >= 4:
+            midpoint = len(scores) // 2
+            older = scores[:midpoint]
+            recent = scores[midpoint:]
+            score_trend = round(sum(recent) / len(recent) - sum(older) / len(older), 1)
+
+        sample_confidence = min(1.0, len(scores) / 8.0)
+        freshness_confidence = max(0.25, 1.0 - (age_days or 0) / 120.0) if scores else 0.0
+        confidence_score = round(sample_confidence * freshness_confidence, 3)
+        confidence = "none" if not scores else "low" if len(scores) < 4 or confidence_score < 0.35 else "moderate" if len(scores) < 8 or confidence_score < 0.75 else "high"
         skill_views[tag] = {
             "assessment_count": len(scores),
             "knowledge_gap": gap_kind,
             "score_trend": score_trend,
             "average_assessment_score": round(average, 1) if average is not None else None,
+            "mastery_estimate": round(estimate, 1) if estimate is not None else None,
+            "confidence_score": confidence_score,
             "attempts": state["attempts"],
             "completed_activities": state["completed"],
             "last_activity": state["last_activity"],
+            "last_assessment_at": last_assessment.isoformat() if last_assessment else None,
+            "evidence_age_days": age_days,
             "mastery_status": (
-                "developing" if len(scores) >= 2 and sum(scores) / len(scores) < 65
-                else "promising" if len(scores) >= 2 and sum(scores) / len(scores) >= 80
+                "developing" if len(scores) >= 2 and average < 65
+                else "promising" if len(scores) >= 2 and average >= 80
                 else "insufficient_evidence"
             ),
-            "confidence": "moderate" if len(scores) >= 3 else "low" if scores else "none",
+            "confidence": confidence,
+            "estimation_method": "45-day recency-weighted mean with a weak 70-point prior",
         }
         if gap_kind != "monitor":
-            knowledge_gaps.append({"skill": tag, "gap": gap_kind, "assessment_count": len(scores),
-                                   "average_score": round(average, 1) if average is not None else None,
-                                   "last_activity": last_activity, "score_trend": score_trend})
-    total_minutes = sum(int(e.get("duration_seconds") or 0) for e in events) // 60
+            knowledge_gaps.append({
+                "skill": tag, "gap": gap_kind, "assessment_count": len(scores),
+                "average_score": round(average, 1) if average is not None else None,
+                "mastery_estimate": round(estimate, 1) if estimate is not None else None,
+                "last_activity": state["last_activity"], "score_trend": score_trend,
+                "confidence": confidence,
+            })
+    total_minutes = sum(int(event.get("duration_seconds") or 0) for event in events) // 60
     return {
         "window_days": days,
         "knowledge_gaps": knowledge_gaps,
@@ -519,11 +558,10 @@ def build_learner_state(db: Session, days: int = 90, owner_id: str = "local") ->
         "minutes_recorded": total_minutes,
         "activity_by_source": sources,
         "skills": skill_views,
-        "evidence_policy": "Time and clicks indicate participation, not mastery. Mastery labels require repeated scored evidence.",
+        "evidence_policy": "Time and clicks indicate participation, not mastery. Estimates use repeated scored evidence, recency weighting and an explicit low-evidence prior.",
         "data_quality": "limited" if len(events) < 5 else "emerging" if len(events) < 20 else "established",
         "generated_at": iso_now(),
     }
-
 
 @router.get("/learner-state")
 def learner_state(days: int = Query(default=90, ge=7, le=365), db: Session = Depends(get_db), principal=Depends(require_local_access)):
