@@ -395,7 +395,22 @@ def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int
         title = str(raw.get("title", "")).strip()[:180]
         explanation = str(raw.get("explanation", "")).strip()[:16000]
         objectives = [str(x).strip()[:300] for x in raw.get("objectives", []) if str(x).strip()][:12] if isinstance(raw.get("objectives"), list) else []
-        if len(title) < 3 or len(explanation) < 30 or not objectives:
+        step_by_step = [str(x).strip() for x in raw.get("step_by_step", []) if str(x).strip()] if isinstance(raw.get("step_by_step"), list) else []
+        misconceptions = [str(x).strip() for x in raw.get("common_misconceptions", []) if str(x).strip()] if isinstance(raw.get("common_misconceptions"), list) else []
+        worked_example = raw.get("worked_example")
+        required_teaching = (
+            len(str(raw.get("mental_model", "")).strip()) >= 40
+            and len(str(raw.get("precise_explanation", "")).strip()) >= 60
+            and len(step_by_step) >= 3
+            and bool(worked_example)
+            and bool(misconceptions)
+            and len(str(raw.get("when_to_use", "")).strip()) >= 20
+            and len(str(raw.get("tradeoffs", "")).strip()) >= 20
+            and len(str(raw.get("transfer_example", "")).strip()) >= 20
+            and len(str(raw.get("concept_check", "")).strip()) >= 15
+            and len(str(raw.get("recap", "")).strip()) >= 20
+        )
+        if len(title) < 3 or len(explanation) < 100 or not objectives or not required_teaching:
             return None
         stage_content = raw.get("stage_content") if isinstance(raw.get("stage_content"), dict) else {}
         cleaned_stages = {}
@@ -425,9 +440,9 @@ def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int
             "teaching_domain": str(raw.get("teaching_domain", "")).strip()[:80],
             "mental_model": str(raw.get("mental_model", "")).strip()[:2400],
             "precise_explanation": str(raw.get("precise_explanation", "")).strip()[:5000],
-            "step_by_step": [str(x).strip()[:1200] for x in raw.get("step_by_step", []) if str(x).strip()][:16] if isinstance(raw.get("step_by_step"), list) else [],
-            "worked_example": raw.get("worked_example") if isinstance(raw.get("worked_example"), (dict, str)) else {},
-            "common_misconceptions": [str(x).strip()[:1200] for x in raw.get("common_misconceptions", []) if str(x).strip()][:12] if isinstance(raw.get("common_misconceptions"), list) else [],
+            "step_by_step": [x[:1200] for x in step_by_step[:16]],
+            "worked_example": worked_example if isinstance(worked_example, (dict, str)) else {},
+            "common_misconceptions": [x[:1200] for x in misconceptions[:12]],
             "when_to_use": str(raw.get("when_to_use", "")).strip()[:1600],
             "tradeoffs": str(raw.get("tradeoffs", "")).strip()[:1600],
             "transfer_example": str(raw.get("transfer_example", "")).strip()[:1600],
