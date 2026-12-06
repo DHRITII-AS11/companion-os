@@ -194,7 +194,11 @@ async def security_boundary_middleware(request: Request, call_next):
         except ValueError:
             return _security_error_response("Invalid Content-Length header.",400,request_id)
     client = request.client.host if request.client else "unknown"
-    if request.url.path not in {"/health", "/ready"}:
+    # CORS preflights are browser protocol negotiation, not application API
+    # operations. Counting them against the abuse limiter can exhaust a
+    # client's quota before the actual GET/POST reaches the endpoint.
+    is_cors_preflight = request.method == "OPTIONS" and bool(request.headers.get("access-control-request-method"))
+    if request.url.path not in {"/health", "/ready"} and not is_cors_preflight:
         try:
             if settings.environment.lower() == "production":
                 allowed = consume_shared_rate_limit(client, settings.rate_limit_requests, settings.rate_limit_window_seconds)
