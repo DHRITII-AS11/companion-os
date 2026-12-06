@@ -225,6 +225,13 @@ test("light theme preserves WCAG AA text contrast", async ({ page }) => {
 
 test("all primary navigation destinations render without a route crash", async ({ page }) => {
   await mockApi(page);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (typeof type === "string" && /webgl/i.test(type)) return null;
+      return original.call(this, type, ...args);
+    };
+  });
   await page.goto("/");
   const destinations = [
     "overview", "intelligence-hub", "daily-os", "daily", "academy",
