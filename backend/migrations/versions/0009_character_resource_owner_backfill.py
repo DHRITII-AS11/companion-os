@@ -7,7 +7,11 @@ down_revision = "0008_resource_owner_backfill"
 branch_labels = None
 depends_on = None
 
-PRIVATE_TYPES = ["character", "character_project"]
+PRIVATE_TYPES = [
+    "character", "character_project", "skill_refresh", "integration", "notification",
+    "knowledge_graph_node", "knowledge_graph_edge", "learning_evidence", "reminder",
+    "memory_metadata", "project", "project_forge", "engineering_project",
+]
 
 def upgrade():
     bind = op.get_bind()
