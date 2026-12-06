@@ -134,7 +134,6 @@ def test_personal_workspace_bootstrap_adopts_legacy_local_and_isolates_new_princ
 
     with SessionLocal() as db:
         db.add_all([
-            UserIdentity(id="local", handle="local", display_name="Local"),
             UserIdentity(id="workspace-user", handle="workspace-user", display_name="Workspace User"),
             Resource(owner_id=None, resource_type="workspace", title="Legacy workspace", payload={}),
         ])
