@@ -220,13 +220,8 @@ def health(): return {"status":"ok","app":settings.app_name,"timestamp":utc_iso(
 
 @app.get("/ready")
 def ready():
-    try:
-        with engine.connect() as connection:
-            connection.exec_driver_sql("SELECT 1")
-            revision = connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one_or_none()
-        return {"status":"ready","database":"ok","migration_revision":revision}
-    except Exception:
-        return JSONResponse({"status":"not_ready","database":"unavailable"}, status_code=503)
+    from app.security_ops import readiness
+    return readiness()
 
 @app.get("/api/v1/status")
 def status(_=Depends(require_local_access)):
