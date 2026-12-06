@@ -5,9 +5,9 @@
 
 ## Verified baseline
 
-At commit `37eb451d262d3553b2406d69adc36343a6e21758`:
+At commit `2933d16f321458fed09ca9d815f8a6efc8bce56c`:
 
-- GitHub Actions passed: 232 backend tests, 5 SQLite migration tests, PostgreSQL migration integration, and frontend production build.
+- GitHub Actions passed: 237 backend tests (3 live-only tests skipped in the general suite), 3 live Docker sandbox tests, 5 SQLite migration tests, PostgreSQL migration integration, frontend production build and operational shell-script syntax checks.
 - Backend modules and frontend surfaces exist for the Personal AI Kernel, Academy, Daily OS, Engineering Arena/Lab, Project Forge, Creator Studio, Agent Runtime, Character Studio, Knowledge Library, Intelligence Hub, Business Intelligence, Growth Analytics, Proactive Notifications and Security Operations.
 - The passing CI run verifies repository tests/builds. It does **not** prove that external credentials, Docker/Blender/FFmpeg runtimes, browser accessibility, provider app approvals, production infrastructure or a restore drill have been tested.
 
