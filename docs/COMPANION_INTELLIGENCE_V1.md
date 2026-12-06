@@ -16,7 +16,7 @@ The skill atlas is evergreen curriculum and competency guidance, not a live labo
 
 ## Operational boundary
 
-The conversational endpoint does not receive unrestricted platform powers. Existing Agent Runtime tools remain the execution surface, with server-side permission checks and bounded tool schemas. Consequential operations such as publishing, payments, deletion, account/security changes and production deployment require explicit approval and auditable execution. The model must never claim an operation succeeded without a verified tool result.
+The conversational endpoint does not receive unrestricted platform powers. Existing Agent Runtime tools remain the execution surface, with server-side permission checks and bounded tool schemas. Available write actions are limited to workspace, task, goal, reminder, Academy course and unpublished content-draft creation. Direct writes require `confirm: true`; plan execution retains its explicit confirmation checkpoint. This is deliberately not arbitrary database, filesystem, shell, publishing, payment, account or deployment access. Consequential operations such as publishing, payments, deletion, account/security changes and production deployment require explicit approval and auditable execution. The model must never claim an operation succeeded without a verified tool result.
 
 The current chat UI renders plain text and does not provide a guaranteed GIF or Mermaid renderer. The assistant is instructed to use plain-text diagrams unless a renderer or verified media asset is available. It must not fabricate media URLs.
 
