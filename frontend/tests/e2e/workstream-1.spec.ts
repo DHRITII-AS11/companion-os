@@ -220,3 +220,89 @@ test("light theme preserves WCAG AA text contrast", async ({ page }) => {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations).toEqual([]);
 });
+
+test("all primary navigation destinations render without a route crash", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  const destinations = [
+    "overview", "intelligence-hub", "daily-os", "daily", "academy",
+    "academy-workflows", "engineering-lab", "engineering-arena", "creator-studio",
+    "workspaces", "agents", "career-and-earning", "growth", "billing",
+    "companion", "character-studio", "theme-studio", "settings",
+  ];
+  for (let index = 0; index < destinations.length; index += 1) {
+    await page.locator(".nav-item").nth(index).click();
+    await expect(page).toHaveURL(new RegExp(`#/${destinations[index]}$`));
+    await expect(page.locator("#main-content")).toBeVisible();
+    await expect(page.locator(".app-error-fallback")).toHaveCount(0);
+  }
+});
+
+test("unknown navigation hashes recover to Overview", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/#/not-a-real-section");
+  await expect(page).toHaveURL(/#\/overview$/);
+  await expect(page.getByText(/Unknown page/)).toBeVisible();
+  await expect(page.locator("#main-content")).toBeVisible();
+});
+
+test("growth goal and reminder forms validate and persist through the API", async ({ page }) => {
+  let goalPayload;
+  let reminderPayload;
+  await mockApi(page);
+  await page.route("**/api/v1/resources/goal", async (route) => {
+    if (route.request().method() === "POST") {
+      goalPayload = route.request().postDataJSON();
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: 91, type: "goal", title: goalPayload.title, status: "active", payload: goalPayload.payload }) });
+      return;
+    }
+    await route.fallback();
+  });
+  await page.route("**/api/v1/resources/reminder", async (route) => {
+    if (route.request().method() === "POST") {
+      reminderPayload = route.request().postDataJSON();
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: 92, type: "reminder", title: reminderPayload.title, status: "active", payload: reminderPayload.payload }) });
+      return;
+    }
+    await route.fallback();
+  });
+  await page.goto("/#/growth");
+  await page.getByLabel("Growth goal title").fill("Ship navigation acceptance");
+  await page.getByRole("button", { name: /Save goal/ }).click();
+  await expect(page.getByText("Goal saved.")).toBeVisible();
+  expect(goalPayload.title).toBe("Ship navigation acceptance");
+  await page.getByLabel("Reminder title").fill("Review Workstream 1");
+  await page.getByLabel("Reminder due date and time").fill("2026-12-08T09:00");
+  await page.getByRole("button", { name: /Schedule reminder/ }).click();
+  await expect(page.getByText("Reminder scheduled.")).toBeVisible();
+  expect(reminderPayload.title).toBe("Review Workstream 1");
+  expect(reminderPayload.payload.due_at).toContain("2026-12-08");
+});
+
+test("mission form prevents empty submissions and runs a guided mission", async ({ page }) => {
+  let missionPayload;
+  let runPayload;
+  await mockApi(page);
+  await page.route("**/api/v1/missions", async (route) => {
+    if (route.request().method() === "POST") {
+      missionPayload = route.request().postDataJSON();
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: 88, title: missionPayload.title, objective: missionPayload.objective, status: "proposed" }) });
+      return;
+    }
+    await route.fallback();
+  });
+  await page.route("**/api/v1/missions/88/run", async (route) => {
+    runPayload = route.request().postDataJSON();
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "queued" }) });
+  });
+  await page.goto("/#/agents");
+  const submit = page.getByRole("button", { name: "Generate specialist artifacts" });
+  await expect(submit).toBeDisabled();
+  await page.getByLabel("Mission title").fill("Build a release checklist");
+  await page.getByLabel("Mission objective").fill("Create a testable release checklist for the current application.");
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByText("Mission Build a release checklist: queued")).toBeVisible();
+  expect(missionPayload.mode).toBe("guided");
+  expect(runPayload).toEqual({});
+});
