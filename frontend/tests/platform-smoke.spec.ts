@@ -16,9 +16,9 @@ test("primary navigation changes the active destination", async ({ page }) => {
   await academy.click();
   await expect(academy).toHaveAttribute("aria-current", "page");
 
-  const settings = page.getByRole("navigation").getByRole("button", { name: "Settings", exact: true });
-  await settings.click();
-  await expect(settings).toHaveAttribute("aria-current", "page");
+  const daily = page.getByRole("navigation").getByRole("button", { name: "Daily", exact: true });
+  await daily.click();
+  await expect(daily).toHaveAttribute("aria-current", "page");
   await expect(academy).not.toHaveAttribute("aria-current", "page");
 });
 
