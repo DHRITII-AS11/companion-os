@@ -15,7 +15,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.config import settings
-from app.db import Base, engine, get_db, SessionLocal
+from app.db import engine, get_db, SessionLocal
+from alembic import command as alembic_command
+from alembic.config import Config as AlembicConfig
+from pathlib import Path
 from app.models import Resource, Conversation, Message, Memory, Workflow, WorkflowStep, PaymentWebhookEvent
 from app.schemas import ResourceCreate, ResourceUpdate, ChatRequest, MemoryCreate, MemoryUpdate, MissionRequest, AcademyStageEvidence, AcademyAssessmentRequest, AcademyProjectSubmission, AcademyProjectReview, SandboxRunRequest, TutorFeedbackRequest, GitHubPublishRequest, RazorpayOrderRequest, RazorpayVerifyRequest, RazorpaySubscriptionRequest, RazorpaySubscriptionCancelRequest, RazorpayRefundRequest, ChallengeAssessmentRequest
 from app.catalog import RESOURCE_TYPES, STARTER_COURSES, STARTER_CHALLENGES, AGENTS
@@ -96,8 +99,10 @@ async def scheduler_loop():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_production_settings(settings)
-    if settings.environment.lower() != "production":
-        Base.metadata.create_all(bind=engine)
+    # Alembic is the sole schema authority in every environment. Running the
+    # versioned chain at startup also upgrades existing local installations.
+    alembic_config = AlembicConfig(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    alembic_command.upgrade(alembic_config, "head")
     with SessionLocal() as db:
         seed_data(db)
         seed_academy(db)
