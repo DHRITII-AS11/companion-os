@@ -175,8 +175,37 @@ def retrieve_knowledge_context(db: Session, query: str, limit: int = 3) -> list[
         for item in ranked if float(item.get("score", 0)) >= 0.12
     ]
 
-def make_chat_reply(db: Session, text: str) -> dict:
-    intent, entities = classify_intent(text), extract_entities(text)
+
+
+_FOLLOW_UP_MARKERS = ("and then", "what about", "how about", "what next", "next step", "also", "that one", "it", "this", "those", "them", "there", "why", "how so", "continue", "go on")
+
+def resolve_context_query(text: str, history: list[dict] | None = None) -> str:
+    """Expand short/follow-up turns with the latest user topic for local retrieval.
+
+    This is deterministic context carry-forward, not semantic understanding. It only
+    uses recent messages from the already-authorized conversation supplied by caller.
+    """
+    current = " ".join((text or "").split())
+    if not current or not history:
+        return current
+    normalized = current.casefold()
+    needs_context = len(current.split()) <= 8 or any(marker in normalized for marker in _FOLLOW_UP_MARKERS)
+    if not needs_context:
+        return current
+    previous_user = next((
+        " ".join(str(item.get("content", "")).split())
+        for item in reversed(history)
+        if item.get("role") == "user" and str(item.get("content", "")).strip()
+    ), "")
+    if not previous_user:
+        return current
+    # Bound the expansion so a short follow-up cannot turn the full transcript into
+    # an unbounded retrieval query or displace the user's latest instruction.
+    return f"{previous_user[:1200]}\\nFollow-up request: {current[:1200]}"
+
+def make_chat_reply(db: Session, text: str, history: list[dict] | None = None) -> dict:
+    contextual_query = resolve_context_query(text, history)
+    intent, entities = classify_intent(contextual_query), extract_entities(contextual_query)
     replies = {
       "learning":"Let's make this a learning session: identify prerequisites, study one worked example, solve a short exercise, then explain the idea in your own words.",
       "engineering":"Use an engineering loop: define expected behaviour, reproduce the issue, inspect inputs and constraints, implement the smallest change, and verify it with tests. I won't claim code ran unless a real runner executes it.",
@@ -185,9 +214,9 @@ def make_chat_reply(db: Session, text: str) -> dict:
       "research":"I can structure a research brief and record sources you provide. Live web research is not connected in this local build, so current claims need verification.",
       "general":"I can help you plan, learn, practise, build, create and track progress. Define the outcome and we'll break it into verifiable steps."
     }
-    memories = retrieve_memories(db, text)
-    cross_context = retrieve_cross_module_context(db, text)
-    knowledge_sources = retrieve_knowledge_context(db, text, limit=3)
+    memories = retrieve_memories(db, contextual_query)
+    cross_context = retrieve_cross_module_context(db, contextual_query)
+    knowledge_sources = retrieve_knowledge_context(db, contextual_query, limit=3)
     reply = replies[intent]
     if memories:
         reply += "\n\nRelevant saved context:\n" + "\n".join("• " + m["content"] for m in memories)
@@ -444,9 +473,10 @@ def model_tutor_feedback(skill: dict, stage: str, response: str) -> dict:
 def model_chat_reply(db: Session, text: str, history: list[dict] | None = None) -> dict:
     """Model-assisted companion response grounded with retrieved local memories."""
     from app.llm import complete_json
-    memories = retrieve_memories(db, text, limit=5)
-    workspace_context = retrieve_cross_module_context(db, text, limit=6)
-    knowledge_sources = retrieve_knowledge_context(db, text, limit=4)
+    contextual_query = resolve_context_query(text, history)
+    memories = retrieve_memories(db, contextual_query, limit=5)
+    workspace_context = retrieve_cross_module_context(db, contextual_query, limit=6)
+    knowledge_sources = retrieve_knowledge_context(db, contextual_query, limit=4)
     system = (
         "You are Companion OS: an intelligent, warm, technically rigorous platform copilot, tutor and engineering partner. "
         "Understand the user's actual goal, implied context, expertise, urgency and emotional tone before answering. "
@@ -466,7 +496,7 @@ def model_chat_reply(db: Session, text: str, history: list[dict] | None = None) 
         "entities (array of strings), suggested_actions (array of short strings), and follow_up_questions (array of strings)."
     )
     context = {
-        "latest_message": text[:12000], "recent_history": (history or [])[-10:],
+        "latest_message": text[:12000], "resolved_context_query": contextual_query[:2400], "recent_history": (history or [])[-10:],
         "retrieved_memories": memories, "related_workspace_context": workspace_context,
         "knowledge_library_excerpts": knowledge_sources,
     }

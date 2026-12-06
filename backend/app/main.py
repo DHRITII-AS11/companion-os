@@ -295,7 +295,7 @@ def chat(body:ChatRequest,db:Session=Depends(get_db),_=Depends(require_local_acc
     history=[{"role":row.role,"content":row.content[:4000]} for row in reversed(history_rows[1:])]
     from app.llm import model_is_configured, ModelProviderError
     try:
-        result=model_chat_reply(db,body.message,history) if model_is_configured() else make_chat_reply(db,body.message)
+        result=model_chat_reply(db,body.message,history) if model_is_configured() else make_chat_reply(db,body.message,history)
     except (ModelProviderError,ValueError) as exc:
         db.rollback()
         raise HTTPException(502,str(exc))
