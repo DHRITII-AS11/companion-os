@@ -133,9 +133,12 @@ def test_meta_oauth_discovers_instagram_business_account_and_publishes_image(mon
 
 def test_disconnect_removes_only_current_principals_saved_provider_credentials():
     from app.db import SessionLocal
-    from app.models import Resource
+    from app.models import Resource, UserIdentity
     providers = ["github", "google", "linkedin", "meta"]
     with SessionLocal() as db:
+        if db.get(UserIdentity, "other-principal") is None:
+            db.add(UserIdentity(id="other-principal", handle="other-principal", display_name="Other Principal"))
+            db.flush()
         for provider in providers:
             title = "github-token" if provider == "github" else f"{provider}-token"
             db.add(Resource(owner_id="local", resource_type="integration_secret", title=title,
