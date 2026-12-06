@@ -406,7 +406,11 @@ def academy_generate_lesson(course_title:str,lesson_title:str,course_id:int|None
              "references":generated["references"],"difficulty":generated["difficulty"],"estimated_minutes":20,
              "version":generated["version"],"generated_at":generated["generated_at"],"created_at":stamp,"updated_at":stamp,"generation_mode":generated["generation_mode"]}
     row=Resource(resource_type="lesson",title=lesson_title.strip()[:180],status="active",payload=payload);db.add(row)
-    course.payload={**course.payload,"updated_at":stamp};db.commit();db.refresh(row)
+    # Generated lessons are private to the requesting learner. Shared catalogue
+    # courses remain immutable and must not be dirtied by learner-specific content.
+    if course.owner_id is not None:
+        course.payload={**course.payload,"updated_at":stamp}
+    db.commit();db.refresh(row)
     return serialize(row)
 
 @app.post("/api/v1/daily/generate")
