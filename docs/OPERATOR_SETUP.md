@@ -8,7 +8,8 @@ This document lists the runtime dependencies and credentials that are intentiona
 cd backend
 python -m venv .venv
 # Activate the environment, then:
-pip install -r requirements.txt
+pip install -r requirements-lock.txt
+# Use requirements.txt only when the generated lock is not present.
 ```
 
 Optional feature groups:
@@ -28,7 +29,8 @@ pip install -r requirements-character-studio.txt
 Copy `backend/.env.example` to `backend/.env` and set unique production secrets. At minimum:
 
 - `ENVIRONMENT=production`
-- `API_TOKEN`: high-entropy secret, at least 32 characters
+- `API_TOKEN`: high-entropy master provisioning/recovery secret, at least 32 characters
+- `PRINCIPAL_TOKEN_SECRET`: a separate high-entropy signing secret, at least 32 characters; never reuse API_TOKEN
 - `TOKEN_ENCRYPTION_KEY`: Fernet-compatible key generated for this deployment
 - `OAUTH_STATE_SECRET`: high-entropy OAuth state-signing secret
 - `DATABASE_URL`: PostgreSQL URL with TLS for production
@@ -43,12 +45,12 @@ Do not commit `.env`, database files, uploaded media, OAuth tokens or model weig
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run build
 npm run dev
 ```
 
-Set `VITE_API_BASE_URL` to the backend URL. The application uses React, Vite, TypeScript, Three.js, Monaco Editor and Mermaid.
+Set `VITE_API_BASE_URL` to the backend URL. The committed `package-lock.json` is authoritative; use `npm ci` rather than floating dependency resolution. The application uses React, Vite, TypeScript, Three.js, Monaco Editor and Mermaid.
 
 ## 4. Docker code sandbox
 
@@ -85,7 +87,7 @@ Set `LINKEDIN_API_VERSION` and `META_GRAPH_VERSION` to versions currently enable
 
 ## 7. Razorpay billing
 
-Configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` and the public webhook URL `/api/v1/billing/razorpay/webhook`. Keep secrets server-side. Test order creation, payment signature verification, webhook replay handling, subscription lifecycle and refunds in Razorpay test mode before production.
+Configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` and the public webhook URL `/api/v1/payments/razorpay/webhook`. Keep secrets server-side. Test order creation, payment signature verification, webhook replay handling, subscription lifecycle and refunds in Razorpay test mode before production.
 
 ## 8. Final smoke-test sequence
 
