@@ -63,7 +63,7 @@
 
 The frontend CI job runs the UX contract smoke script, Playwright browser tests with Chromium, axe accessibility scans and the production TypeScript/Vite build.
 
-Covered browser workflows include:
+Covered browser workflows include (16 Playwright cases):
 
 1. Navigation URL state, active route and browser back/forward.
 2. Persisted dashboard goals, projects, reminders and learning items.
@@ -77,6 +77,10 @@ Covered browser workflows include:
 10. Light-theme WCAG AA contrast.
 11. Growth goal and reminder form persistence.
 12. API timeout handling and binary download response handling.
+13. All 18 primary navigation destinations render without an application error boundary.
+14. Unknown navigation hashes recover to Overview and announce the fallback.
+15. Growth goal/reminder form validation and persisted API submissions.
+16. Mission form prevents empty submissions and executes the guided mission workflow.
 
 The UX contract smoke script also verifies the 18 navigation destinations and critical routing, API and accessibility contracts.
 
