@@ -46,6 +46,11 @@ def _assign_resource_owner(session, _flush_context, _instances):
     for row in session.new:
         if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory)) and row.owner_id is None:
             row.owner_id = principal_id
+    # Shared catalogue rows are readable but immutable from ordinary principal sessions.
+    for row in (*session.dirty, *session.deleted):
+        if isinstance(row, Resource) and row.owner_id is None and row.resource_type in SHARED_RESOURCE_TYPES:
+            if row in session.deleted or session.is_modified(row, include_collections=True):
+                raise PermissionError("Shared catalogue resources are read-only")
 
 def get_db():
     db = SessionLocal()
