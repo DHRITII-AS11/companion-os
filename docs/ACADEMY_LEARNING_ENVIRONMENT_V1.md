@@ -112,7 +112,7 @@ The curriculum engine is not a trained ML model. It is a deterministic Python ru
 
 Configured AI-provider course generation remains a separate model-backed path with structural validation. It is not fine-tuned by this curriculum module. Without provider credentials, lesson text and practice sheets remain deterministic scaffolds. Model-authored output still needs source grounding, factual checks, rubric validation, evaluation datasets and human review before it should be treated as production-grade instruction.
 
-The next maturity gates are: explicit course-domain metadata instead of title substring inference; prerequisite DAG validation and cycle detection; richer domain-specific question banks with answer rationales and difficulty calibration; assessment rubrics and reviewer workflows; retrieval-grounded industry case studies with citations; and automated quality evaluation for factuality, ambiguity, answer-key correctness, accessibility and reading level.
+The next maturity gates are: explicit course-domain metadata instead of title substring inference; replacing provisional sequence edges with expert-reviewed semantic prerequisite graphs; domain-specific question banks and calibrated difficulty; semantic question quality and factuality evaluation; rubric scoring with calibrated confidence; source-grounded industry cases with citation verification; and automated quality evaluation for ambiguity, accessibility and reading level.
 
 
 ## Evidence upload and instructor review update
@@ -122,3 +122,10 @@ Academy now has a multipart evidence intake and a reviewer workflow. Learners ca
 Current analysis boundaries are explicit: text/code and PDF/DOCX can be extracted; images can be analysed only when a compatible vision provider is configured. Audio evidence is transcribed and rubric-analysed when the configured provider supports the speech transcription endpoint; this assesses transcript content, not voice quality or non-speech audio. Video evidence can be sampled into up to six frames with FFmpeg and evaluated by a configured vision model; audio and unsampled moments are not assessed. The bounded inline database blob is not a long-term replacement for private object storage.
 
 Practice sheets now have deterministic structural quality gates and assessment feedback includes an initial misconception-driven revision plan. These gates do not certify semantic correctness, and a wrong answer is not sufficient evidence of a stable misconception.
+
+
+## Performance dashboard and visual teaching update
+
+Academy now exposes a learner performance endpoint at `GET /api/v1/academy/performance`. It compares repeated MCQ attempts at lesson level, reports point deltas and course averages, and surfaces the coaching and weak-concept revision signals. First attempts are baselines. Scores are not equivalent to mastery, and cross-topic/difficulty comparisons are advisory.
+
+Lessons also render a lightweight accessible SVG concept animation for common flows (process scheduling, neural data flow, API requests, graph traversal and OS boundaries). These are locally rendered teaching aids with alt descriptions and reduced-motion handling; they are not GIF files. A curated, licensed, concept-specific GIF library remains outstanding.
