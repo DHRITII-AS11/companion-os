@@ -32,3 +32,10 @@ python -m compileall -q app tests
 ```
 
 A passing unit/API test suite validates local behaviour; it does not prove current market demand, configured-provider quality, browser rendering, or production deployment readiness.
+
+
+## Continuous evaluation and conversation continuity
+
+- Short follow-up turns are expanded with the latest user topic before local memory, workspace and Knowledge Library retrieval. This deterministic carry-forward improves retrieval context; it is not represented as semantic understanding.
+- Explicit action verbs take precedence over broad topic words during intent routing (for example, “explain how to fix my API” routes to engineering).
+- CI regression tests cover intent classification, follow-up context carry-forward and retrieval metrics (Recall@k, Precision@k, MRR and hit rate). These are deterministic quality gates; configured-model quality still requires a separately versioned human-reviewed evaluation set.
