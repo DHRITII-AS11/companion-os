@@ -52,7 +52,7 @@ test("navigation synchronizes URL, active page and browser history", async ({ pa
 test("dashboard loads persisted priorities, projects, reminders and learning items", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
-  await expect(page.getByText("Finish Workstream 1")).toBeVisible();
+  await expect(page.getByText("Finish DSA arrays and strings")).toBeVisible();
   await expect(page.getByText("Companion OS", { exact: true })).toBeVisible();
   await expect(page.getByText("Review acceptance tests")).toBeVisible();
   await expect(page.getByText("Read API reliability notes")).toBeVisible();
