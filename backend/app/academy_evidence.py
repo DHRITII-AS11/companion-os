@@ -144,9 +144,16 @@ def review(evidence_id:int,body:ReviewInput,db:Session=Depends(get_db),principal
     reviewer(principal)
     if any(type(v)is not int or v<0 or v>4 for v in body.dimension_scores.values()): raise HTTPException(422,"Rubric scores must be integers from 0 to 4.")
     with SessionLocal() as review_db:
-        row=review_db.scalar(select(Resource).where(Resource.id==evidence_id,Resource.resource_type=="academy_homework_evidence"))
-        if row is None: raise HTTPException(404,"Evidence not found.")
-        review={"reviewer_id":principal["user_id"],"judgement":body.judgement,"dimension_scores":body.dimension_scores,"feedback":body.feedback.strip(),"next_steps":body.next_steps,"reviewed_at":stamp()}
-        row.payload={**row.payload,"review_status":"reviewed","review":review}
+        row=review_db.scalar(select(Resource).where(
+            Resource.id==evidence_id,
+            Resource.resource_type.in_(("academy_homework_evidence","academy_assessment_submission"))))
+        if row is None: raise HTTPException(404,"Submission not found.")
+        payload=row.payload or {}
+        if payload.get("review_status") not in {"pending","reviewed"}:
+            raise HTTPException(409,"This submission is not awaiting instructor review.")
+        review={"reviewer_id":principal["user_id"],"judgement":body.judgement,
+                "dimension_scores":body.dimension_scores,"feedback":body.feedback.strip(),
+                "next_steps":body.next_steps,"reviewed_at":stamp()}
+        row.payload={**payload,"review_status":"reviewed","review":review}
         row.status="reviewed";review_db.commit()
-        return {"id":row.id,"status":"reviewed","review":review}
+        return {"id":row.id,"status":"reviewed","submission_type":row.resource_type,"review":review}
