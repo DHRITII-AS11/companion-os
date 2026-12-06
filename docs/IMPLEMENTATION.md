@@ -35,13 +35,15 @@ Completion requires functioning workflow, persistence, validation, error handlin
 
 ## Current repository verification checkpoint
 
-At commit `37eb451d262d3553b2406d69adc36343a6e21758`, GitHub Actions completed successfully:
-- Backend automated suite: **232 passed**.
+At commit `2933d16f321458fed09ca9d815f8a6efc8bce56c`, GitHub Actions completed successfully:
+- Backend automated suite: **237 passed, 3 skipped** (the live-only sandbox tests are skipped in the general suite).
+- Live Docker sandbox checks: **3 passed** for Python isolation, C compilation/execution and JavaScript execution.
 - SQLite migration suite: **5 passed**.
 - PostgreSQL migration integration: passed.
 - Frontend production build: passed.
+- Operational shell-script syntax checks: passed.
 
-Subsequent platform-completion audit and UI/tracker changes are being re-verified by CI. Do not treat the above checkpoint as verification of later commits. Target-machine Docker, Blender, FFmpeg, provider OAuth/payment, browser accessibility, external backup restoration and independent security assessment remain separate release gates.
+The live Python container test verified non-root UID, read-only submitted source and disabled network. Target-machine Docker daemon configuration, stronger CPU/memory/process enforcement and production worker isolation remain separate release checks.
 
 ## V2 implementation log
 - Replaced the Academy's course-list-only experience with a capability progression engine.
