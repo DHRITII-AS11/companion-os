@@ -96,3 +96,20 @@ The curated catalogue now attaches a versioned curriculum blueprint to each seed
 Existing platform-owned catalogue lessons are upgraded idempotently when the curriculum version adds missing practical fields. Learner-owned courses and progress are not rewritten. The frontend displays the syllabus, prerequisites, labs and project ladder.
 
 The lab and project entries are specifications, not claims of execution or automatic verification. The current fallback lesson text remains a deterministic teaching scaffold; provider-backed, subject-specific authored explanations and reviewed project evidence remain separate quality gates.
+
+
+## Practice sheets, assessments and human-centred lesson presentation
+
+Academy now provides a deterministic lesson practice-sheet generator. Each lesson sheet contains four scenario-based MCQs with distractors, written transfer questions, and three practical homework/assignment briefs. Assignments are framed around startup constraints, growing-product engineering, improving an existing solution, operational trade-offs and measurable acceptance criteria.
+
+Learners can submit MCQ choices, written answers and homework evidence through the lesson assessment form. MCQs are auto-scored by a transparent answer key. Written answers and homework are stored as pending review; they are not represented as automatically evaluated or as proof of mastery. Submissions are versioned against the lesson version and scoped to the submitting learner.
+
+Lesson generation prompts now require a warm, conversational teaching voice, plain-language explanations, concise paragraphs, meaningful emoji signposts and visualisation cues. Emojis are used sparingly to improve navigation without weakening technical precision. Visual cues are prompts for an explanatory animation; actual GIF delivery requires a curated, accessible and licensed media source and is not yet enabled.
+
+## Engine maturity and limitations
+
+The curriculum engine is not a trained ML model. It is a deterministic Python rules-and-template engine that builds metadata in linear time relative to the number of modules. This is efficient for catalogue assembly, but keyword-based domain selection and reusable lab patterns are not sufficient for expert-quality authored teaching across every subject.
+
+Configured AI-provider course generation remains a separate model-backed path with structural validation. It is not fine-tuned by this curriculum module. Without provider credentials, lesson text and practice sheets remain deterministic scaffolds. Model-authored output still needs source grounding, factual checks, rubric validation, evaluation datasets and human review before it should be treated as production-grade instruction.
+
+The next maturity gates are: explicit course-domain metadata instead of title substring inference; prerequisite DAG validation and cycle detection; richer domain-specific question banks with answer rationales and difficulty calibration; assessment rubrics and reviewer workflows; retrieval-grounded industry case studies with citations; and automated quality evaluation for factuality, ambiguity, answer-key correctness, accessibility and reading level.
