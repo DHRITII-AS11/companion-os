@@ -360,3 +360,21 @@ def test_curriculum_blueprint_exposes_provisional_graph_and_validation():
     assert len(graph["concepts"]) == 4
     assert len(graph["dependencies"]) == 3
     assert all(edge["confidence"] == "provisional" for edge in graph["dependencies"])
+
+
+
+def test_practice_sheet_endpoint_does_not_leak_answer_keys_before_submission():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    with TestClient(app) as client:
+        seeded = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        assert seeded.status_code == 200, seeded.text
+        courses = client.get("/api/v1/academy/courses")
+        course = next(item for item in courses.json() if item["title"] == "Backend Engineering & API Development")
+        detail = client.get(f"/api/v1/academy/courses/{course['id']}")
+        lesson = detail.json()["lessons"][0]
+        sheet = client.get(f"/api/v1/academy/courses/{course['id']}/lessons/{lesson['id']}/practice-sheet")
+        assert sheet.status_code == 200, sheet.text
+        assert sheet.json()["mcqs"]
+        assert all("correct_option" not in question and "explanation" not in question for question in sheet.json()["mcqs"])
