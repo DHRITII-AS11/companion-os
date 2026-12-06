@@ -486,6 +486,15 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
 
     if lessons is None:
         lessons = _course_fallback_lessons(goal, body.learner_level, body.lesson_count)
+        if source is not None:
+            source_chunks = source.payload.get("chunks", [])
+            for index, item in enumerate(lessons):
+                if not source_chunks:
+                    break
+                chunk = source_chunks[index % len(source_chunks)]
+                excerpt = str(chunk.get("text", ""))[:1200]
+                item["source_excerpt"] = excerpt
+                item["explanation"] += "\n\nSource material to study and verify:\n" + excerpt
     title = generated_title or f"{goal[:145]} — Learning Path"
     description = generated_description or (
         f"A {body.learner_level}-level, practical course generated from the learning goal. "
