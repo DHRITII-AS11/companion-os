@@ -8,6 +8,75 @@ from __future__ import annotations
 
 PRACTICE_SHEET_VERSION = "1.0"
 
+_DOMAIN_CASES = {
+    "backend_api": {
+        "scenario": "A payment API times out after writing an order. The client retries and duplicate orders appear.",
+        "first": "Define an idempotency key and make the write path safe to retry; verify it with concurrent retry tests.",
+        "failure": "Two identical requests arrive concurrently and both create a payment.",
+        "diagnose": "Trace request identity and transaction boundaries, then test concurrent duplicate requests.",
+    },
+    "algorithms": {
+        "scenario": "A binary-search implementation works for most arrays but fails when the target is at the final index.",
+        "first": "Trace low, high and mid on boundary-sized arrays; verify the loop invariant and interval update.",
+        "failure": "The search interval becomes empty one step too early.",
+        "diagnose": "Reproduce the smallest failing input and inspect the invariant and inclusive/exclusive bounds.",
+    },
+    "database": {
+        "scenario": "A product listing query becomes slow after data grows, while writes are also frequent.",
+        "first": "Inspect the query plan, data distribution and read/write workload before choosing an index.",
+        "failure": "A new index speeds reads but makes inserts and updates much slower.",
+        "diagnose": "Measure selectivity, index maintenance cost and representative query plans before changing the schema.",
+    },
+    "system_design": {
+        "scenario": "A growing service experiences traffic spikes, stale cache entries and a queue backlog.",
+        "first": "Define load, consistency and latency requirements; measure the bottleneck before adding components.",
+        "failure": "A downstream dependency slows down and retries amplify the traffic spike.",
+        "diagnose": "Trace the dependency failure, retry policy, queue depth and backpressure behaviour.",
+    },
+    "deep_learning": {
+        "scenario": "A neural network reaches excellent training accuracy but performs poorly on unseen validation data.",
+        "first": "Inspect data splits, leakage, model capacity and regularisation; use held-out error analysis.",
+        "failure": "Training loss falls while validation loss rises across epochs.",
+        "diagnose": "Check generalisation, data leakage and overfitting before changing the architecture blindly.",
+    },
+    "operating_systems": {
+        "scenario": "A multithreaded application occasionally corrupts shared state under load.",
+        "first": "Identify shared mutable state and reproduce the race; choose synchronization based on the required invariant.",
+        "failure": "Two threads update the same counter and one update disappears.",
+        "diagnose": "Trace the interleaving and protect the critical state transition with an appropriate synchronization primitive.",
+    },
+    "security": {
+        "scenario": "A signed-in user changes a resource ID in an API request and can view another customer's record.",
+        "first": "Enforce server-side object-level authorization for the authenticated principal on every resource access.",
+        "failure": "The UI hides a button but a direct API request still performs the protected action.",
+        "diagnose": "Test the trust boundary directly and verify authorization in the backend handler, not only in the UI.",
+    },
+    "networking": {
+        "scenario": "A hostname resolves correctly, but clients cannot establish a TCP connection to the service.",
+        "first": "Test each layer independently: route, destination port, firewall, listener and connection state.",
+        "failure": "DNS succeeds but the TCP handshake never completes.",
+        "diagnose": "Capture the exchange and locate the first missing or rejected step instead of changing DNS blindly.",
+    },
+    "automation": {
+        "scenario": "A deployment workflow retries after a timeout and creates duplicate cloud resources.",
+        "first": "Make the operation idempotent, record its state and define safe retry and rollback behaviour.",
+        "failure": "A job partially succeeds, then a retry repeats the completed side effects.",
+        "diagnose": "Inspect the execution checkpoint and side effects; make reruns safe before increasing retries.",
+    },
+    "reverse_engineering": {
+        "scenario": "You receive an authorised sample binary with no source code and need to explain one function's behaviour.",
+        "first": "Record the sample hash and environment, inspect metadata and control flow, then test a safe hypothesis in isolation.",
+        "failure": "A disassembly suggests a function purpose but runtime behaviour contradicts the guess.",
+        "diagnose": "Cross-check the static hypothesis with controlled observations and preserve reproducible evidence.",
+    },
+    "programming": {
+        "scenario": "A reusable function passes normal tests but returns an incorrect result for empty input.",
+        "first": "Specify the function contract and boundary cases, then write a minimal failing test before changing the code.",
+        "failure": "A function mutates a list that the caller expected to remain unchanged.",
+        "diagnose": "Trace object ownership and side effects, then test the contract with shared and empty inputs.",
+    },
+}
+
 
 def build_practice_sheet(lesson: dict, course_title: str) -> dict:
     title = str(lesson.get("title") or "this lesson")
@@ -20,6 +89,7 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
     transfer = str(lesson.get("transfer_example") or f"Apply {title} after changing one important input, constraint or failure condition.")
     lab = lesson.get("engineering_lab") or {}
     project_tasks = lesson.get("project_ladder") or []
+    case = _DOMAIN_CASES.get(domain, _DOMAIN_CASES["programming"])
     mcqs = [
         {
             "id": "mcq-01", "type": "mcq", "difficulty": "intermediate",
@@ -37,7 +107,7 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
         },
         {
             "id": "mcq-02", "type": "mcq", "difficulty": "intermediate",
-            "prompt": f"🔍 In this situation — {scenario} — what should an engineer do FIRST?",
+            "prompt": f"🔍 In this domain-specific case — {case['scenario']} — what should an engineer do FIRST?",
             "options": [
                 {"id": "a", "text": "Start coding immediately and investigate failures only after release."},
                 {"id": "b", "text": "Clarify constraints, trace the relevant mechanism, and define observable success and failure cases."},
@@ -46,12 +116,12 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
             ],
             "correct_option": "b",
             "option_rationales": {"a": "Coding before understanding constraints creates avoidable rework and release risk.", "b": "Correct: define constraints and observable behaviour before implementation.", "c": "Complexity without a requirement adds cost and failure modes.", "d": "Lesson exposure does not replace tests of actual behaviour."},
-            "explanation": "Engineering starts with constraints and observable behaviour; implementation follows a testable model.",
+            "explanation": f"Domain reasoning: {case['first']} Engineering starts with constraints and observable behaviour; implementation follows a testable model.",
             "skill": domain,
         },
         {
             "id": "mcq-03", "type": "mcq", "difficulty": "advanced",
-            "prompt": f"⚙️ A first implementation of {title} passes the normal case but fails when an input, dependency or workload changes. What is the best next step?",
+            "prompt": f"⚙️ Boundary incident: {case['failure']} What is the best engineering response?",
             "options": [
                 {"id": "a", "text": "Remove the failing test because the normal case already passed."},
                 {"id": "b", "text": "Increase complexity until the failure disappears."},
@@ -60,7 +130,7 @@ def build_practice_sheet(lesson: dict, course_title: str) -> dict:
             ],
             "correct_option": "c",
             "option_rationales": {"a": "Removing a failing test hides evidence rather than fixing the defect.", "b": "Adding complexity without diagnosis may hide the cause and worsen maintainability.", "c": "Correct: reproduce the boundary case and inspect the mechanism and assumptions.", "d": "Blaming the platform without evidence is not a diagnosis."},
-            "explanation": "A boundary failure is evidence about the model's assumptions. Reproduce it and inspect the mechanism before changing the design.",
+            "explanation": f"A boundary failure is evidence about the model's assumptions. {case['diagnose']}",
             "skill": domain,
         },
         {
