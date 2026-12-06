@@ -6,10 +6,15 @@ on:
     paths:
       - "backend/**"
       - "frontend/**"
+      - "docs/**"
+      - "scripts/**"
       - ".github/workflows/daily-os-ci.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "frontend/**"
+      - "docs/**"
+      - "scripts/**"
       - ".github/workflows/daily-os-ci.yml"
   workflow_dispatch:
 
