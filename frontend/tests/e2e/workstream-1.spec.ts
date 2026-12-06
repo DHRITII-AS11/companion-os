@@ -154,3 +154,12 @@ test("major workspace screens pass WCAG 2.1 A/AA axe checks", async ({ page }) =
     expect(results.violations, `Accessibility violations on ${path}`).toEqual([]);
   }
 });
+
+test("light theme preserves WCAG AA text contrast", async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => localStorage.setItem("companion-theme", "sakura-day"));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(results.violations).toEqual([]);
+});
