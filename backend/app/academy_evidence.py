@@ -39,6 +39,16 @@ def valid_signature(ext, raw):
     return True
 
 
+def _text_analysis(text: str, prompt: str) -> dict[str, Any]:
+    """Evaluate extracted transcript/document text with explicit provenance."""
+    if not model_is_configured():
+        return {"status": "awaiting_model", "message": "Text extracted; configure a compatible model for rubric-based analysis."}
+    result = complete_json(
+        "You are a supportive but exacting engineering instructor. Evaluate only supplied evidence against the rubric. Return JSON: judgement (meets/partially_meets/does_not_meet/insufficient_evidence), dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Never claim tests ran without proof.",
+        prompt + "\n\nSUBMITTED EVIDENCE:\n" + text[:24000], max_tokens=1400)
+    return {"status": "analysed", "result": result}
+
+
 def analyze(ext,mime,raw,filename,prompt):
     if ext in {".txt",".md",".py",".js",".ts",".java",".c",".cpp"}:
         try: text=raw.decode("utf-8-sig")
@@ -92,8 +102,9 @@ def analyze(ext,mime,raw,filename,prompt):
             return {"status": "analysed", "result": result, "sampled_frames": len(frames), "limitations": "Sparse frame sampling only; audio and unsampled moments were not assessed."}
     else: raise HTTPException(415,"Unsupported evidence format.")
     if not model_is_configured(): return {"status":"awaiting_model","extracted_text":text[:30000],"message":"Text extracted; configure an AI provider for rubric-based evaluation."}
-    result=complete_json("You are a supportive but exacting engineering instructor. Evaluate only submitted evidence against the rubric. Return JSON: judgement (meets/partially_meets/does_not_meet/insufficient_evidence), dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Never claim tests ran without proof.",prompt+"\n\nSUBMITTED EVIDENCE:\n"+text[:24000],max_tokens=1400)
-    return {"status":"analysed","result":result,"extracted_text":text[:30000]}
+    evaluated=_text_analysis(text,prompt)
+    evaluated["extracted_text"]=text[:30000]
+    return evaluated
 @router.post("/submit")
 async def submit(course_id:int=Form(...),lesson_id:int=Form(...),homework_id:str=Form(...),file:UploadFile=File(...),db:Session=Depends(get_db),principal=Depends(require_local_access)):
     course=course_row(db,course_id); lesson=lesson_row(db,course_id,lesson_id)
