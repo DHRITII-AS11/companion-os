@@ -35,6 +35,7 @@ This document maps the recovered `Pasted text(20261205-082914).txt` requirements
 | Free exploration and replay | Challenge catalog, editorial after first attempt, daily challenge and repeat practice | Implemented-local |
 | Course and lesson repository | Platform-owned starter catalogue with idempotently materialized lessons; goal-driven generated courses with optional source-document grounding; structured objectives, examples, engineering scenarios, solution approaches, seven-stage guides, exercises and reflection-based progress | Implemented-local; model generation is credential-gated; completion is explicitly self-reported |
 | Knowledge Library | PDF/DOCX/TXT/Markdown/CSV ingestion, chunk retrieval, grounded QA, source-derived skill paths and quizzes, and course generation grounded in uploaded material | Implemented-local; optional parsers/model gated |
+| Practice Studio | Source-based written quizzes, server-enforced timed mock tests, hidden-test coding challenges, engineering missions and project assignments | Implemented-local; timed-test scoring is advisory and coding execution is Docker-gated |
 
 ## Engineering and project delivery
 
