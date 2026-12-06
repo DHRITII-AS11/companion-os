@@ -138,6 +138,12 @@ jobs:
         run: npm run build
       - name: Verify isolated API remains reachable before browser tests
         run: curl --fail --silent --show-error http://127.0.0.1:8000/health
+        # Verify the exact browser preflight headers accepted by the API.
+        run: |
+          curl --silent --show-error --include --request OPTIONS http://127.0.0.1:8000/api/v1/resources/goal \
+            --header "Origin: http://127.0.0.1:4173" \
+            --header "Access-Control-Request-Method: POST" \
+            --header "Access-Control-Request-Headers: content-type,x-request-id"
       - name: Run real-browser acceptance smoke tests
         env:
           CI: "true"
