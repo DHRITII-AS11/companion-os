@@ -1,7 +1,9 @@
 """Regression tests for request-scoped cross-principal Resource isolation."""
+from datetime import datetime, timezone
 from sqlalchemy import select
 from app.db import SessionLocal
-from app.models import Resource, UserIdentity
+from app.models import (Resource, UserIdentity, ActivityEvent, ActivityConsent,
+                         ActivityConsentHistory)
 
 
 def test_owned_resources_are_isolated_and_new_rows_get_owner():
@@ -31,3 +33,37 @@ def test_owned_resources_are_isolated_and_new_rows_get_owner():
         visible = db.scalars(select(Resource).where(Resource.resource_type == "career_profile")).all()
         assert {row.title for row in visible} == {"Beta profile"}
         assert db.get(Resource, created.id) is None
+
+
+def test_daily_os_evidence_and_consent_are_isolated_by_principal():
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id="daily-alpha", handle="daily-alpha", display_name="Daily Alpha"),
+            UserIdentity(id="daily-beta", handle="daily-beta", display_name="Daily Beta"),
+            ActivityEvent(owner_id="daily-alpha", source="academy", activity_type="lesson",
+                          action="completed", outcome="success", skill_tags=["python"],
+                          difficulty="beginner", occurred_at=datetime.now(timezone.utc)),
+            ActivityEvent(owner_id="daily-beta", source="arena", activity_type="practice",
+                          action="submitted", outcome="success", skill_tags=["c"],
+                          difficulty="intermediate", occurred_at=datetime.now(timezone.utc)),
+            ActivityConsent(owner_id="daily-alpha", analytics_enabled=True, retention_days=365),
+            ActivityConsent(owner_id="daily-beta", analytics_enabled=False, retention_days=90),
+            ActivityConsentHistory(owner_id="daily-alpha", analytics_enabled=True,
+                                   retention_days=365, policy_version="1"),
+            ActivityConsentHistory(owner_id="daily-beta", analytics_enabled=False,
+                                   retention_days=90, policy_version="1"),
+        ])
+        db.commit()
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "daily-alpha"
+        assert len(db.scalars(select(ActivityEvent)).all()) == 1
+        assert db.scalar(select(ActivityConsent)).owner_id == "daily-alpha"
+        assert len(db.scalars(select(ActivityConsentHistory)).all()) == 1
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "daily-beta"
+        events = db.scalars(select(ActivityEvent)).all()
+        assert len(events) == 1 and events[0].source == "arena"
+        assert db.scalar(select(ActivityConsent)).owner_id == "daily-beta"
+        assert len(db.scalars(select(ActivityConsentHistory)).all()) == 1
