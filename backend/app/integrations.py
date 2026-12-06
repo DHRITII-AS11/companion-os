@@ -290,6 +290,27 @@ def social_integration_status(db: Session, provider: str) -> dict:
     row=db.scalar(select(Resource).where(Resource.resource_type=="integration_secret",Resource.title==f"{provider}-token",Resource.status=="connected"))
     return {"provider":provider,"connected":bool(row),"account":row.payload.get("account") if row else None,"scopes":row.payload.get("scopes",[]) if row else [],"expires_at":row.payload.get("expires_at") if row else None,"expired":bool(row and row.payload.get("expires_at",0)<datetime.now(timezone.utc).timestamp())}
 
+def disconnect_integration(db: Session, provider: str) -> dict:
+    """Remove this principal's locally stored provider credential; does not revoke it remotely."""
+    allowed = {"github", *SOCIAL_PROVIDERS.keys()}
+    if provider not in allowed:
+        raise HTTPException(404, "Unsupported integration provider.")
+    title = "github-token" if provider == "github" else f"{provider}-token"
+    rows = db.scalars(select(Resource).where(
+        Resource.resource_type == "integration_secret",
+        Resource.title == title,
+    )).all()
+    for row in rows:
+        db.delete(row)
+    db.commit()
+    return {
+        "provider": provider,
+        "connected": False,
+        "local_credentials_removed": len(rows),
+        "provider_access_revoked": False,
+        "message": "Saved credentials were removed from Companion OS. Revoke the app's access in the provider account settings to invalidate the remote grant.",
+    }
+
 def _social_token(db: Session, provider: str) -> tuple[str,Resource]:
     row=db.scalar(select(Resource).where(Resource.resource_type=="integration_secret",Resource.title==f"{provider}-token",Resource.status=="connected"))
     if not row: raise HTTPException(409,f"{provider.title()} is not connected.")
