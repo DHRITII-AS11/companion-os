@@ -87,9 +87,8 @@ def course_blueprint(course_title: str, modules: list[str]) -> dict:
     return {
         "curriculum_version": CURRICULUM_VERSION,
         "curriculum_status": "structured-blueprint",
-        "concept_graph": {"concepts": concepts, "dependencies": dependencies,
-                          "validation": graph_validation,
-                          "dependency_semantics": "Curated rules infer selected concept dependencies when matching lessons exist; otherwise sequence fallback is provisional. Review all edges before using them as mastery gates."},
+        "domain_id": domain,
+        "concept_graph": graph,
         "teaching_domain": domain,
         "target_outcome": outcome,
         "prerequisites": prerequisites,
