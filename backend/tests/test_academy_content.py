@@ -482,3 +482,17 @@ def test_practice_quality_gates_and_adaptive_remediation_identify_missed_concept
     assert plan["status"] == "targeted_revision_recommended"
     assert plan["mastery_claim"] is False
     assert plan["weak_concepts"]
+
+
+
+def test_curated_and_fallback_lessons_define_domain_vocabulary_for_beginners():
+    from app.academy_content import _curated_lesson, _course_fallback_lessons
+
+    curated = _curated_lesson("Backend Engineering & API Development", "HTTP, REST, JSON and API Contracts", 1)
+    assert curated["vocabulary"]
+    assert all(item["plain_language"] and item["technical_definition"] for item in curated["vocabulary"])
+    assert any(item["term"] == "HTTP" for item in curated["vocabulary"])
+
+    fallback = _course_fallback_lessons("Learn operating systems internals", "beginner", 4)
+    assert fallback[0]["vocabulary"]
+    assert any(item["term"] == "Kernel" for item in fallback[0]["vocabulary"])
