@@ -2,6 +2,7 @@
 import hashlib
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db import get_db, engine
@@ -29,4 +30,4 @@ def readiness():
         return {"status": "ready", "database": "ok", "migration_revision": revision,
                 "timestamp": datetime.now(timezone.utc).isoformat()}
     except Exception:
-        return {"status": "not_ready", "database": "unavailable", "migration_revision": None}, 503
+        return JSONResponse({"status": "not_ready", "database": "unavailable", "migration_revision": None}, status_code=503)
