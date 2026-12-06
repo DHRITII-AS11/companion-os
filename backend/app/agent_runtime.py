@@ -9,7 +9,7 @@ from typing import Any
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, update
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Resource, Memory
@@ -209,6 +209,15 @@ def create_plan(body: AgentPlanCreate, db: Session = Depends(get_db), _=Depends(
     return _plan_view(row)
 
 
+@router.get("/registry")
+def list_registry(_=Depends(require_local_access)):
+    """Expose the specialist catalogue and its effective capabilities."""
+    return [{"key": key, "name": value["name"], "scope": value["scope"],
+             "tools": [{"name": tool, "permission": "read" if tool in READ_TOOLS else "write"}
+                       for tool in sorted(TOOL_PERMISSIONS.get(key, set()))]}
+            for key, value in AGENTS.items()]
+
+
 @router.get("/plans")
 def list_plans(db: Session = Depends(get_db), _=Depends(require_local_access)):
     rows = db.scalars(select(Resource).where(Resource.resource_type == "agent_plan").order_by(Resource.updated_at.desc()).limit(100)).all()
@@ -255,11 +264,28 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
         return _plan_view(row)
     if row.status == "cancelled":
         raise HTTPException(409, "Cancelled plans cannot be executed")
+    if row.status == "running":
+        raise HTTPException(409, "This plan already has an active execution; use recovery only after its lease expires")
+    if row.status not in {"proposed", "blocked"}:
+        raise HTTPException(409, f"Plan cannot execute from state: {row.status}")
     payload = dict(row.payload)
     steps = list(payload.get("steps", []))
     payload["last_error"] = None
-    row.status = "running"
-    payload["updated_at"] = _now(); row.payload = payload; db.commit()
+    payload["execution_started_at"] = _now()
+    payload["updated_at"] = _now()
+    # Compare-and-swap claim: concurrent requests cannot both start the same plan.
+    claim = db.execute(update(Resource).where(
+        Resource.id == plan_id, Resource.resource_type == "agent_plan",
+        Resource.status.in_(["proposed", "blocked"])
+    ).values(status="running", payload=payload).execution_options(synchronize_session=False))
+    if claim.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Plan was claimed by another execution request; reload its current state")
+    db.commit()
+    db.expire(row)
+    db.refresh(row)
+    payload = dict(row.payload)
+    steps = list(payload.get("steps", []))
     index = 0
     while index < len(steps):
         step = steps[index]
@@ -292,9 +318,46 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
             return _plan_view(row)
         payload = dict(row.payload)
         steps = list(payload.get("steps", []))
-    payload = dict(row.payload); payload["last_error"] = None; payload["updated_at"] = _now()
+    payload = dict(row.payload); payload["last_error"] = None; payload.pop("execution_started_at", None); payload["updated_at"] = _now()
     row.payload = payload
     row.status = "completed" if all(step.get("status") == "completed" for step in payload.get("steps", [])) else "blocked"
+    db.commit(); db.refresh(row)
+    return _plan_view(row)
+
+
+@router.post("/plans/{plan_id}/recover")
+def recover_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    """Convert an abandoned execution lease into a reviewable blocked checkpoint.
+
+    Recovery never replays a side effect automatically. The operator must inspect and
+    explicitly retry the failed step after confirming whether its side effect occurred.
+    """
+    row = db.get(Resource, plan_id)
+    if not row or row.resource_type != "agent_plan":
+        raise HTTPException(404, "Agent plan not found")
+    if not body.confirm:
+        raise HTTPException(409, "Explicit confirmation is required to recover an interrupted plan")
+    if row.status != "running":
+        raise HTTPException(409, "Only a running plan can be recovered")
+    started = row.payload.get("execution_started_at")
+    try:
+        lease_started = datetime.fromisoformat(str(started))
+        if lease_started.tzinfo is None:
+            lease_started = lease_started.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        raise HTTPException(409, "Execution lease timestamp is missing or invalid; manual inspection is required")
+    age = (datetime.now(timezone.utc) - lease_started).total_seconds()
+    if age < 300:
+        raise HTTPException(409, "Execution lease has not expired; wait at least five minutes before recovery")
+    payload = dict(row.payload)
+    steps = list(payload.get("steps", []))
+    running = next((step for step in steps if step.get("status") == "running"), None)
+    if running:
+        running.update({"status": "failed", "error": "Execution lease expired; inspect possible side effects before retrying.", "failed_at": _now()})
+    payload.update({"steps": steps, "last_error": "Execution lease expired. No automatic replay was performed; review the checkpoint before retrying.", "recovered_at": _now(), "updated_at": _now()})
+    payload.pop("execution_started_at", None)
+    row.payload = payload
+    row.status = "blocked"
     db.commit(); db.refresh(row)
     return _plan_view(row)
 
