@@ -278,7 +278,7 @@ def validate_practice_sheet(sheet: dict) -> dict:
         errors.append("Question prompts must not be duplicated.")
     return {"valid": not errors, "errors": errors, "warnings": warnings,
             "question_count": len(questions), "difficulty_coverage": difficulties,
-            "correct_answer_distribution": {value: correct_positions.count(value) for value in sorted(set(correct_positions))}}
+            "correct_answer_distribution": {value: sum(str(item.get("correct_option")) == value for item in questions) for value in sorted({str(value) for value in correct_positions})}}
 
 
 def adaptive_remediation(sheet: dict, scored: dict) -> dict:
