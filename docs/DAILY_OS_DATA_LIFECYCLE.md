@@ -39,7 +39,7 @@ The cleanup function can also be invoked directly by maintenance code. It commit
 
 `DELETE /api/v1/daily-os/activity` deletes only the authenticated principal's normalized activity events, legacy activity-event resources, persisted Daily OS recommendations and adaptive schedules, then disables that principal's consent and appends a consent-history entry. Repeating the request is safe. Deletion is committed in one database transaction; callers should treat a failed response as unsuccessful and retry after resolving the database error.
 
-The endpoint currently does not delete the learner profile or declared goals because those are user-authored planning records, not derived behavioural evidence. Any future cached learner-state snapshots, skill-evidence projections, personalization features, event outbox rows or trained personalization artifacts must be added to the deletion scope before they are introduced.
+The endpoint currently does not delete the learner profile or declared goals because those are user-authored planning records, not derived behavioural evidence. The per-principal assessment model is deleted with activity evidence. Any future cached learner-state snapshots, skill-evidence projections, personalization features or event outbox rows must be added to the deletion scope before they are introduced.
 
 ## Legacy transition and migrations
 
@@ -56,10 +56,10 @@ The normalized reader temporarily merges normalized events with legacy Resource-
 
 - Daily OS data ownership and API-level isolation are implemented for the Daily OS endpoints; source-domain records in other platform modules still require a separate comprehensive ownership audit before declaring the entire platform multi-tenant safe.
 - The legacy event backfill skips rows without parseable occurrence timestamps and does not currently attach a legacy-row idempotency key.
-- Source instrumentation is partial. Academy completion, Engineering Arena submissions, Knowledge Library quiz submissions and Project Forge artifact creation are instrumented; Creative Zone, focus sessions, mission/revision workflows and several start/abandonment signals remain to be covered.
+- Source instrumentation covers Academy lesson completion, Engineering Arena submissions, Knowledge Library quiz submissions, Project Forge artifact creation, Creator Studio draft creation/revisions/editorial transitions, mission creation/completion and explicit focus-session start/completion signals. Additional start, abandonment and revision events should be added as remaining platform workflows are connected.
 - Domain-level event writes must remain in the same transaction as their source action. Review any source workflow that commits internally before adding instrumentation.
 - Validate migrations against both a fresh database and a populated legacy database for every supported database dialect before production rollout.
-- No behavioural model training or personalization export may consume this data until consent enforcement, deletion propagation and dataset lineage are verified end to end.
+- The consent-gated Daily OS assessment baseline may train only from per-principal scored pass/fail metadata after the minimum sample and class-balance checks pass. Model coefficients, event-ID lineage and holdout metrics are stored per principal; activity deletion removes the trained model. See `docs/DAILY_OS_ML.md`. Do not export behavioural training data or use model output for certification or other high-impact decisions.
 
 
 ## Identity foundation status
