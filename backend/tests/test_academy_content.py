@@ -603,3 +603,47 @@ def test_vocabulary_audit_flags_known_domain_terms_without_definitions():
     assert audit["complete"] is False
     assert "HTTP" in audit["missing_known_terms"]
     assert "JSON" in audit["missing_known_terms"]
+
+
+
+def test_course_blueprint_graph_includes_explicit_entry_requirements_and_topological_order():
+    from app.academy_curriculum import course_blueprint
+
+    blueprint = course_blueprint("Backend Engineering & API Development",
+        ["HTTP fundamentals", "REST API design", "Authentication", "Authorization"])
+    graph = blueprint["concept_graph"]
+    assert graph["validation"]["valid"] is True
+    assert graph["entry_requirements"]
+    assert graph["topological_order"]
+    assert all(item["kind"] == "external_entry_requirement" for item in graph["concepts"] if item["id"] in graph["entry_requirements"])
+    assert blueprint["domain_id"] == "backend_api"
+    positions = {node_id: index for index, node_id in enumerate(graph["topological_order"])}
+    assert all(positions[edge["prerequisite"]] < positions[edge["dependent"]] for edge in graph["dependencies"])
+
+
+def test_course_graph_rejects_cycles_and_unknown_dependencies():
+    from app.academy_graph import validate_concept_graph
+
+    concepts = [{"id": "a"}, {"id": "b"}]
+    cycle = validate_concept_graph(concepts, [
+        {"prerequisite": "a", "dependent": "b"},
+        {"prerequisite": "b", "dependent": "a"},
+    ])
+    unknown = validate_concept_graph(concepts, [
+        {"prerequisite": "missing", "dependent": "a"},
+    ])
+    assert not cycle["valid"] and any("cycle" in error.lower() for error in cycle["errors"])
+    assert not unknown["valid"] and any("unknown" in error.lower() for error in unknown["errors"])
+
+
+def test_vocabulary_cards_include_plain_language_prerequisite_explanations():
+    from app.teaching_strategy import vocabulary_cards, audit_vocabulary_coverage
+
+    cards = vocabulary_cards("Backend Engineering", "HTTP and API")
+    http = next(item for item in cards if item["term"] == "HTTP")
+    assert http["plain_language"]
+    assert http["technical_definition"]
+    assert http["prerequisite_explanations"]
+    assert all(item["plain_language"] for item in http["prerequisite_explanations"])
+    audit = audit_vocabulary_coverage({"title": "HTTP API", "explanation": "HTTP and API help clients talk to servers."})
+    assert audit["unresolved_acronyms"] == []
