@@ -85,3 +85,49 @@ test("mobile layout keeps the document within the viewport", async ({ page }) =>
   const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width + 1);
 });
+
+test("API transport sends request IDs and bearer auth and preserves multipart boundaries", async ({ page }) => {
+  let jsonHeaders = {};
+  let uploadHeaders = {};
+  await page.route("**/api/v1/transport-probe", async (route) => {
+    jsonHeaders = route.request().headers();
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+  });
+  await page.route("**/api/v1/upload-probe", async (route) => {
+    uploadHeaders = route.request().headers();
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ uploaded: true }) });
+  });
+  await page.goto("/");
+  const jsonResult = await page.evaluate(async () => {
+    localStorage.setItem("companion_api_token", "test-session-token");
+    const { api } = await import("/src/api.ts");
+    return api.post("/api/v1/transport-probe", { value: 1 });
+  });
+  expect(jsonResult).toEqual({ ok: true });
+  expect(jsonHeaders["x-request-id"]).toBeTruthy();
+  expect(jsonHeaders.authorization).toBe("Bearer test-session-token");
+  expect(jsonHeaders["content-type"]).toContain("application/json");
+
+  const uploadResult = await page.evaluate(async () => {
+    const { api } = await import("/src/api.ts");
+    const form = new FormData();
+    form.append("file", new Blob(["companion"], { type: "text/plain" }), "note.txt");
+    const response = await api.response("/api/v1/upload-probe", { method: "POST", body: form });
+    return response.json();
+  });
+  expect(uploadResult).toEqual({ uploaded: true });
+  expect(uploadHeaders["content-type"]).toContain("multipart/form-data; boundary=");
+});
+
+test("API transport distinguishes caller cancellation from timeout", async ({ page }) => {
+  await page.goto("/");
+  const message = await page.evaluate(async () => {
+    const { api } = await import("/src/api.ts");
+    const controller = new AbortController();
+    const pending = api.response("/api/v1/cancel-probe", { signal: controller.signal }, 5000);
+    controller.abort();
+    try { await pending; return "unexpected success"; }
+    catch (error) { return error instanceof Error ? error.message : String(error); }
+  });
+  expect(message).toBe("Request cancelled.");
+});
