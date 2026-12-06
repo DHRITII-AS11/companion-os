@@ -337,3 +337,39 @@ def test_child_rows_remain_isolated_when_session_principal_changes():
         db.info["principal_id"] = "child-beta"
         assert db.get(Message, alpha_message_id) is None
         assert db.get(WorkflowStep, alpha_step_id) is None
+
+
+def test_shared_academy_lessons_cannot_be_reordered_by_a_learner(monkeypatch):
+    from app.models import Resource
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    _seed_principals()
+    token = issue_principal_token("stage-alpha")
+    with SessionLocal() as db:
+        course = Resource(owner_id=None, resource_type="course", title="Shared reorder course", payload={})
+        db.add(course)
+        db.flush()
+        shared = Resource(owner_id=None, resource_type="lesson", title="Immutable shared lesson",
+                          payload={"course_id": course.id, "order": 0})
+        personal = Resource(owner_id="stage-alpha", resource_type="lesson", title="Alpha private lesson",
+                            payload={"course_id": course.id, "order": 1})
+        db.add_all([shared, personal])
+        db.commit()
+        course_id, shared_id, personal_id = course.id, shared.id, personal.id
+
+    with TestClient(app) as client:
+        headers = {"Authorization": f"Bearer {token}"}
+        response = client.post(f"/api/v1/academy/courses/{course_id}/lessons/reorder",
+                               headers=headers, json={"lesson_ids": [personal_id]})
+        assert response.status_code == 200
+        rejected = client.post(f"/api/v1/academy/courses/{course_id}/lessons/reorder",
+                               headers=headers, json={"lesson_ids": [shared_id, personal_id]})
+        assert rejected.status_code == 409
+
+    with SessionLocal() as db:
+        shared_after = db.get(Resource, shared_id)
+        personal_after = db.get(Resource, personal_id)
+        assert shared_after.payload["order"] == 0
+        assert personal_after.payload["order"] == 1
