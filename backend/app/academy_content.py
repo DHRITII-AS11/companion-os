@@ -11,7 +11,7 @@ from app.models import Resource
 from app.catalog import STARTER_COURSES
 from app.security import require_local_access
 from app.daily_os_intelligence import emit_activity_event
-from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt, vocabulary_cards, audit_vocabulary_coverage
+from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt, vocabulary_cards, audit_vocabulary_coverage, enrich_vocabulary_cards
 from app.academy_curriculum import course_blueprint
 from app.academy_practice import build_practice_sheet, score_mcqs, validate_practice_sheet, adaptive_remediation
 
@@ -661,7 +661,7 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
                     authored = generated_lesson.get("vocabulary", [])
                     curated = vocabulary_cards(goal, generated_lesson.get("title", ""))
                     seen_terms = {str(item.get("term", "")).casefold() for item in authored if isinstance(item, dict)}
-                    generated_lesson["vocabulary"] = (authored + [item for item in curated if item["term"].casefold() not in seen_terms])[:30]
+                    generated_lesson["vocabulary"] = enrich_vocabulary_cards((authored + [item for item in curated if item["term"].casefold() not in seen_terms])[:30])
                     generated_lesson["vocabulary_audit"] = audit_vocabulary_coverage(generated_lesson)
                 generated_title = str(generated.get("title", "")).strip()[:180]
                 generated_description = str(generated.get("description", "")).strip()[:4000]
