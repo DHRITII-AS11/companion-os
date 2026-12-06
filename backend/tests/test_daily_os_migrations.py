@@ -143,3 +143,48 @@ def test_identity_migration_seeds_only_the_legacy_local_principal(migration_data
         )).all()
     assert len(users) == 1
     assert tuple(users[0]) == ("local", "local", "Local Companion OS", True)
+
+
+
+def test_user_ownership_migration_backfills_legacy_rows_to_local_and_adds_constraints(migration_database):
+    config, engine = migration_database
+    command.upgrade(config, "0004_user_identity_registry")
+    with engine.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO resources (resource_type, title, status, payload, created_at, updated_at) "
+            "VALUES ('learner_profile', 'legacy profile', 'active', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO daily_activity_consent (id, analytics_enabled, retention_days, policy_version, updated_at) "
+            "VALUES (1, 1, 90, 'legacy', CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO daily_activity_consent_history (analytics_enabled, retention_days, policy_version, changed_at) "
+            "VALUES (1, 90, 'legacy', CURRENT_TIMESTAMP)"
+        ))
+        connection.execute(text(
+            "INSERT INTO daily_activity_events "
+            "(source, activity_type, action, outcome, skill_tags, difficulty, idempotency_key, occurred_at, recorded_at, schema_version) "
+            "VALUES ('quiz', 'quiz', 'legacy-owner', 'passed', '[]', 'unknown', 'legacy-key', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)"
+        ))
+    command.upgrade(config, "head")
+    with engine.connect() as connection:
+        assert connection.execute(text(
+            "SELECT owner_id FROM daily_activity_events WHERE action='legacy-owner'"
+        )).scalar_one() == "local"
+        assert connection.execute(text(
+            "SELECT owner_id FROM daily_activity_consent WHERE id=1"
+        )).scalar_one() == "local"
+        assert connection.execute(text(
+            "SELECT owner_id FROM daily_activity_consent_history"
+        )).scalar_one() == "local"
+        assert connection.execute(text(
+            "SELECT owner_id FROM resources WHERE resource_type='learner_profile'"
+        )).scalar_one() == "local"
+        event_fks = connection.exec_driver_sql(
+            "PRAGMA foreign_key_list('daily_activity_events')"
+        ).all() if connection.dialect.name == "sqlite" else connection.execute(text(
+            "SELECT constraint_name FROM information_schema.table_constraints "
+            "WHERE table_name='daily_activity_events' AND constraint_type='FOREIGN KEY'"
+        )).scalars().all()
+        assert event_fks
