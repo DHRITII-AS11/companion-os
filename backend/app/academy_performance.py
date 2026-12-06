@@ -85,7 +85,19 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
     recent=[{"submission_id":row.id,"course_id":row.payload.get("course_id"),"lesson_id":row.payload.get("lesson_id"),
              "score":row.payload.get("mcq",{}).get("percentage"),"submitted_at":row.payload.get("submitted_at"),
              "coach_feedback":row.payload.get("coach_feedback")} for row in rows[-20:]][::-1]
-    latest_comparison=compare_assessment_performance(recent[0]["score"],recent[1]["score"] if len(recent)>1 else None) if recent else None
+    latest_comparison=None
+    if rows:
+        latest_payload=rows[-1].payload or {}
+        latest_key=(latest_payload.get("course_id"),latest_payload.get("lesson_id"))
+        previous_same_lesson=next((row for row in reversed(rows[:-1])
+            if (row.payload or {}).get("course_id")==latest_key[0]
+            and (row.payload or {}).get("lesson_id")==latest_key[1]
+            and isinstance((row.payload or {}).get("mcq"),dict)
+            and isinstance((row.payload or {}).get("mcq",{}).get("percentage"),(int,float))),None)
+        latest_score=(latest_payload.get("mcq") or {}).get("percentage")
+        if isinstance(latest_score,(int,float)):
+            previous_score=((previous_same_lesson.payload or {}).get("mcq") or {}).get("percentage") if previous_same_lesson else None
+            latest_comparison=compare_assessment_performance(latest_score,previous_score)
     return {"overall":{"assessment_count":len(rows),"lesson_count":len(lessons),
                        "latest_attempt_comparison":latest_comparison,
                        "coach_feedback":performance_coach(latest_comparison) if latest_comparison else None},
