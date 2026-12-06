@@ -132,11 +132,11 @@ def build_profile(db: Session, refresh_after_days: int = 30) -> dict[str, Any]:
             if project_score is not None:
                 last_verified = max(filter(None, [last_verified, _date(submission.get("reviewed_at"))]), default=None)
                 evidence_kinds.append("reviewed practical project")
-        approved_submission = approved_submission and project_score is not None
         elif matching_evidence:
             evidence_kinds.append("verified portfolio evidence")
             evidence_dates = [_date(item.payload.get("verified_at")) or _date(item.created_at) for item in matching_evidence]
             last_verified = max(filter(None, [last_verified, *evidence_dates]), default=None)
+        approved_submission = approved_submission and project_score is not None
 
         # Lesson completion is shown separately; it cannot independently establish mastery.
         independent_scores = []
