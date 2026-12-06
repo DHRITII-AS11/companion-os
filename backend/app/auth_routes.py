@@ -2,7 +2,7 @@
 import hmac
 import secrets
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -17,6 +17,14 @@ router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 class PrincipalProvisionInput(BaseModel):
     handle: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
     display_name: str = Field(min_length=1, max_length=120)
+
+    @field_validator("display_name")
+    @classmethod
+    def normalize_display_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Display name must contain a visible character")
+        return normalized
 
 
 @router.post("/principals", status_code=201)
@@ -35,7 +43,7 @@ def provision_principal(body: PrincipalProvisionInput, authorization: str | None
         raise HTTPException(status_code=409, detail="The legacy local identity is reserved")
     if db.scalar(select(UserIdentity).where(UserIdentity.handle == handle)):
         raise HTTPException(status_code=409, detail="Handle already exists")
-    identity = UserIdentity(id=secrets.token_urlsafe(24), handle=handle, display_name=body.display_name.strip(), is_active=True)
+    identity = UserIdentity(id=secrets.token_urlsafe(24), handle=handle, display_name=body.display_name, is_active=True)
     db.add(identity)
     try:
         db.commit()
@@ -93,6 +101,8 @@ def rotate_principal_token(body: PrincipalTokenRotateInput,
         raise HTTPException(status_code=403, detail="Master provisioning credential required")
     if len(settings.api_token) < 32 or len(settings.principal_token_secret) < 32:
         raise HTTPException(status_code=503, detail="Secure API and principal-token secrets must be configured")
+    if hmac.compare_digest(settings.api_token, settings.principal_token_secret):
+        raise HTTPException(status_code=503, detail="API_TOKEN and PRINCIPAL_TOKEN_SECRET must be distinct")
     identity = db.scalar(select(UserIdentity).where(UserIdentity.handle == body.handle.casefold()))
     if identity is None or not identity.is_active:
         raise HTTPException(status_code=404, detail="Active principal not found")
