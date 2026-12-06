@@ -12,10 +12,18 @@ from app.catalog import AGENTS, DAILY_CATEGORIES
 def utc_iso(): return datetime.now(timezone.utc).isoformat()
 
 def classify_intent(text: str) -> str:
-    value = text.lower()
-    rules = [("learning",("learn","explain","course","study","teach")),("engineering",("code","debug","build","implement","api","bug")),("creator",("youtube","reel","instagram","linkedin","article","post")),("career",("internship","freelance","resume","job","career")),("research",("latest","research","compare","news","release"))]
-    for name, terms in rules:
-        if any(term in value for term in terms): return name
+    """Classify conversational requests with phrase-aware, boundary-safe heuristics."""
+    value = " ".join(text.casefold().split())
+    rules = [
+        ("learning", (r"\\blearn(?:ing)?\\b", r"\\bexplain\\b", r"\\bteach\\b", r"\\bstudy\\b", r"\\bsyllabus\\b", r"\\bpractice\\b", r"\\bquiz\\b", r"\\bcourse\\b", r"\\bhow does\\b")),
+        ("engineering", (r"\\bcode\\b", r"\\bdebug(?:ging)?\\b", r"\\bbuild\\b", r"\\bimplement(?:ation)?\\b", r"\\bapi\\b", r"\\bbug\\b", r"\\bdeploy(?:ment)?\\b", r"\\bbackend\\b", r"\\bfrontend\\b", r"\\bfix\\b")),
+        ("creator", (r"\\byoutube\\b", r"\\breels?\\b", r"\\binstagram\\b", r"\\blinkedin\\b", r"\\barticle\\b", r"\\bcaption\\b", r"\\bcontent draft\\b", r"\\bpost\\b")),
+        ("career", (r"\\binternship\\b", r"\\bfreelanc(?:e|ing)\\b", r"\\bresume\\b", r"\\bjob\\b", r"\\bcareer\\b", r"\\binterview\\b", r"\\bleadership\\b", r"\\bskill gap\\b")),
+        ("research", (r"\\blatest\\b", r"\\bresearch\\b", r"\\bcompare\\b", r"\\bnews\\b", r"\\brelease\\b", r"\\bmarket trend\\b")),
+    ]
+    for name, patterns in rules:
+        if any(re.search(pattern, value) for pattern in patterns):
+            return name
     return "general"
 
 def extract_entities(text: str) -> list[str]:
@@ -473,6 +481,10 @@ def model_chat_reply(db: Session, text: str, history: list[dict] | None = None) 
             raise ValueError("Model chat response did not satisfy the list contract.")
     result["follow_up_questions"] = result.get("follow_up_questions", [])[:3]
     result["suggested_actions"] = result.get("suggested_actions", [])[:8]
+    if result["follow_up_questions"]:
+        question = result["follow_up_questions"][0]
+        if question.casefold() not in result["reply"].casefold():
+            result["reply"] += "\\n\\nOne quick question: " + question
     return {
         **result, "memory_matches": memories, "workspace_context": workspace_context,
         "knowledge_sources": [{k: v for k, v in item.items() if k != "text"} for item in knowledge_sources],
