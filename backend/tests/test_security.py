@@ -164,3 +164,8 @@ def test_production_rejects_unbounded_uploads_and_principal_token_lifetime():
         validate_production_settings(valid_production_settings(max_upload_bytes=100_000_000))
     with pytest.raises(RuntimeError, match="PRINCIPAL_TOKEN_TTL_SECONDS"):
         validate_production_settings(valid_production_settings(principal_token_ttl_seconds=60 * 60 * 24 * 31))
+
+
+def test_production_requires_scheduler_for_proactive_workflows():
+    with pytest.raises(RuntimeError, match="SCHEDULER_ENABLED"):
+        validate_production_settings(valid_production_settings(scheduler_enabled=False))
