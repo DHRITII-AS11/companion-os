@@ -483,3 +483,10 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 
 
 .daily-os-focus-time{font:650 34px Manrope,sans-serif;letter-spacing:1px;margin:8px 0;color:var(--sg-rose);font-variant-numeric:tabular-nums}
+
+
+.daily-os-alternatives{display:grid;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid var(--sg-line)}
+.daily-os-alternatives>small{font-size:8px;letter-spacing:1.4px;color:var(--sg-muted)}
+.daily-os-alternatives>button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:9px 10px;border:1px solid var(--sg-line);border-radius:9px;background:transparent;color:var(--sg-text);cursor:pointer}
+.daily-os-alternatives>button span{font-size:9px;font-weight:600}
+.daily-os-alternatives>button small{font-size:8px;color:var(--sg-muted)}
