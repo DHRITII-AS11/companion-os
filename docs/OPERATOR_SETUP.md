@@ -103,3 +103,16 @@ Configure `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` an
 ## 9. Implemented boundaries
 
 The source code includes local feature logic and adapters for the integrations listed above. External provider credentials, provider app review, target-machine Blender/Docker/FFmpeg execution, frontend package installation, production hosting and independent security review cannot be validated inside this development environment. Instagram image publishing requires a publicly hosted image URL; Instagram Reels/video and additional provider adapters remain future work. Scanned-PDF OCR is an optional adapter requiring `requirements-knowledge.txt` plus a Tesseract system binary; its target-machine quality still needs validation. Open-ended quiz scoring remains advisory keyword coverage, not validated semantic grading.
+
+
+## Optional scanned-PDF OCR
+
+Install the Python adapters:
+
+```bash
+pip install -r backend/requirements-knowledge.txt
+```
+
+Install the Tesseract OCR system binary and English language data using the target operating system's package manager. Confirm `tesseract --version` works in the same environment that runs FastAPI. If it is not on `PATH`, set `TESSERACT_CMD` to the absolute executable path. Set `TESSERACT_LANG` to an installed language code (default: `eng`).
+
+OCR is attempted only for image-bearing PDF pages with little/no selectable text. Processing is limited to six image pages per upload, three seconds per page and three million rendered pixels per page. The document detail, search chunks and citations retain extraction provenance (`tesseract-ocr` or `mixed-pdf-ocr`). Missing Tesseract returns HTTP 503; page/pixel/time limits return explicit errors. OCR accuracy and language packs must be validated against representative target-machine scans before relying on extracted material.
