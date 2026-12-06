@@ -524,3 +524,11 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 .business-limit-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
 .business-limit-fields label{display:grid;gap:6px;color:var(--sg-muted);font-size:11px}
 .business-limit-fields input{min-width:0;width:100%;box-sizing:border-box}
+
+
+/* Workstream 5 — explicit privacy and data-rights controls */
+.daily-os-privacy-actions{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;width:100%;padding-top:12px;border-top:1px solid var(--sg-line)}
+.daily-os-privacy-actions .daily-os-field{display:grid;gap:6px;min-width:180px;font-size:10px;color:var(--sg-muted)}
+.daily-os-privacy-actions select{min-height:38px;padding:8px 10px;border:1px solid var(--sg-line);border-radius:10px;background:var(--sg-surface);color:var(--sg-text)}
+.daily-os-privacy-actions .daily-os-feedback{margin:0;flex-wrap:wrap}
+@media(max-width:650px){.daily-os-privacy-actions{align-items:stretch;flex-direction:column}.daily-os-privacy-actions .daily-os-field{width:100%}.daily-os-privacy-actions .daily-os-feedback>*{flex:1}}
