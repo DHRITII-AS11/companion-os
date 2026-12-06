@@ -39,7 +39,7 @@ from app.knowledge_library import router as knowledge_library_router
 from app.academy_intelligence import router as academy_intelligence_router
 from app.academy_content import router as academy_content_router
 from app.intelligence_hub import router as intelligence_hub_router
-from app.daily_os_intelligence import router as daily_os_intelligence_router
+from app.daily_os_intelligence import router as daily_os_intelligence_router, emit_activity_event
 from app.daily_os_ml import router as daily_os_ml_router
 from app.auth_routes import router as auth_router
 import logging
@@ -305,27 +305,38 @@ def search_memory(q:str,limit:int=5,db:Session=Depends(get_db),_=Depends(require
 def agents(_=Depends(require_local_access)): return [{"key":k,**v,"runtime":"local-bounded","status":"available"} for k,v in AGENTS.items()]
 
 @app.post("/api/v1/missions")
-def create_mission(body:MissionRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+def create_mission(body:MissionRequest,db:Session=Depends(get_db),principal=Depends(require_local_access)):
     from app.llm import model_is_configured, ModelProviderError
     try:
         plan=model_mission_plan(body.title,body.objective,body.mode) if model_is_configured() else build_mission_plan(body.title,body.objective,body.mode)
     except (ModelProviderError,ValueError) as exc:
         raise HTTPException(502,str(exc))
-    workflow=Workflow(title=body.title,objective=body.objective,plan=plan,status="queued"); db.add(workflow); db.flush()
+    workflow=Workflow(owner_id=principal["user_id"],title=body.title,objective=body.objective,plan=plan,status="queued"); db.add(workflow); db.flush()
+    emit_activity_event(db, owner_id=principal["user_id"], source="companion", activity_type="planning",
+                        action="mission_created", outcome="started",
+                        evidence_ref=f"mission:{workflow.id}",
+                        idempotency_key=f"mission:{workflow.id}:created")
     for item in plan: db.add(WorkflowStep(workflow_id=workflow.id,sequence=item["sequence"],agent_key=item["agent"],instruction=item["instruction"]))
     db.commit(); db.refresh(workflow)
     return {"id":workflow.id,"title":workflow.title,"status":workflow.status,"plan":plan}
 
 @app.post("/api/v1/missions/{mission_id}/run")
-def run_mission(mission_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
-    workflow=db.get(Workflow,mission_id)
+def run_mission(mission_id:int,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    workflow=db.scalar(select(Workflow).where(Workflow.id==mission_id,Workflow.owner_id==principal["user_id"]))
     if not workflow: raise HTTPException(404,"Mission not found")
-    if workflow.status!="completed": run_local_workflow(db,workflow); db.commit()
+    if workflow.status!="completed":
+        run_local_workflow(db,workflow)
+        if workflow.status == "completed":
+            emit_activity_event(db, owner_id=principal["user_id"], source="companion", activity_type="planning",
+                                action="mission_completed", outcome="completed",
+                                evidence_ref=f"mission:{workflow.id}",
+                                idempotency_key=f"mission:{workflow.id}:completed")
+        db.commit()
     return {"id":workflow.id,"status":workflow.status,"result":workflow.result}
 
 @app.get("/api/v1/missions/{mission_id}")
-def mission_detail(mission_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
-    workflow=db.get(Workflow,mission_id)
+def mission_detail(mission_id:int,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    workflow=db.scalar(select(Workflow).where(Workflow.id==mission_id,Workflow.owner_id==principal["user_id"]))
     if not workflow: raise HTTPException(404,"Mission not found")
     steps=db.scalars(select(WorkflowStep).where(WorkflowStep.workflow_id==mission_id).order_by(WorkflowStep.sequence)).all()
     return {"id":workflow.id,"title":workflow.title,"objective":workflow.objective,"status":workflow.status,
@@ -334,8 +345,8 @@ def mission_detail(mission_id:int,db:Session=Depends(get_db),_=Depends(require_l
                       "status":step.status,"output":step.output} for step in steps]}
 
 @app.get("/api/v1/missions")
-def list_missions(db:Session=Depends(get_db),_=Depends(require_local_access)):
-    rows=db.scalars(select(Workflow).order_by(Workflow.created_at.desc()).limit(100)).all()
+def list_missions(db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    rows=db.scalars(select(Workflow).where(Workflow.owner_id==principal["user_id"]).order_by(Workflow.created_at.desc()).limit(100)).all()
     return [{"id":r.id,"title":r.title,"objective":r.objective,"status":r.status,"plan":r.plan,"result":r.result} for r in rows]
 
 @app.get("/api/v1/academy/paths")
