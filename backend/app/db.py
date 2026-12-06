@@ -16,7 +16,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 # Once a request is authenticated, owned rows are visible only to that principal.
 @event.listens_for(SessionLocal, "do_orm_execute")
 def _scope_owned_resources(execute_state):
-    if not execute_state.is_select:
+    if not (execute_state.is_select or execute_state.is_update or execute_state.is_delete):
         return
     principal_id = execute_state.session.info.get("principal_id")
     if not principal_id:
