@@ -1,6 +1,6 @@
 """FastAPI composition root for Companion OS."""
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import asyncio
 import json
 from urllib.parse import urlencode
@@ -11,7 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 from app.middleware import RequestSizeLimitMiddleware
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.config import settings
@@ -19,10 +19,10 @@ from app.db import engine, get_db, SessionLocal, SHARED_RESOURCE_TYPES
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
 from pathlib import Path
-from app.models import Resource, Conversation, Message, Memory, Workflow, WorkflowStep, PaymentWebhookEvent
+from app.models import Resource, Conversation, Message, Memory, Workflow, WorkflowStep, PaymentWebhookEvent, Notification, RateLimitBucket, SecurityAuditEvent, BusinessLedgerEntry
 from app.schemas import ResourceCreate, ResourceUpdate, ChatRequest, MemoryCreate, MemoryUpdate, MissionRequest, AcademyStageEvidence, AcademyAssessmentRequest, AcademyProjectSubmission, AcademyProjectReview, SandboxRunRequest, TutorFeedbackRequest, GitHubPublishRequest, RazorpayOrderRequest, RazorpayVerifyRequest, RazorpaySubscriptionRequest, RazorpaySubscriptionCancelRequest, RazorpayRefundRequest, ChallengeAssessmentRequest
 from app.catalog import RESOURCE_TYPES, STARTER_COURSES, STARTER_CHALLENGES, AGENTS
-from app.security import require_local_access, reject_secret_fields, SlidingWindowRateLimiter, validate_production_settings
+from app.security import require_local_access, reject_secret_fields, SlidingWindowRateLimiter, validate_production_settings, consume_shared_rate_limit
 from app.services import make_chat_reply, generate_lesson, generate_daily_items, build_mission_plan, model_mission_plan, run_local_workflow, calculate_analytics, utc_iso, retrieve_memories, adaptive_tutor_feedback, model_tutor_feedback, model_chat_reply
 from app.analytics import growth_insights
 from app.intelligence import technology_intelligence
@@ -42,8 +42,13 @@ from app.intelligence_hub import router as intelligence_hub_router
 from app.daily_os_intelligence import router as daily_os_intelligence_router, emit_activity_event
 from app.daily_os_ml import router as daily_os_ml_router
 from app.auth_routes import router as auth_router
+from app.business_intelligence import router as business_router
+from app.personal_analytics import router as personal_analytics_router
+from app.proactive import router as proactive_router
+from app.security_ops import router as security_ops_router
 import logging
 import uuid
+import hashlib
 
 def serialize(row):
     return {"id":row.id,"type":row.resource_type,"title":row.title,"status":row.status,"payload":row.payload,"created_at":row.created_at.isoformat() if row.created_at else None,"updated_at":row.updated_at.isoformat() if row.updated_at else None}
@@ -65,35 +70,66 @@ def seed_data(db: Session):
     db.commit()
 
 logger = logging.getLogger("companion.scheduler")
+security_logger = logging.getLogger("companion.security")
 
 async def scheduler_loop():
-    # Retention is a daily maintenance task, not a per-reminder polling task.
-    last_retention_date = None
+    # All private work is performed under one explicit tenant context at a time.
+    last_maintenance_date = None
     while True:
         try:
             with SessionLocal() as db:
                 now_dt = datetime.now(timezone.utc)
-                if last_retention_date != now_dt.date():
+                if last_maintenance_date != now_dt.date():
                     from app.daily_os_intelligence import purge_expired_activity_events
                     purge_expired_activity_events(db, now=now_dt)
-                    last_retention_date = now_dt.date()
-                now=now_dt.isoformat()
-                # Process reminders in an explicit principal context. Never run a
-                # background query over every user's private resources at once.
+                    db.execute(delete(RateLimitBucket).where(RateLimitBucket.window_started_at < now_dt - timedelta(days=2)))
+                    last_maintenance_date = now_dt.date()
+                    db.commit()
                 from app.models import UserIdentity
-                principals=db.scalars(select(UserIdentity).where(UserIdentity.is_active.is_(True))).all()
+                principals = db.scalars(select(UserIdentity).where(UserIdentity.is_active.is_(True))).all()
                 for identity in principals:
                     db.info["principal_id"] = identity.id
-                    reminders=db.scalars(select(Resource).where(Resource.resource_type=="reminder",Resource.status=="active")).all()
+                    reminders = db.scalars(select(Resource).where(Resource.resource_type == "reminder", Resource.status == "active")).all()
                     for reminder in reminders:
-                        if reminder.payload.get("due_at") and reminder.payload["due_at"]<=now and not reminder.payload.get("notified"):
-                            db.add(Resource(owner_id=identity.id,resource_type="notification",title=reminder.title,payload={"message":reminder.payload.get("message",reminder.title),"created_at":now}))
-                            reminder.payload={**reminder.payload,"notified":True}
+                        if reminder.payload.get("notified") or not reminder.payload.get("due_at"):
+                            continue
+                        try:
+                            due_at = datetime.fromisoformat(str(reminder.payload["due_at"]).replace("Z", "+00:00"))
+                            if due_at.tzinfo is None:
+                                due_at = due_at.replace(tzinfo=timezone.utc)
+                        except (TypeError, ValueError):
+                            security_logger.warning("Skipping malformed reminder due_at for resource %s", reminder.id)
+                            continue
+                        due_at = due_at.astimezone(timezone.utc)
+                        if due_at > now_dt:
+                            continue
+                        event_key = "reminder:" + str(reminder.id) + ":" + due_at.isoformat()
+                        existing = db.scalar(select(Notification).where(Notification.event_key == event_key))
+                        if not existing:
+                            try:
+                                with db.begin_nested():
+                                    db.add(Notification(owner_id=identity.id, event_key=event_key, category="reminder",
+                                        title=reminder.title[:180], message=str(reminder.payload.get("message", reminder.title))[:1000],
+                                        status="delivered", scheduled_at=due_at, delivered_at=now_dt, attempts=1))
+                                    db.flush()
+                            except IntegrityError:
+                                pass
+                        reminder.payload = {**reminder.payload, "notified": True, "notified_at": now_dt.isoformat()}
+                    due_notifications = db.scalars(select(Notification).where(Notification.status == "scheduled", Notification.scheduled_at <= now_dt)).all()
+                    for notification in due_notifications:
+                        notification.status = "delivered"
+                        notification.delivered_at = now_dt
+                        notification.attempts += 1
+                        notification.last_error = None
                     db.commit()
-                db.info.pop("principal_id", None)
+                    db.info.pop("principal_id", None)
         except Exception:
-            logger.exception("Reminder scheduler iteration failed")
-        await asyncio.sleep(max(15,settings.scheduler_interval_seconds))
+            logger.exception("Proactive scheduler iteration failed")
+            try:
+                db.info.pop("principal_id", None)
+            except Exception:
+                pass
+        await asyncio.sleep(max(15, settings.scheduler_interval_seconds))
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -142,10 +178,14 @@ app.include_router(intelligence_hub_router)
 app.include_router(daily_os_intelligence_router)
 app.include_router(daily_os_ml_router)
 app.include_router(auth_router)
+app.include_router(business_router)
+app.include_router(personal_analytics_router)
+app.include_router(proactive_router)
+app.include_router(security_ops_router)
 app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
 app.add_middleware(RequestSizeLimitMiddleware,max_bytes=settings.max_request_bytes,upload_max_bytes=settings.max_upload_bytes,media_upload_max_bytes=settings.max_media_upload_bytes)
 
-MANAGED_RESOURCE_TYPES={"task","content_draft","knowledge_document","knowledge_quiz","incident_session","media_job","agent_tool_execution","workspace","learning_path","skill","academy_project","integration_secret","oauth_state","payment_event","webhook_event","skill_refresh","agent_plan","course","lesson","lesson_progress","learner_profile","learner_goal","activity_event","daily_recommendation","character_asset"}
+MANAGED_RESOURCE_TYPES={"task","content_draft","knowledge_document","knowledge_quiz","incident_session","media_job","agent_tool_execution","workspace","learning_path","skill","academy_project","integration_secret","oauth_state","payment_event","webhook_event","skill_refresh","agent_plan","course","lesson","lesson_progress","learner_profile","learner_goal","activity_event","daily_recommendation","character_asset","business_invoice"}
 if settings.environment.lower()=="production":
     app.add_middleware(HTTPSRedirectMiddleware)
     app.add_middleware(TrustedHostMiddleware,allowed_hosts=settings.allowed_hosts)
@@ -167,9 +207,17 @@ async def security_boundary_middleware(request: Request, call_next):
                 return JSONResponse({"detail": "Request body exceeds configured size limit."}, status_code=413)
         except ValueError:
             return JSONResponse({"detail": "Invalid Content-Length header."}, status_code=400)
-    if request.url.path != "/health":
-        client = request.client.host if request.client else "unknown"
-        if not _rate_limiter.allow(client):
+    client = request.client.host if request.client else "unknown"
+    if request.url.path not in {"/health", "/ready"}:
+        try:
+            if settings.environment.lower() == "production":
+                allowed = consume_shared_rate_limit(client, settings.rate_limit_requests, settings.rate_limit_window_seconds)
+            else:
+                allowed = _rate_limiter.allow(client)
+        except Exception:
+            security_logger.exception("Shared rate limiter is unavailable")
+            return JSONResponse({"detail": "Request protection is temporarily unavailable."}, status_code=503)
+        if not allowed:
             return JSONResponse({"detail": "Rate limit exceeded. Retry later."}, status_code=429, headers={"Retry-After": str(settings.rate_limit_window_seconds)})
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
@@ -183,10 +231,32 @@ async def security_boundary_middleware(request: Request, call_next):
     response.headers["Pragma"] = "no-cache"
     if settings.environment.lower() == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.url.path.startswith("/api/v1/"):
+        try:
+            with SessionLocal() as audit_db:
+                audit_db.add(SecurityAuditEvent(owner_id=getattr(request.state, "principal_id", None),
+                    request_id=request_id, method=request.method, route=request.url.path[:180],
+                    status_code=response.status_code, client_fingerprint=hashlib.sha256(client.encode("utf-8")).hexdigest(),
+                    created_at=datetime.now(timezone.utc)))
+                audit_db.commit()
+        except IntegrityError:
+            security_logger.warning("Duplicate request ID suppressed in security audit log")
+        except Exception:
+            security_logger.exception("Unable to persist security audit event")
     return response
 
 @app.get("/health")
 def health(): return {"status":"ok","app":settings.app_name,"timestamp":utc_iso()}
+
+@app.get("/ready")
+def ready():
+    try:
+        with engine.connect() as connection:
+            connection.exec_driver_sql("SELECT 1")
+            revision = connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one_or_none()
+        return {"status":"ready","database":"ok","migration_revision":revision}
+    except Exception:
+        return JSONResponse({"status":"not_ready","database":"unavailable"}, status_code=503)
 
 @app.get("/api/v1/status")
 def status(_=Depends(require_local_access)):
@@ -604,6 +674,12 @@ async def razorpay_webhook(request:Request,db:Session=Depends(get_db)):
     if payment_row and event_type in {"payment.captured","order.paid"} and amount_matches:
         payment_row.payload={**payment_row.payload,"payment_id":payment_id or payment_row.payload.get("payment_id"),"payment_status":"paid","webhook_verified":True,"webhook_event_id":event_id,"verified_at":utc_iso()}
         payment_row.status="completed"
+        if payment_row.owner_id and payment_id:
+            ledger = db.scalar(select(BusinessLedgerEntry).where(BusinessLedgerEntry.source == "razorpay", BusinessLedgerEntry.external_ref == payment_id))
+            if not ledger:
+                db.add(BusinessLedgerEntry(owner_id=payment_row.owner_id, entry_type="income", amount_minor=int(entity["amount"]),
+                    currency="INR", category="payment", description=payment_row.title[:240], source="razorpay",
+                    external_ref=payment_id, occurred_at=datetime.now(timezone.utc)))
     elif payment_row and event_type in {"payment.captured","order.paid"}:
         payment_row.payload={**payment_row.payload,"payment_id":payment_id,"payment_status":"amount_mismatch","webhook_verified":True,"webhook_event_id":event_id}
         payment_row.status="review_required"
@@ -648,6 +724,12 @@ async def razorpay_webhook(request:Request,db:Session=Depends(get_db)):
                 refund_row.payload={**refund_row.payload,"refunds":refund_records,"refunded_amount":refunded,"processed_refund_ids":[*processed_ids,refund_id],
                     "payment_status":refund_status,"last_refund_status":"processed"}
                 refund_row.status=refund_status
+                if refund_row.owner_id:
+                    ledger = db.scalar(select(BusinessLedgerEntry).where(BusinessLedgerEntry.source == "razorpay_refund", BusinessLedgerEntry.external_ref == refund_id))
+                    if not ledger:
+                        db.add(BusinessLedgerEntry(owner_id=refund_row.owner_id, entry_type="refund", amount_minor=int(refund_entity.get("amount", 0)),
+                            currency="INR", category="refund", description="Refund " + str(refund_id), source="razorpay_refund",
+                            external_ref=refund_id, occurred_at=datetime.now(timezone.utc)))
     elif refund_row and event_type=="refund.failed":
         refund_records=[{**item,"status":"failed"} if item.get("refund_id")==refund_id else item for item in refund_row.payload.get("refunds",[])]
         refund_row.payload={**refund_row.payload,"refunds":refund_records,"last_refund_status":"failed","last_refund_id":refund_id}
