@@ -93,6 +93,8 @@ def build_profile(db: Session, refresh_after_days: int = 30) -> dict[str, Any]:
         domain = str(payload.get("domain", "")).casefold()
         track_id = DOMAIN_TRACKS.get(domain, domain or "general")
         stages = payload.get("stages", {})
+        if not isinstance(stages, dict):
+            stages = {}
         completed_stages = sum(1 for value in stages.values() if value)
         stage_progress = round(completed_stages / 7 * 100)
         problem_id = payload.get("assessment_problem_id")
@@ -117,19 +119,20 @@ def build_profile(db: Session, refresh_after_days: int = 30) -> dict[str, Any]:
 
         title_key = skill.title.casefold()
         matching_evidence = verified_by_skill.get(title_key, [])
-        approved_submission = (payload.get("submission") or {}).get("review_status") == "approved"
+        submission = payload.get("submission") or {}
+        approved_submission = isinstance(submission, dict) and submission.get("review_status") == "approved"
         project_score = None
         if approved_submission:
-            submission = payload.get("submission") or {}
             try:
-                raw_project_score = float(submission.get("score", 5))
-                if __import__("math").isfinite(raw_project_score):
+                raw_project_score = float(submission.get("score"))
+                if __import__("math").isfinite(raw_project_score) and 0 <= raw_project_score <= 5:
                     project_score = _bounded_score(raw_project_score / 5 * 100)
             except (TypeError, ValueError, OverflowError):
                 project_score = None
             if project_score is not None:
                 last_verified = max(filter(None, [last_verified, _date(submission.get("reviewed_at"))]), default=None)
                 evidence_kinds.append("reviewed practical project")
+        approved_submission = approved_submission and project_score is not None
         elif matching_evidence:
             evidence_kinds.append("verified portfolio evidence")
             evidence_dates = [_date(item.payload.get("verified_at")) or _date(item.created_at) for item in matching_evidence]
