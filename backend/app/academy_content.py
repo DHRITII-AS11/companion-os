@@ -198,18 +198,28 @@ def create_lesson(course_id: int, body: LessonCreate, db: Session = Depends(get_
 
 @router.post("/{course_id}/lessons/reorder")
 def reorder_lessons(course_id: int, body: LessonReorder, db: Session = Depends(get_db), _=Depends(require_local_access)):
-    course_row(db, course_id)
+    course = course_row(db, course_id)
     lessons = lessons_for(db, course_id)
-    current_ids = {item.id for item in lessons}
+    shared_lessons = [item for item in lessons if item.owner_id is None]
+    personal_lessons = [item for item in lessons if item.owner_id is not None]
+    reorderable = personal_lessons if shared_lessons else lessons
+    current_ids = {item.id for item in reorderable}
     if len(body.lesson_ids) != len(set(body.lesson_ids)) or set(body.lesson_ids) != current_ids:
+        if shared_lessons:
+            raise HTTPException(409, "Shared catalogue lessons cannot be reordered; provide every personal lesson exactly once.")
         raise HTTPException(422, "lesson_ids must contain every course lesson exactly once")
-    by_id = {item.id: item for item in lessons}
+    by_id = {item.id: item for item in reorderable}
     stamp = now()
-    for order, lesson_id in enumerate(body.lesson_ids):
+    # Preserve the immutable shared sequence; personal additions follow it.
+    start_order = max((int(item.payload.get("order", -1)) for item in shared_lessons), default=-1) + 1
+    for offset, lesson_id in enumerate(body.lesson_ids):
         row = by_id[lesson_id]
-        row.payload = {**row.payload, "order": order, "updated_at": stamp}
+        row.payload = {**row.payload, "order": start_order + offset, "updated_at": stamp}
+    if course.owner_id is not None:
+        course.payload = {**course.payload, "updated_at": stamp}
     db.commit()
-    return {"course_id": course_id, "lesson_ids": body.lesson_ids, "lessons": [lesson_view(by_id[item]) for item in body.lesson_ids]}
+    ordered = sorted(lessons_for(db, course_id), key=lambda item: (int(item.payload.get("order", 0)), item.id))
+    return {"course_id": course_id, "lesson_ids": body.lesson_ids, "lessons": [lesson_view(item) for item in ordered]}
 
 
 @router.get("/{course_id}/lessons/{lesson_id}")
