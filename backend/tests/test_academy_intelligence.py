@@ -76,8 +76,8 @@ def test_adaptive_recommendations_prioritize_failed_evidence_with_explanation():
     try:
         seed_academy(db)
         skills = db.query(Resource).filter_by(resource_type="skill").all()
-        target = skills[0]
-        untouched = skills[1]
+        target = next(skill for skill in skills if skill.payload.get("assessment_problem_id"))
+        untouched = next(skill for skill in skills if skill.id != target.id)
         db.add(Resource(
             resource_type="engineering_attempt",
             title="Latest failed challenge",
