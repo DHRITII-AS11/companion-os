@@ -443,11 +443,17 @@ def synthesize_speech(text: str, character: dict[str, Any], language: str | None
     espeak_bin = shutil.which("espeak-ng") or shutil.which("espeak")
     used_engine = "browser"
     warning = None
+    piper_available = bool(piper_model and shutil.which(piper_bin))
+    espeak_available = bool(espeak_bin)
+    if engine == "piper" and not piper_available:
+        warning = "Piper was explicitly selected but COMPANION_PIPER_MODEL or the Piper executable is unavailable; browser speech fallback will be used."
+    elif engine == "espeak" and not espeak_available:
+        warning = "eSpeak was explicitly selected but no eSpeak executable is installed; browser speech fallback will be used."
     try:
-        if engine in {"piper", "auto"} and piper_model and shutil.which(piper_bin):
+        if engine in {"piper", "auto"} and piper_available:
             subprocess.run([piper_bin, "--model", piper_model, "--output_file", str(wav_path)], input=text.encode("utf-8"), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=90, check=True)
             used_engine = "piper"
-        elif engine in {"espeak", "auto"} and espeak_bin:
+        elif engine in {"espeak", "auto"} and espeak_available:
             voice_name = str(voice.get("voice_id") or ("hi" if language.startswith("hi") else "en"))
             speed = max(80, min(350, int(175 * float(voice.get("speed", 1.0)))))
             pitch = max(0, min(99, int(50 * float(voice.get("pitch", 1.0)))))
