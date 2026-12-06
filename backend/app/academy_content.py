@@ -12,6 +12,7 @@ from app.catalog import STARTER_COURSES
 from app.security import require_local_access
 from app.daily_os_intelligence import emit_activity_event
 from app.teaching_strategy import fallback_teaching_plan, teaching_contract_prompt
+from app.academy_curriculum import course_blueprint
 
 router = APIRouter(prefix="/api/v1/academy/courses", tags=["Academy Course Repository"])
 
@@ -726,12 +727,31 @@ def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require
             db.add(course)
             db.flush()
             courses_seeded += 1
+        blueprint = course_blueprint(title, modules)
+        course.payload = {
+            **course.payload,
+            "curriculum": blueprint,
+            "prerequisites": blueprint["prerequisites"],
+            "target_outcome": blueprint["target_outcome"],
+            "progression_model": blueprint["progression_model"],
+            "curriculum_version": blueprint["curriculum_version"],
+            "updated_at": now(),
+        }
         existing_lessons = lessons_for(db, course.id)
         existing_titles = {item.title.casefold() for item in existing_lessons}
         for index, module_title in enumerate(modules):
             if module_title.casefold() in existing_titles:
                 continue
             lesson_data = _curated_lesson(title, module_title, index)
+            lab = blueprint["labs"][index]
+            lesson_data.update({
+                "prerequisites": list(dict.fromkeys([*lesson_data.get("prerequisites", []), *blueprint["prerequisites"]])),
+                "engineering_lab": lab,
+                "project_ladder": blueprint["project_ladder"],
+                "capability_outcome": f"Demonstrate: {module_title}",
+                "assessment_evidence": ["independent solution", "edge-case explanation", "reviewed practical artifact"],
+                "curriculum_version": blueprint["curriculum_version"],
+            })
             chapter_order = index // 2
             chapter_title = ("Foundations" if chapter_order == 0 else
                              "Applied Engineering" if chapter_order == 1 else
