@@ -130,3 +130,108 @@ def test_character_audio_and_alignment_assets_are_tenant_scoped(monkeypatch):
             alignment_path.unlink()
         if alignment_dir.exists():
             alignment_dir.rmdir()
+
+
+
+def test_every_api_route_has_an_explicit_authentication_boundary():
+    from fastapi.routing import APIRoute
+    from app.security import require_local_access
+
+    public_security_boundaries = {
+        ("/api/v1/auth/principals", "POST"),  # checks the master provisioning credential itself
+        ("/api/v1/integrations/github/callback", "GET"),  # one-time signed OAuth state
+        ("/api/v1/integrations/{provider}/callback", "GET"),  # one-time signed OAuth state
+        ("/api/v1/payments/razorpay/webhook", "POST"),  # provider HMAC signature
+    }
+
+    def dependency_calls(dependant):
+        calls = {item.call for item in dependant.dependencies}
+        for item in dependant.dependencies:
+            calls.update(dependency_calls(item))
+        return calls
+
+    missing = []
+    for route in app.routes:
+        if not isinstance(route, APIRoute) or not route.path.startswith("/api/v1/"):
+            continue
+        for method in route.methods or set():
+            if method in {"HEAD", "OPTIONS"}:
+                continue
+            if (route.path, method) in public_security_boundaries:
+                continue
+            if require_local_access not in dependency_calls(route.dependant):
+                missing.append(f"{method} {route.path}")
+    assert missing == [], f"API routes missing principal authentication: {missing}"
+
+
+def test_oauth_callback_persists_credentials_only_for_initiating_principal(monkeypatch):
+    from urllib.parse import urlparse, parse_qs
+    from cryptography.fernet import Fernet
+    import app.integrations as integrations
+
+    class FakeResponse:
+        def __init__(self, payload=None, headers=None):
+            self._payload = payload or {}
+            self.headers = headers or {}
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return self._payload
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    monkeypatch.setattr(settings, "github_client_id", "github-client")
+    monkeypatch.setattr(settings, "github_client_secret", "github-secret")
+    monkeypatch.setattr(settings, "github_redirect_uri", "https://api.example.test/api/v1/integrations/github/callback")
+    monkeypatch.setattr(settings, "github_success_url", "https://app.example.test/?connected=github")
+    monkeypatch.setattr(settings, "oauth_state_secret", "O" * 48)
+    monkeypatch.setattr(settings, "token_encryption_key", Fernet.generate_key().decode())
+    _seed_principals()
+    alpha_token = issue_principal_token("stage-alpha")
+    beta_token = issue_principal_token("stage-beta")
+
+    monkeypatch.setattr(integrations.httpx, "post", lambda *args, **kwargs: FakeResponse({
+        "access_token": "alpha-github-access-token", "scope": "read:user repo", "token_type": "bearer"
+    }))
+    monkeypatch.setattr(integrations.httpx, "get", lambda *args, **kwargs: FakeResponse({"login": "alpha-github"}))
+
+    with TestClient(app) as client:
+        connect = client.get("/api/v1/integrations/github/connect",
+                             headers={"Authorization": f"Bearer {alpha_token}"})
+        assert connect.status_code == 200
+        state = parse_qs(urlparse(connect.json()["authorization_url"]).query)["state"][0]
+
+        # OAuth provider redirects do not carry the Companion bearer token.
+        callback = client.get("/api/v1/integrations/github/callback",
+                              params={"code": "provider-code", "state": state},
+                              follow_redirects=False)
+        assert callback.status_code == 303
+
+        alpha_status = client.get("/api/v1/integrations/github/status",
+                                  headers={"Authorization": f"Bearer {alpha_token}"})
+        beta_status = client.get("/api/v1/integrations/github/status",
+                                 headers={"Authorization": f"Bearer {beta_token}"})
+        assert alpha_status.status_code == beta_status.status_code == 200
+        assert alpha_status.json()["connected"] is True
+        assert alpha_status.json()["account"] == "alpha-github"
+        assert beta_status.json()["connected"] is False
+
+
+def test_principal_provisioning_requires_master_credential(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    body = {"handle": "new-learner", "display_name": "New Learner"}
+    with TestClient(app) as client:
+        assert client.post("/api/v1/auth/principals", json=body).status_code == 403
+        assert client.post("/api/v1/auth/principals", json=body,
+                           headers={"Authorization": "Bearer wrong"}).status_code == 403
+        created = client.post("/api/v1/auth/principals", json=body,
+                              headers={"Authorization": f"Bearer {'M' * 48}"})
+        assert created.status_code == 201
+        result = created.json()
+        assert result["user_id"] and result["access_token"]
+        status = client.get("/api/v1/status",
+                            headers={"Authorization": f"Bearer {result['access_token']}"})
+        assert status.status_code == 200
