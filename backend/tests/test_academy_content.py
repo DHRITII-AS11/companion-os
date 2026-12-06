@@ -387,3 +387,37 @@ def test_security_teaching_profile_precedes_generic_authentication_api_keywords(
     profile = teaching_profile("Learn cybersecurity and authentication")
     assert profile["domain"] == "security"
     assert "trust boundary" in profile["method"].lower()
+
+
+
+def test_academy_file_evidence_upload_is_owner_scoped_and_records_analysis(monkeypatch):
+    import app.llm as llm
+    monkeypatch.setattr(llm, "model_is_configured", lambda: False)
+    with TestClient(app) as client:
+        seeded = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        assert seeded.status_code == 200
+        courses = client.get("/api/v1/academy/courses").json()
+        course = next(item for item in courses if item["title"] == "Backend Engineering & API Development")
+        lessons = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"]
+        from app.academy_practice import build_practice_sheet
+        sheet = build_practice_sheet(lessons[0], course["title"])
+        task_id = sheet["homework"][0]["id"]
+        response = client.post("/api/v1/academy/evidence/submit",
+            data={"course_id": str(course["id"]), "lesson_id": str(lessons[0]["id"]), "homework_id": task_id},
+            files={"file": ("solution.txt", b"Here is my implementation reasoning and evidence for the assignment.", "text/plain")})
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["review_status"] == "pending"
+        assert payload["filename"] == "solution.txt"
+        assert payload["analysis"]["status"] == "awaiting_model"
+        mine = client.get("/api/v1/academy/evidence/mine")
+        assert mine.status_code == 200
+        assert any(item["id"] == payload["id"] for item in mine.json())
+
+
+def test_academy_reviewer_queue_is_disabled_without_allowlist(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "academy_reviewer_ids", "")
+    with TestClient(app) as client:
+        response = client.get("/api/v1/academy/evidence/review-queue")
+        assert response.status_code == 403
