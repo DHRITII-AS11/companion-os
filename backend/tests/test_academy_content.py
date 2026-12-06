@@ -291,3 +291,38 @@ def test_curated_lessons_include_concept_specific_teaching_fields():
         assert lesson["worked_example"]
         assert lesson["common_misconceptions"]
         assert lesson["concept_check"]
+
+
+def test_practice_sheet_generates_twisted_mcqs_written_work_and_industry_homework():
+    from app.academy_practice import build_practice_sheet, score_mcqs
+
+    lesson = {
+        "title": "API rate limiting",
+        "teaching_domain": "backend_api",
+        "precise_explanation": "Rate limiting constrains request volume per identity or resource over a defined interval to protect availability and fairness.",
+        "common_misconceptions": ["Rate limiting is only needed after a service is attacked."],
+        "transfer_example": "Choose limits for a multi-tenant SaaS API where premium and free customers have different quotas.",
+        "engineering_scenario": "A startup's public API is overloaded by one integration partner.",
+        "engineering_lab": {"objective": "Implement a token bucket limiter.", "deliverable": "Code, tests and load observations."},
+    }
+    sheet = build_practice_sheet(lesson, "Backend API Engineering")
+    assert len(sheet["mcqs"]) >= 4
+    assert all(question["type"] == "mcq" and len(question["options"]) == 4 for question in sheet["mcqs"])
+    assert len(sheet["written_questions"]) >= 2
+    assert len(sheet["homework"]) >= 3
+    assert any("startup" in task["brief"].lower() for task in sheet["homework"])
+    answers = {question["id"]: question["correct_option"] for question in sheet["mcqs"]}
+    result = score_mcqs(sheet, answers)
+    assert result["score"] == result["total"]
+    assert result["percentage"] == 100
+
+
+def test_practice_sheet_is_repeatable_and_scores_wrong_answers():
+    from app.academy_practice import build_practice_sheet, score_mcqs
+
+    lesson = {"title": "Binary search", "teaching_domain": "algorithms", "explanation": "A search method."}
+    first = build_practice_sheet(lesson, "Algorithms")
+    second = build_practice_sheet(lesson, "Algorithms")
+    assert first == second
+    answers = {question["id"]: "z" for question in first["mcqs"]}
+    assert score_mcqs(first, answers)["score"] == 0
