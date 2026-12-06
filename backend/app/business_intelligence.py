@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db import get_db
@@ -201,3 +201,76 @@ def transition_invoice(invoice_id: int, body: InvoiceTransition, db: Session = D
     row.payload = {**row.payload, "status_changed_at": utc_now().isoformat()}
     db.commit()
     return {"id": row.id, "status": row.status, "idempotent": False}
+
+
+USAGE_METRICS = {"workspaces_total", "tasks_per_month", "creator_drafts_per_month"}
+
+
+class UsageLimitsInput(BaseModel):
+    limits: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("limits")
+    @classmethod
+    def validate_limits(cls, value):
+        if set(value) - USAGE_METRICS:
+            raise ValueError("Only workspaces_total, tasks_per_month and creator_drafts_per_month limits are supported")
+        if any(type(limit) is not int or limit < 0 or limit > 1_000_000 for limit in value.values()):
+            raise ValueError("Usage limits must be whole numbers between 0 and 1,000,000")
+        return value
+
+
+def _usage_snapshot(db: Session):
+    current = utc_now()
+    month_start = current.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    used = {
+        "workspaces_total": int(db.scalar(select(func.count(Resource.id)).where(
+            Resource.resource_type == "workspace", Resource.status != "archived")) or 0),
+        "tasks_per_month": int(db.scalar(select(func.count(Resource.id)).where(
+            Resource.resource_type == "task", Resource.created_at >= month_start)) or 0),
+        "creator_drafts_per_month": int(db.scalar(select(func.count(Resource.id)).where(
+            Resource.resource_type == "content_draft", Resource.created_at >= month_start)) or 0),
+    }
+    subscriptions = db.scalars(select(Resource).where(
+        Resource.resource_type == "payment_subscription", Resource.status == "active")
+        .order_by(Resource.updated_at.desc())).all()
+    subscription = subscriptions[0] if subscriptions else None
+    limits = (subscription.payload or {}).get("usage_limits", {}) if subscription else {}
+    usage = {}
+    for metric, count in used.items():
+        limit = limits.get(metric)
+        usage[metric] = {"used": count, "limit": limit,
+                         "remaining": max(0, int(limit) - count) if limit is not None else None,
+                         "exceeded": bool(limit is not None and count >= int(limit))}
+    return {"period_start": month_start.isoformat(), "subscription_id": (subscription.payload or {}).get("subscription_id") if subscription else None,
+            "usage": usage, "limits": limits}
+
+
+def enforce_usage_limit(db: Session, metric: str):
+    if metric not in USAGE_METRICS:
+        raise ValueError("Unknown usage metric")
+    snapshot = _usage_snapshot(db)
+    item = snapshot["usage"][metric]
+    if item["limit"] is not None and item["used"] >= int(item["limit"]):
+        raise HTTPException(429, detail={"code": "plan_usage_limit", "metric": metric,
+            "used": item["used"], "limit": item["limit"],
+            "message": "The active subscription limit has been reached."})
+
+
+@router.get("/usage")
+def business_usage(db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    return _usage_snapshot(db)
+
+
+@router.put("/subscriptions/{subscription_id}/usage-limits")
+def update_subscription_usage_limits(subscription_id: str, body: UsageLimitsInput,
+                                     db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    row = db.scalar(select(Resource).where(Resource.resource_type == "payment_subscription"))
+    # Resource owner scoping is applied by the request session; compare provider ID
+    # only after tenant filtering so one tenant cannot edit another tenant's limits.
+    rows = db.scalars(select(Resource).where(Resource.resource_type == "payment_subscription")).all()
+    row = next((item for item in rows if item.payload.get("subscription_id") == subscription_id), None)
+    if row is None:
+        raise HTTPException(404, "Subscription not found.")
+    row.payload = {**row.payload, "usage_limits": body.limits}
+    db.commit()
+    return {"subscription_id": subscription_id, "usage_limits": body.limits}
