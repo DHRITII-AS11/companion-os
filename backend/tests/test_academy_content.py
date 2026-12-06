@@ -384,7 +384,7 @@ def test_practice_sheet_endpoint_does_not_leak_answer_keys_before_submission():
         sheet = client.get(f"/api/v1/academy/courses/{course['id']}/lessons/{lesson['id']}/practice-sheet")
         assert sheet.status_code == 200, sheet.text
         assert sheet.json()["mcqs"]
-        assert all("correct_option" not in question and "explanation" not in question for question in sheet.json()["mcqs"])
+        assert all("correct_option" not in question and "explanation" not in question and "option_rationales" not in question for question in sheet.json()["mcqs"])
 
 
 
