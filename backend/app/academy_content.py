@@ -431,6 +431,8 @@ def _clean_generated_lessons(raw_lessons: Any, goal: str, level: str, count: int
 def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     """Generate a learner-owned, goal-driven course; model output is schema-checked with a deterministic fallback."""
     goal = body.goal.strip()
+    if len(goal) < 8:
+        raise HTTPException(422, "Learning goal must contain at least eight non-whitespace characters")
     source = None
     source_context = ""
     source_refs: list[dict[str, Any]] = []
