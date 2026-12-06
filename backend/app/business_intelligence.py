@@ -132,7 +132,8 @@ def business_summary(db: Session = Depends(get_db), principal=Depends(require_lo
     trailing_start = utc_now() - timedelta(days=30)
     recurring_30d = defaultdict(int)
     for row in entries:
-        if row.source == "razorpay_subscription" and row.entry_type == "income" and row.occurred_at >= trailing_start:
+        occurred = row.occurred_at if row.occurred_at.tzinfo else row.occurred_at.replace(tzinfo=timezone.utc)
+        if row.source == "razorpay_subscription" and row.entry_type == "income" and occurred >= trailing_start:
             recurring_30d[row.currency] += row.amount_minor
     return {
         "subscriptions": {"tracked_count": len(subscriptions), "active_count": len(active_subscriptions),
