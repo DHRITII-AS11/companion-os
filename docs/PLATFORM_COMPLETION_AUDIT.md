@@ -31,8 +31,8 @@ At commit `37eb451d262d3553b2406d69adc36343a6e21758`:
 
 ### P2 — Engineering, projects and agents
 
-- [ ] Run the sandbox against real Docker runtimes and verify CPU, memory, process, filesystem, network and wall-clock limits; mocked tests alone are insufficient for a release claim.
-- [ ] Verify C, Python, JavaScript and SQL execution/assessment paths end-to-end, including compiler/runtime absence and malicious-input rejection.
+- [x] Add live CI execution for Python, C and JavaScript Docker containers; verify non-root UID, read-only submitted source, disabled Python network and real compiler/runtime output.\n- [ ] Complete target-machine verification of CPU, memory, process, wall-clock/kill cleanup, image provenance and production worker isolation; CI does not replace this.
+- [x] Add live CI coverage for C, Python and JavaScript execution; SQL read-only authorizer and mutation rejection are covered by backend tests.\n- [ ] Add explicit live negative tests for missing compiler/runtime images, malicious source and sandbox timeout cleanup.
 - [ ] Validate Project Forge artifact editing, multi-file execution, test-result persistence, evidence lineage and partial GitHub publish recovery.
 - [ ] Validate agent plan approval, step checkpointing, cancellation, retry and recovery. Durable distributed workers/leases remain a separate infrastructure capability; do not describe in-process work as distributed autonomous execution.
 - [ ] Verify interactive workspace adapters in a real browser and test iframe/preview isolation.
