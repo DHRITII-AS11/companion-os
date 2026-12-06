@@ -104,8 +104,13 @@ async def submit(course_id:int=Form(...),lesson_id:int=Form(...),homework_id:str
     return {"id":row.id,"status":row.status,"review_status":"pending","filename":filename,"analysis":{k:v for k,v in analysis.items() if k!="extracted_text"},"message":"Evidence stored. Automated analysis is preliminary; instructor review remains pending."}
 @router.get("/mine")
 def mine(db:Session=Depends(get_db),principal=Depends(require_local_access)):
-    rows=db.scalars(select(Resource).where(Resource.resource_type=="academy_homework_evidence",Resource.owner_id==principal["user_id"]).order_by(Resource.created_at.desc()).limit(100)).all()
-    return [{"id":r.id,"title":r.title,"status":r.status,"review_status":r.payload.get("review_status"),"analysis":{k:v for k,v in r.payload.get("analysis",{}).items() if k!="extracted_text"},"review":r.payload.get("review")} for r in rows]
+    rows=db.scalars(select(Resource).where(Resource.resource_type.in_(("academy_homework_evidence","academy_assessment_submission")),Resource.owner_id==principal["user_id"]).order_by(Resource.created_at.desc()).limit(100)).all()
+    return [{"id":r.id,"title":r.title,"status":r.status,"submission_type":r.resource_type,
+             "review_status":r.payload.get("review_status"),
+             "analysis":{k:v for k,v in r.payload.get("analysis",{}).items() if k!="extracted_text"},
+             "review":r.payload.get("review"),"written_answers":r.payload.get("written_answers",{}),
+             "homework_submissions":r.payload.get("homework_submissions",{}),
+             "mcq_score":r.payload.get("mcq"),"submitted_at":r.payload.get("submitted_at")} for r in rows]
 @router.get("/review-queue")
 def queue(db:Session=Depends(get_db),principal=Depends(require_local_access)):
     reviewer(principal)
