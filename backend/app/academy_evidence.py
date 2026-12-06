@@ -39,6 +39,37 @@ def valid_signature(ext, raw):
     return True
 
 
+def normalize_analysis_result(result: Any) -> dict[str, Any]:
+    """Reject malformed model judgements and bound every returned rubric field."""
+    if not isinstance(result, dict):
+        return {"status": "analysis_unavailable", "message": "The evaluator returned an invalid result; instructor review is required."}
+    judgement = result.get("judgement")
+    if judgement not in {"meets", "partially_meets", "does_not_meet", "insufficient_evidence"}:
+        return {"status": "analysis_unavailable", "message": "The evaluator did not return a valid rubric judgement; instructor review is required."}
+    raw_scores = result.get("dimension_scores", {})
+    if not isinstance(raw_scores, dict):
+        return {"status": "analysis_unavailable", "message": "The evaluator returned invalid rubric dimensions; instructor review is required."}
+    scores = {}
+    for key, value in list(raw_scores.items())[:20]:
+        if type(value) is not int or value < 0 or value > 4:
+            return {"status": "analysis_unavailable", "message": "The evaluator returned out-of-range rubric scores; instructor review is required."}
+        scores[str(key)[:80]] = value
+    confidence = result.get("confidence")
+    if not isinstance(confidence, (int, float)) or isinstance(confidence, bool) or not 0 <= confidence <= 1:
+        return {"status": "analysis_unavailable", "message": "The evaluator did not return valid confidence; instructor review is required."}
+    def strings(name):
+        value = result.get(name, [])
+        if not isinstance(value, list):
+            return []
+        return [str(item).strip()[:1200] for item in value[:20] if str(item).strip()]
+    return {"status": "analysed", "result": {
+        "judgement": judgement, "dimension_scores": scores,
+        "evidence_quotes": strings("evidence_quotes"), "strengths": strings("strengths"),
+        "gaps": strings("gaps"), "confidence": float(confidence),
+        "next_steps": strings("next_steps"),
+    }}
+
+
 def _text_analysis(text: str, prompt: str) -> dict[str, Any]:
     """Evaluate extracted transcript/document text with explicit provenance."""
     if not model_is_configured():
@@ -46,7 +77,7 @@ def _text_analysis(text: str, prompt: str) -> dict[str, Any]:
     result = complete_json(
         "You are a supportive but exacting engineering instructor. Evaluate only supplied evidence against the rubric. Return JSON: judgement (meets/partially_meets/does_not_meet/insufficient_evidence), dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Never claim tests ran without proof.",
         prompt + "\n\nSUBMITTED EVIDENCE:\n" + text[:24000], max_tokens=1400)
-    return {"status": "analysed", "result": result}
+    return normalize_analysis_result(result)
 
 
 def analyze(ext,mime,raw,filename,prompt):
@@ -59,7 +90,8 @@ def analyze(ext,mime,raw,filename,prompt):
     elif ext in {".png",".jpg",".jpeg",".webp",".gif"}:
         if not model_is_configured(): return {"status":"awaiting_model","message":"Image stored; configure a vision-capable provider for analysis."}
         from app.llm import complete_vision_json
-        return {"status":"analysed","result":complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence, strengths, gaps, confidence (0-1), next_steps. Do not infer unseen work.",prompt,mime,raw)}
+        result=complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Do not infer unseen work.",prompt,mime,raw)
+        return normalize_analysis_result(result)
     elif ext in {".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac"}:
         if not model_is_configured(): return {"status": "awaiting_model", "message": "Audio stored; configure a speech-capable provider for transcription."}
         import httpx
@@ -98,8 +130,11 @@ def analyze(ext,mime,raw,filename,prompt):
             if not frames: return {"status": "awaiting_video_analyzer", "message": "Video stored; ffmpeg is required for sampled-frame analysis."}
             if not model_is_configured(): return {"status": "awaiting_model", "sampled_frames": len(frames), "message": "Video frames sampled; configure a vision-capable provider."}
             from app.llm import complete_vision_json
-            result = complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence, strengths, gaps, confidence (0-1), next_steps. Do not infer events between sampled frames.", prompt + f" Video represented by {len(frames)} sampled frames.", "image/jpeg", frames[0], extra_images=frames[1:])
-            return {"status": "analysed", "result": result, "sampled_frames": len(frames), "limitations": "Sparse frame sampling only; audio and unsampled moments were not assessed."}
+            result = complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Do not infer events between sampled frames.", prompt + f" Video represented by {len(frames)} sampled frames.", "image/jpeg", frames[0], extra_images=frames[1:])
+            evaluated=normalize_analysis_result(result)
+            evaluated["sampled_frames"] = len(frames)
+            evaluated["limitations"] = "Sparse frame sampling only; audio and unsampled moments were not assessed."
+            return evaluated
     else: raise HTTPException(415,"Unsupported evidence format.")
     if not model_is_configured(): return {"status":"awaiting_model","extracted_text":text[:30000],"message":"Text extracted; configure an AI provider for rubric-based evaluation."}
     evaluated=_text_analysis(text,prompt)
