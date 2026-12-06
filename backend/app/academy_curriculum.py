@@ -5,7 +5,7 @@ has already been executed or independently assessed.
 """
 from __future__ import annotations
 import re
-from app.academy_graph import validate_concept_graph
+from app.academy_graph import validate_concept_graph, derive_concept_dependencies
 
 CURRICULUM_VERSION = "2026.12.1"
 
@@ -80,25 +80,21 @@ def course_blueprint(course_title: str, modules: list[str]) -> dict:
         chapter_order = start // 2
         chapters.append({"title": chapter_names[min(chapter_order, len(chapter_names)-1)], "order": chapter_order, "lesson_titles": chunk,
                          "outcomes": [f"Explain and apply {module}." for module in chunk]})
-    concepts = [
-        {"id": re.sub(r"[^a-z0-9]+", "-", module.casefold()).strip("-") or f"concept-{index+1}",
-         "title": module, "order": index, "domain_id": domain}
-        for index, module in enumerate(modules)
-    ]
-    # Until a domain expert supplies semantic prerequisite edges, the catalogue
-    # sequence is an explicit provisional dependency, never a hidden assumption.
-    dependencies = [
-        {"prerequisite": concepts[index-1]["id"], "dependent": concepts[index]["id"],
-         "source": "catalogue-sequence-default", "confidence": "provisional"}
-        for index in range(1, len(concepts))
-    ]
+    concepts = []
+    used_ids: dict[str, int] = {}
+    for index, module in enumerate(modules):
+        base_id = re.sub(r'[^a-z0-9]+', '-', module.casefold()).strip('-') or f'concept-{index+1}'
+        used_ids[base_id] = used_ids.get(base_id, 0) + 1
+        concept_id = base_id if used_ids[base_id] == 1 else f'{base_id}-{used_ids[base_id]}'
+        concepts.append({'id': concept_id, 'title': module, 'order': index, 'domain_id': domain})
+    dependencies = derive_concept_dependencies(modules)
     graph_validation = validate_concept_graph(concepts, dependencies)
     return {
         "curriculum_version": CURRICULUM_VERSION,
         "curriculum_status": "structured-blueprint",
         "concept_graph": {"concepts": concepts, "dependencies": dependencies,
                           "validation": graph_validation,
-                          "dependency_semantics": "Provisional sequence edges; replace with reviewed concept-level prerequisites before claiming semantic mastery."},
+                          "dependency_semantics": "Curated rules infer selected concept dependencies when matching lessons exist; otherwise sequence fallback is provisional. Review all edges before using them as mastery gates."},
         "teaching_domain": domain,
         "target_outcome": outcome,
         "prerequisites": prerequisites,
