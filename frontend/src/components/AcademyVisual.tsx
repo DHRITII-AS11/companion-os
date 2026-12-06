@@ -1,5 +1,3 @@
-import React from "react";
-
 type Props={cue?:string;alt?:string;domain?:string};
 export default function AcademyVisual({cue="",alt="",domain=""}:Props){
  const text=(domain+" "+cue).toLowerCase();
