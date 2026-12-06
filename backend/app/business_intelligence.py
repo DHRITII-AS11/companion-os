@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import BusinessLedgerEntry, Resource
@@ -94,7 +95,7 @@ def create_ledger_entry(body: LedgerEntryInput, db: Session = Depends(get_db), p
     db.add(row)
     try:
         db.commit()
-    except Exception:
+    except IntegrityError:
         db.rollback()
         existing = db.scalar(select(BusinessLedgerEntry).where(
             BusinessLedgerEntry.source == "manual",
