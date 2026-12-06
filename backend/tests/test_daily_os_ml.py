@@ -58,3 +58,12 @@ def test_model_training_uses_chronological_holdout_and_erasure_removes_model():
     assert client.get("/api/v1/daily-os/model/evaluation").json()["trained"] is False
     with SessionLocal() as db:
         assert db.scalars(select(Resource).where(Resource.resource_type == "daily_os_model")).all() == []
+
+
+def test_model_training_is_blocked_without_explicit_consent():
+    disabled = client.put("/api/v1/daily-os/consent", json={
+        "analytics_enabled": False, "retention_days": 365, "policy_version": "test",
+    })
+    assert disabled.status_code == 200
+    trained = client.post("/api/v1/daily-os/model/train")
+    assert trained.status_code == 403
