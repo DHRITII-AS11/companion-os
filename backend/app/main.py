@@ -61,8 +61,6 @@ def seed_data(db: Session):
     for platform in ["YouTube","Instagram","LinkedIn","GitHub","Google"]:
         if ("integration", platform) not in existing:
             db.add(Resource(resource_type="integration",title=platform,payload={"platform":platform,"status":"not_connected","credential_state":"not_configured","capabilities":["draft","schedule","sync"]}))
-    if not any(kind == "workspace" for kind, _ in existing):
-        db.add(Resource(resource_type="workspace",title="Personal Engineering HQ",payload={"template":"engineering","sections":["Today","Learning","Projects","Career","Creator"]}))
     db.commit()
 
 logger = logging.getLogger("companion.scheduler")
@@ -108,8 +106,12 @@ async def lifespan(app: FastAPI):
         # Academy paths and skill progress are learner-owned records. Seed the
         # legacy local principal explicitly; provisioning seeds every new user.
         db.info["principal_id"] = "local"
-        seed_academy(db)
-        db.info.pop("principal_id", None)
+        try:
+            seed_academy(db)
+            from app.bootstrap import seed_personal_workspace
+            seed_personal_workspace(db, "local")
+        finally:
+            db.info.pop("principal_id", None)
         from app.character_studio.service import recover_interrupted_render_jobs
         recover_interrupted_render_jobs(db)
     task=asyncio.create_task(scheduler_loop()) if settings.scheduler_enabled else None
