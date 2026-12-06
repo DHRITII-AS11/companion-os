@@ -107,6 +107,8 @@ def _extract_office_or_notebook(ext: str, raw: bytes) -> str:
                             except (ValueError, IndexError): pass
                         if value: values.append(str(value))
                 return " | ".join(values)[:30000]
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(422, f"Office document could not be safely extracted ({type(exc).__name__}).")
     if ext == ".ipynb":
