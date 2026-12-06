@@ -1,0 +1,83 @@
+"""Owner-scoped Academy assignment evidence intake and instructor review."""
+from __future__ import annotations
+import base64, hashlib, mimetypes, os
+from datetime import datetime, timezone
+from typing import Any
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from app.config import settings
+from app.db import get_db
+from app.models import Resource
+from app.security import require_local_access
+from app.academy_content import course_row, lesson_row
+from app.academy_practice import build_practice_sheet
+from app.llm import model_is_configured, complete_json
+router=APIRouter(prefix="/api/v1/academy/evidence",tags=["Academy Assignment Evidence"])
+MAX_BYTES=12*1024*1024
+TYPES={".txt":"text/plain",".md":"text/markdown",".pdf":"application/pdf",".docx":"application/vnd.openxmlformats-officedocument.wordprocessingml.document",".py":"text/x-python",".js":"text/javascript",".ts":"text/typescript",".java":"text/x-java-source",".c":"text/x-c",".cpp":"text/x-c++",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".mp3":"audio/mpeg",".wav":"audio/wav",".m4a":"audio/mp4",".mp4":"video/mp4",".webm":"video/webm"}
+def stamp(): return datetime.now(timezone.utc).isoformat()
+def reviewer(principal):
+    allowed={x.strip() for x in settings.academy_reviewer_ids.split(",") if x.strip()}
+    if principal["user_id"] not in allowed: raise HTTPException(403,"Instructor review access is not configured.")
+def analyze(ext,mime,raw,filename,prompt):
+    if ext in {".txt",".md",".py",".js",".ts",".java",".c",".cpp"}:
+        try: text=raw.decode("utf-8-sig")
+        except UnicodeDecodeError: raise HTTPException(422,"Text/code evidence must be UTF-8.")
+    elif ext in {".pdf",".docx"}:
+        from app.knowledge_library import _extract
+        text,_=_extract(filename,raw)
+    elif ext in {".png",".jpg",".jpeg",".webp"}:
+        if not model_is_configured(): return {"status":"awaiting_model","message":"Image stored; configure a vision-capable provider for analysis."}
+        from app.llm import complete_vision_json
+        return {"status":"analysed","result":complete_vision_json("Evaluate only visible evidence against the assignment rubric. Return judgement, dimension_scores (0-4), evidence, strengths, gaps, confidence (0-1), next_steps. Do not infer unseen work.",prompt,mime,raw)}
+    elif ext in {".mp4",".webm",".mp3",".wav",".m4a"}:
+        return {"status":"awaiting_modality_adapter","message":"Media stored privately. Video/audio transcription and frame analysis adapter is not configured; no judgement is fabricated."}
+    else: raise HTTPException(415,"Unsupported evidence format.")
+    if not model_is_configured(): return {"status":"awaiting_model","extracted_text":text[:30000],"message":"Text extracted; configure an AI provider for rubric-based evaluation."}
+    result=complete_json("You are a supportive but exacting engineering instructor. Evaluate only submitted evidence against the rubric. Return JSON: judgement (meets/partially_meets/does_not_meet/insufficient_evidence), dimension_scores (0-4), evidence_quotes, strengths, gaps, confidence (0-1), next_steps. Never claim tests ran without proof.",prompt+"\n\nSUBMITTED EVIDENCE:\n"+text[:24000],max_tokens=1400)
+    return {"status":"analysed","result":result,"extracted_text":text[:30000]}
+@router.post("/submit")
+async def submit(course_id:int=Form(...),lesson_id:int=Form(...),homework_id:str=Form(...),file:UploadFile=File(...),db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    course=course_row(db,course_id); lesson=lesson_row(db,course_id,lesson_id)
+    task=next((x for x in build_practice_sheet(lesson.payload,course.title)["homework"] if x["id"]==homework_id),None)
+    if not task: raise HTTPException(404,"Homework task not found.")
+    raw=await file.read(MAX_BYTES+1)
+    if not raw: raise HTTPException(422,"Empty evidence file.")
+    if len(raw)>MAX_BYTES: raise HTTPException(413,"Evidence limit is 12 MB.")
+    filename=(file.filename or "evidence").replace("\\","/").split("/")[-1][:180]
+    ext=os.path.splitext(filename)[1].lower(); mime=(file.content_type or mimetypes.guess_type(filename)[0] or "").lower()
+    if ext not in TYPES or mime!=TYPES[ext]: raise HTTPException(415,"Unsupported file type or MIME mismatch.")
+    if ext==".pdf" and not raw.startswith(b"%PDF-"): raise HTTPException(415,"Invalid PDF signature.")
+    if ext in {".png"} and not raw.startswith(b"\x89PNG\r\n\x1a\n"): raise HTTPException(415,"Invalid PNG signature.")
+    if ext in {".jpg",".jpeg"} and not raw.startswith(b"\xff\xd8\xff"): raise HTTPException(415,"Invalid JPEG signature.")
+    rubric=task.get("acceptance_criteria",[])
+    prompt=f"Course: {course.title}. Lesson: {lesson.title}. Task: {task['title']}. Brief: {task['brief']}. Deliverable: {task['deliverable']}. Rubric: "+ " | ".join(rubric)
+    analysis=analyze(ext,mime,raw,filename,prompt)
+    row=Resource(resource_type="academy_homework_evidence",owner_id=principal["user_id"],title=task["title"]+" — "+filename,status=analysis["status"],payload={"course_id":course_id,"lesson_id":lesson_id,"homework_id":homework_id,"filename":filename,"mime_type":mime,"size_bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"blob_base64":base64.b64encode(raw).decode(),"rubric":rubric,"analysis":analysis,"review_status":"pending","review":None,"submitted_at":stamp()})
+    db.add(row);db.commit();db.refresh(row)
+    return {"id":row.id,"status":row.status,"review_status":"pending","filename":filename,"analysis":{k:v for k,v in analysis.items() if k!="extracted_text"},"message":"Evidence stored. Automated analysis is preliminary; instructor review remains pending."}
+@router.get("/mine")
+def mine(db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    rows=db.scalars(select(Resource).where(Resource.resource_type=="academy_homework_evidence",Resource.owner_id==principal["user_id"]).order_by(Resource.created_at.desc()).limit(100)).all()
+    return [{"id":r.id,"title":r.title,"status":r.status,"review_status":r.payload.get("review_status"),"analysis":{k:v for k,v in r.payload.get("analysis",{}).items() if k!="extracted_text"},"review":r.payload.get("review")} for r in rows]
+@router.get("/review-queue")
+def queue(db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    reviewer(principal)
+    rows=db.scalars(select(Resource).where(Resource.resource_type=="academy_homework_evidence",Resource.status!="reviewed").order_by(Resource.created_at.asc()).limit(100)).all()
+    return [{"id":r.id,"owner_id":r.owner_id,"title":r.title,"filename":r.payload.get("filename"),"mime_type":r.payload.get("mime_type"),"analysis":{k:v for k,v in r.payload.get("analysis",{}).items() if k!="extracted_text"},"submitted_at":r.payload.get("submitted_at")} for r in rows]
+class ReviewInput(BaseModel):
+    judgement:str=Field(pattern=r"^(meets|partially_meets|does_not_meet|insufficient_evidence)$")
+    dimension_scores:dict[str,int]=Field(default_factory=dict)
+    feedback:str=Field(min_length=20,max_length=6000)
+    next_steps:list[str]=Field(default_factory=list,max_length=20)
+@router.post("/{evidence_id}/review")
+def review(evidence_id:int,body:ReviewInput,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    reviewer(principal)
+    if any(type(v)is not int or v<0 or v>4 for v in body.dimension_scores.values()): raise HTTPException(422,"Rubric scores must be integers from 0 to 4.")
+    row=db.scalar(select(Resource).where(Resource.id==evidence_id,Resource.resource_type=="academy_homework_evidence"))
+    if row is None: raise HTTPException(404,"Evidence not found.")
+    row.payload={**row.payload,"review_status":"reviewed","review":{"reviewer_id":principal["user_id"],"judgement":body.judgement,"dimension_scores":body.dimension_scores,"feedback":body.feedback.strip(),"next_steps":body.next_steps,"reviewed_at":stamp()}}
+    row.status="reviewed";db.commit()
+    return {"id":row.id,"status":"reviewed","review":row.payload["review"]}
