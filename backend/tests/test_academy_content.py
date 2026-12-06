@@ -161,3 +161,22 @@ def test_goal_based_course_generation_can_ground_lessons_in_uploaded_material():
         assert course["source_references"]
         assert all(lesson["references"] for lesson in course["lessons"])
         assert all("document_id" in lesson["references"][0] for lesson in course["lessons"])
+
+
+def test_platform_course_catalog_materializes_shared_lessons_idempotently():
+    with TestClient(app) as client:
+        first = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        assert first.status_code == 200, first.text
+        result = first.json()
+        assert len(result["catalog"]) == 5
+        assert result["lessons_seeded"] >= 15
+        second = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        assert second.status_code == 200
+        assert second.json()["lessons_seeded"] == 0
+        courses = client.get("/api/v1/academy/courses")
+        assert courses.status_code == 200
+        curated = next(item for item in courses.json() if item["title"] == "Data Structures, Algorithms & Problem Solving")
+        detail = client.get(f"/api/v1/academy/courses/{curated['id']}")
+        assert detail.status_code == 200
+        assert len(detail.json()["lessons"]) >= 4
+        assert detail.json()["lessons"][0]["generated_by"] == "platform-course-catalog"
