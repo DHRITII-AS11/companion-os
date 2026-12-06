@@ -1,46 +1,65 @@
-# Companion OS — Hosted Launch
+# Companion OS — Free Hosted Launch
 
-This repository includes a Render Blueprint for a hosted API and installable web app.
+This deployment path uses Cloudflare Pages for the React frontend, Render Free for the FastAPI backend, and Neon PostgreSQL for persistent relational data.
 
-## What the Blueprint creates
+## Free-tier architecture and trade-offs
 
-- `companion-os-api`: FastAPI service, health-checked at `/ready`, with automatic deploys on commits. The Starter plan keeps the API continuously available instead of sleeping between requests.
-- `companion-os-app`: static React/Vite frontend with SPA routing and automatic deploys.
-- The API uses PostgreSQL; the database is intentionally supplied as a secret rather than created with an unreviewed billing choice.
+- **Cloudflare Pages:** hosts the static React/Vite frontend over HTTPS and can deploy from GitHub.
+- **Render Free:** hosts the FastAPI API. Free web services spin down after inactivity and may take about a minute to wake. This is a development/pilot deployment, not an always-on production service.
+- **Neon PostgreSQL:** supplies persistent PostgreSQL. Do not use Render's free PostgreSQL for durable data because its free database has a limited lifetime.
+- **GitHub Actions:** runs repository checks. Cloudflare Pages and Render can deploy from the selected branch after their Git integrations are configured.
 
-## One-time operator setup
+## 1. Connect Cloudflare Pages
 
-1. Push this branch/PR into the repository branch you intend to deploy, then open Render and create a **Blueprint** from the repository's `render.yaml`.
-2. When Render prompts for `DATABASE_URL`, provide a production PostgreSQL URL in SQLAlchemy format:
-   `postgresql+psycopg://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require`.
-   Use a managed PostgreSQL provider with TLS enabled. Do not use SQLite or a local database file.
-3. Confirm the API service uses the Starter plan. This is a paid always-on service; review the current price in Render before confirming. The static frontend is configured on the free plan.
-4. Confirm the generated values for `API_TOKEN`, `PRINCIPAL_TOKEN_SECRET`, `OAUTH_STATE_SECRET` and `TOKEN_ENCRYPTION_KEY`. Never copy them into the frontend or source control.
-5. Wait for both services to deploy. Check:
-   - `https://companion-os-api.onrender.com/health`
-   - `https://companion-os-api.onrender.com/ready`
-   - `https://companion-os-app.onrender.com`
-6. In the frontend Settings, provision a principal using the master `API_TOKEN` once, then use the returned principal access token for normal use. Do not use the master token as a browser session token.
-7. Verify a sign-in, a persisted record, reload, and sign-out before relying on the hosted instance.
+1. In Cloudflare Dashboard, open **Workers & Pages → Create → Pages → Connect to Git**.
+2. Select repository `DHRITII-AS11/companion-os`.
+3. Select deployment branch `deploy/hosted-launcher-render` for the initial pilot. Do not select `main`.
+4. Set the project root directory to `frontend`.
+5. Set build command to `npm ci && npm run build` and output directory to `dist`.
+6. Add build environment variable `VITE_API_BASE_URL` after the Render API URL exists (for example, `https://companion-os-api.onrender.com`).
+7. Save and deploy. Record the exact `*.pages.dev` hostname Cloudflare assigns.
 
-## Install the desktop icon
+## 2. Create persistent PostgreSQL on Neon
 
-After the HTTPS frontend is live:
+1. Create a Neon project in the region closest to the Render Singapore service, if available.
+2. Create/use a PostgreSQL database and copy its pooled or direct connection string with TLS enabled.
+3. Use SQLAlchemy/psycopg format: `postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require`.
+4. Keep this URL private. Add it only to the Render service environment as `DATABASE_URL`; never commit it or paste it into chat.
 
-1. Open `https://companion-os-app.onrender.com` in Chrome or Edge.
-2. Use the browser's **Install Companion OS** option (or menu → Apps → Install this site as an app).
-3. Pin the installed app to the Windows taskbar or Start menu, or create a desktop shortcut from the installed app entry.
+## 3. Create the Render backend from this Blueprint
 
-The installed app opens the hosted platform; it does not start local backend/frontend processes. It requires an internet connection. The service worker caches only the app shell; API data and authenticated actions remain online.
+1. In Render, create a **Blueprint** from this repository and select `deploy/hosted-launcher-render`.
+2. Review the service before applying. The API is configured on the **Free** plan.
+3. Supply `DATABASE_URL` and `CORS_ORIGINS` when prompted. Set `CORS_ORIGINS` to the exact Cloudflare Pages origin, e.g. `https://your-project.pages.dev` (no trailing slash).
+4. Keep generated values for `API_TOKEN`, `PRINCIPAL_TOKEN_SECRET`, `OAUTH_STATE_SECRET` and `TOKEN_ENCRYPTION_KEY` private.
+5. Wait for deployment and check `/health` and `/ready` on the Render service URL.
 
-## Continuous updates
+## 4. Connect frontend to API
 
-Both Render services are configured for deploy-on-commit. Once the Blueprint is connected to the intended deployment branch, each accepted commit triggers a new build/deploy. Keep production deploys behind passing GitHub Actions checks and use pull requests for changes. Database schema upgrades run before the API starts; verify `/ready` after each release.
+1. In Cloudflare Pages → project → Settings → Environment variables, set `VITE_API_BASE_URL` to the exact Render API origin.
+2. Trigger a new frontend deployment because Vite embeds this value at build time.
+3. Confirm API CORS allows the exact `pages.dev` origin and Render trusted hosts includes the Render API hostname.
 
-## Important release boundaries
+## 5. First-use validation
 
-- This Blueprint intentionally does not create a database or enable paid external services without operator approval. A TLS-enabled PostgreSQL URL is required at initial setup.
-- The API Starter plan is paid. The free API tier may sleep and therefore does not satisfy an always-on experience.
-- Docker-based Engineering Arena execution requires a Docker daemon and compatible host runtime. A standard hosted Python web service does not provide that capability automatically; sandbox execution must remain fail-closed until a dedicated isolated runner is deployed and verified.
-- OAuth, AI provider and Razorpay features remain disabled until their provider credentials and callback URLs are configured.
-- The hosted app is a personal OS deployment. Do not expose it publicly until the principal provisioning credential is stored securely and access is verified.
+- Load the frontend and confirm API connectivity.
+- Provision a principal using the master `API_TOKEN` once through the supported Settings flow; do not use the master token as a normal browser session token.
+- Sign in, create a record, reload, and confirm it persists in Neon.
+- Test sign-out and sign-in again.
+- Install the HTTPS frontend as a Windows app using Chrome/Edge → menu → **Install page as app** (wording may vary).
+
+## Continuous deployment
+
+- Cloudflare Pages deploys the configured GitHub branch on accepted commits.
+- Render Blueprint auto-deploys the API on commits to its connected branch.
+- GitHub Actions remains the quality gate; keep changes in pull requests and deploy only from the reviewed deployment branch.
+- PR #5 targets `integration/companion-os-predeploy`; this deployment branch remains separate until reviewed and merged by an authorized maintainer.
+
+## Release and operational boundaries
+
+- Free Render web services sleep when idle; first-request cold starts are expected. This does not provide an always-on experience.
+- Render Free has ephemeral local storage. User uploads and project artifacts must use durable object storage (e.g. Cloudflare R2) before relying on them.
+- The in-process scheduler is disabled because a sleeping free service cannot guarantee scheduled execution.
+- Docker-based Engineering Arena execution needs a dedicated isolated runner; it is not provided by this Render Python service.
+- OAuth, AI provider and payment integrations need real provider credentials and callback configuration.
+- This is a pilot deployment. Complete security review, backup/restore testing, all six end-to-end acceptance journeys, and an appropriate always-on hosting plan before production use.
