@@ -5,9 +5,9 @@ test("built application loads with accessible primary navigation", async ({ page
   await expect(page).toHaveTitle(/Companion OS/i);
   const navigation = page.getByRole("navigation");
   await expect(navigation).toBeVisible();
-  await expect(navigation.getByRole("button", { name: /Overview/ })).toBeVisible();
-  await expect(navigation.getByRole("button", { name: /Academy/ })).toBeVisible();
-  await expect(navigation.getByRole("button", { name: /Settings/ })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Overview" })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Academy" })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Settings" })).toBeVisible();
 });
 
 test("primary navigation changes the active destination", async ({ page }) => {
@@ -25,7 +25,7 @@ test("primary navigation changes the active destination", async ({ page }) => {
 test("growth goal creation persists through a browser reload", async ({ page }) => {
   const goalTitle = "Ship a tested learning dashboard";
   await page.goto("/");
-  await page.getByRole("navigation").getByRole("button", { name: /^Growth/ }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Growth" }).click();
   await page.getByPlaceholder("e.g. Finish DSA arrays and strings").fill(goalTitle);
   await page.getByRole("button", { name: /Save goal/ }).click();
   await expect(page.getByText(goalTitle)).toBeVisible();
