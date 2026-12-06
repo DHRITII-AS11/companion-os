@@ -21,6 +21,7 @@ class Resource(Base):
 class Conversation(Base):
     __tablename__ = "conversations"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(240), default="New conversation")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
@@ -39,6 +40,7 @@ class Message(Base):
 class Memory(Base):
     __tablename__ = "memories"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     category: Mapped[str] = mapped_column(String(48), index=True)
     content: Mapped[str] = mapped_column(Text)
     importance: Mapped[int] = mapped_column(Integer, default=3)
@@ -48,6 +50,7 @@ class Memory(Base):
 class Workflow(Base):
     __tablename__ = "workflows"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(240))
     objective: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), default="queued")
