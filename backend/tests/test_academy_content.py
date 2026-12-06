@@ -78,7 +78,9 @@ def test_academy_lesson_reordering_is_atomic_and_requires_complete_permutation()
         assert [(item["id"], item["order"]) for item in reordered.json()["lessons"]] == [(second["id"], 0), (first["id"], 1)]
 
 
-def test_goal_based_course_generation_creates_full_practical_curriculum():
+def test_goal_based_course_generation_creates_full_practical_curriculum(monkeypatch):
+    import app.llm as llm
+    monkeypatch.setattr(llm, "model_is_configured", lambda: False)
     with TestClient(app) as client:
         response = client.post("/api/v1/academy/courses/generate", json={
             "goal": "Become capable of building secure REST APIs",
