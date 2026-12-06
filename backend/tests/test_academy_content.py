@@ -212,6 +212,13 @@ def test_platform_course_catalog_materializes_shared_lessons_idempotently():
         assert len(detail.json()["lessons"]) >= 4
         assert detail.json()["chapter_count"] >= 2
         assert detail.json()["lessons"][0]["generated_by"] == "platform-course-catalog"
+        assert detail.json()["curriculum"]["curriculum_status"] == "structured-blueprint"
+        assert detail.json()["curriculum"]["prerequisites"]
+        assert detail.json()["curriculum"]["chapters"]
+        assert len(detail.json()["curriculum"]["labs"]) == len(detail.json()["lessons"])
+        assert len(detail.json()["curriculum"]["project_ladder"]) >= 3
+        assert detail.json()["lessons"][0]["engineering_lab"]["test_cases"]
+        assert detail.json()["lessons"][0]["assessment_evidence"]
         assert client.patch(f"/api/v1/academy/courses/{curated['id']}", json={"description": "tamper"}).status_code == 409
         lesson_id = detail.json()["lessons"][0]["id"]
         assert client.patch(f"/api/v1/academy/courses/{curated['id']}/lessons/{lesson_id}", json={"explanation": "This should not mutate shared catalogue content."}).status_code == 409
