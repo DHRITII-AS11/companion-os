@@ -565,3 +565,17 @@ def test_curriculum_infers_curated_http_api_authentication_dependencies():
     assert any(edge["prerequisite"] == "rest-api-design" and edge["dependent"] == "authentication-and-tokens" for edge in edges)
     assert all(edge["confidence"] == "inferred" for edge in edges)
     assert validate_concept_graph(concepts, edges)["valid"] is True
+
+
+
+def test_vocabulary_cards_cover_system_design_machine_learning_and_mathematics():
+    from app.teaching_strategy import vocabulary_cards
+
+    design = vocabulary_cards("System Design & Architecture", "Latency and throughput")
+    ml = vocabulary_cards("Machine Learning Foundations", "Training and inference")
+    math = vocabulary_cards("Calculus and Mathematics", "Derivatives")
+
+    assert any(item["term"] == "Latency" for item in design)
+    assert any(item["term"] == "Inference" for item in ml)
+    assert any(item["term"] == "Derivative" for item in math)
+    assert all(item["plain_language"] and item["technical_definition"] for item in design + ml + math)
