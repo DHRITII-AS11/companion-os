@@ -1,21 +1,5 @@
 import { test, expect } from "@playwright/test";
 
-test.beforeEach(async ({ page }) => {
-  // Keep the browser suite deterministic and focused on the real built UI.
-  // API contracts and persistence are exercised independently by backend tests.
-  await page.route("**/api/v1/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    let body: unknown = [];
-    if (path.endsWith("/analytics")) body = { resources: 0, conversations: 0, memories: 0, workflows: 0 };
-    if (path.endsWith("/implementation")) body = [];
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify(body),
-    });
-  });
-});
-
 test("built application loads with accessible primary navigation", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle(/Companion OS/i);
@@ -36,6 +20,19 @@ test("primary navigation changes the active destination", async ({ page }) => {
   await settings.click();
   await expect(settings).toHaveAttribute("aria-current", "page");
   await expect(academy).not.toHaveAttribute("aria-current", "page");
+});
+
+test("growth goal creation persists through a browser reload", async ({ page }) => {
+  const goalTitle = "Ship a tested learning dashboard";
+  await page.goto("/");
+  await page.getByRole("navigation").getByRole("button", { name: /^Growth/ }).click();
+  await page.getByPlaceholder("e.g. Finish DSA arrays and strings").fill(goalTitle);
+  await page.getByRole("button", { name: /Save goal/ }).click();
+  await expect(page.getByText(goalTitle)).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("navigation").getByRole("button", { name: /^Growth/ }).click();
+  await expect(page.getByText(goalTitle)).toBeVisible();
 });
 
 test("navigation is keyboard operable", async ({ page }) => {
