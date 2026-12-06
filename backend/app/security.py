@@ -164,6 +164,12 @@ def validate_production_settings(settings) -> None:
     max_request_bytes=getattr(settings,"max_request_bytes",0)
     if not (max_request_bytes >= 16384 and max_request_bytes <= 10_485_760):
         raise RuntimeError("Production MAX_REQUEST_BYTES must be between 16 KB and 10 MB.")
+    upload_bytes = getattr(settings, "max_upload_bytes", 0)
+    if not (16384 <= upload_bytes <= 52_428_800):
+        raise RuntimeError("Production MAX_UPLOAD_BYTES must be between 16 KB and 50 MB.")
+    token_ttl = getattr(settings, "principal_token_ttl_seconds", 0)
+    if not (60 <= token_ttl <= 2_592_000):
+        raise RuntimeError("Production PRINCIPAL_TOKEN_TTL_SECONDS must be between 60 seconds and 30 days.")
     media_upload_bytes = getattr(settings, "max_media_upload_bytes", 268_435_456)
     if not (16_777_216 <= media_upload_bytes <= 536_870_912):
         raise RuntimeError("Production MAX_MEDIA_UPLOAD_BYTES must be between 16 MB and 512 MB.")
