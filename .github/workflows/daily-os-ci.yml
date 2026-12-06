@@ -136,6 +136,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build frontend
         run: npm run build
+      - name: Verify isolated API remains reachable before browser tests
+        run: curl --fail --silent --show-error http://127.0.0.1:8000/health
       - name: Run real-browser acceptance smoke tests
         env:
           CI: "true"
