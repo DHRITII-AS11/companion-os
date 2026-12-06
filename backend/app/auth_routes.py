@@ -44,6 +44,8 @@ def provision_principal(body: PrincipalProvisionInput, authorization: str | None
     try:
         from app.academy import seed_academy
         seed_academy(db)
+        from app.bootstrap import seed_personal_workspace
+        seed_personal_workspace(db, identity.id)
     finally:
         db.info.pop("principal_id", None)
     token = issue_principal_token(identity.id)
