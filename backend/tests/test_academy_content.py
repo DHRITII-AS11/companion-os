@@ -512,7 +512,8 @@ def test_academy_performance_endpoint_compares_repeated_attempts():
         first = client.post(f"/api/v1/academy/courses/{course['id']}/lessons/{lesson['id']}/assessments",
             json={"mcq_answers": correct})
         assert first.status_code == 200, first.text
-        wrong = {key: "z" for key in correct}
+        full_sheet = __import__("app.academy_practice", fromlist=["build_practice_sheet"]).build_practice_sheet(lesson, course["title"])
+        wrong = {question["id"]: next(option["id"] for option in question["options"] if option["id"] != question["correct_option"]) for question in full_sheet["mcqs"]}
         second = client.post(f"/api/v1/academy/courses/{course['id']}/lessons/{lesson['id']}/assessments",
             json={"mcq_answers": wrong})
         assert second.status_code == 200, second.text
