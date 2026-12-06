@@ -197,7 +197,7 @@ def resolve_context_query(text: str, history: list[dict] | None = None) -> str:
     if not current or not history:
         return current
     normalized = current.casefold()
-    needs_context = len(current.split()) <= 8 or any(marker in normalized for marker in _FOLLOW_UP_MARKERS)
+    needs_context = len(current.split()) <= 8 or bool(re.search(r"\\b(?:and then|what about|how about|what next|next step|also|that one|it|this|those|them|there|why|how so|continue|go on)\\b", normalized))
     if not needs_context:
         return current
     previous_user = next((
