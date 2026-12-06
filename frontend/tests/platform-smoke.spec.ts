@@ -33,7 +33,20 @@ test("growth goal creation persists through a browser reload", async ({ page }) 
   await growth.scrollIntoViewIfNeeded();
   await growth.click();
   await page.getByPlaceholder("e.g. Finish DSA arrays and strings").fill(goalTitle);
+  const createResponse = page.waitForResponse((response) =>
+    response.url().includes("/api/v1/resources/goal") && response.request().method() === "POST",
+  );
+  const listResponse = page.waitForResponse((response) =>
+    response.url().includes("/api/v1/resources/goal") && response.request().method() === "GET",
+  );
   await page.getByRole("button", { name: /Save goal/ }).click();
+  const created = await createResponse;
+  const createBody = await created.text();
+  expect(created.ok(), `Goal creation failed: ${created.status()} ${createBody}`).toBeTruthy();
+  const listed = await listResponse;
+  const records = await listed.json();
+  expect(records.some((record: { title?: string }) => record.title === goalTitle), "Saved goal must be returned by the owner-scoped resource list").toBeTruthy();
+  await expect(page.getByRole("status")).toContainText("Goal saved.");
   await expect(page.getByText(goalTitle)).toBeVisible();
 
   await page.reload();
