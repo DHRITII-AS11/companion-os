@@ -3,7 +3,7 @@ import { api } from "../api";
 import { BookOpen, CheckCircle2, ChevronRight, Sparkles } from "lucide-react";
 
 type Lesson={id:number;title:string;order:number;objectives:string[];prerequisites:string[];explanation:string;examples:any[];practice_questions:any[];hints:string[];references:any[];difficulty:string;estimated_minutes:number;version:number;progress?:any;engineering_scenario?:string;solution_approach?:string;stage_content?:Record<string,{prompt:string;why:string}>};
-type Course={id:number;title:string;description:string;level:string;lesson_count:number;completed_lessons:number;progress_percent:number;lessons?:Lesson[];generation_mode?:string;learning_goal?:string;target_outcome?:string;source_references?:any[];learning_path?:{id:number;title:string;node_ids:number[]}};
+type Course={id:number;title:string;description:string;level:string;lesson_count:number;completed_lessons:number;progress_percent:number;lessons?:Lesson[];generation_mode?:string;generated_by?:string;learning_goal?:string;target_outcome?:string;source_references?:any[];learning_path?:{id:number;title:string;node_ids:number[]}};
 type Source={id:number;title:string};
 const stageOrder=["understand","visualize","explore","investigate","solve","practice","demonstrate"];
 export default function CourseLibrary({onNotice,onError}:{onNotice:(s:string)=>void;onError:(s:string)=>void}){
@@ -34,7 +34,7 @@ export default function CourseLibrary({onNotice,onError}:{onNotice:(s:string)=>v
     {!courses.length&&<p className="workflow-note">No learning journeys yet. Generate one from a skill goal or your uploaded study material.</p>}
    </section>
    <section className="surface-card course-content">
-    {course?<><div className="section-row"><div><div className="eyebrow">LEARNING JOURNEY · {course.level?.toUpperCase()}</div><h3>{course.title}</h3><p>{course.description}</p></div><span className="state">{course.generation_mode==="configured-model-structured-generation"?"AI GENERATED":"LOCAL SCAFFOLD"}</span></div>
+    {course?<><div className="section-row"><div><div className="eyebrow">LEARNING JOURNEY · {course.level?.toUpperCase()}</div><h3>{course.title}</h3><p>{course.description}</p></div><span className="state">{course.generation_mode==="configured-model-structured-generation"?"AI GENERATED":course.generated_by==="platform-course-catalog"?"CURATED CATALOG":"LOCAL SCAFFOLD"}</span></div>
      <div className="course-progress"><div className="section-row"><b>{course.progress_percent}% learning progress</b><span>{course.completed_lessons}/{course.lesson_count} lessons</span></div><i><em style={{width:`${course.progress_percent}%`}}/></i></div>
      {course.target_outcome&&<div className="lesson-detail-block"><b>Target capability</b><p>{course.target_outcome}</p></div>}
      <div className="course-lesson-list">{(course.lessons||[]).map((item,index)=><button className={`course-lesson-link ${lesson?.id===item.id?"selected":""}`} key={item.id} onClick={()=>{setLesson(item);setReflection("");}}><span><b>{String(index+1).padStart(2,"0")} · {item.title}</b><small>{item.difficulty} · {item.estimated_minutes} min · {item.objectives?.length||0} outcomes</small></span><span className={`state ${item.progress?.status==="completed"?"active":"pending"}`}>{item.progress?.status||"not started"}</span></button>)}</div>
