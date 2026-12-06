@@ -156,3 +156,10 @@ The lesson UI now includes a lightweight local SVG concept-flow library with acc
 The prerequisite graph now uses a small curated rule set for common dependencies (for example HTTP before REST API design, REST/API foundations before authentication, forward propagation/gradients before backpropagation, and networking/system design before distributed systems). Rules are labelled `inferred`, not expert-certified. If no curated relation can be resolved for a course, the engine retains provisional sequence edges. Duplicate concept titles receive stable unique IDs. Kahn topological validation still rejects cycles and unknown endpoints.
 
 The teaching strategy layer now supplies curated glossary cards for backend/API engineering, algorithms, operating systems, databases, security, deep learning, reverse engineering, automation, programming, system design, general machine learning, mathematics and web engineering. Model-authored lessons retain their generated definitions and are enriched with relevant curated terms when missing. These glossaries cover common domain vocabulary, not every possible technical term; a full terminology ontology and automated jargon-coverage audit remain outstanding.
+
+
+## 12. Multi-evidence skill progression
+
+The performance API now combines assessment submissions and reviewed homework evidence by course and lesson. It distinguishes MCQ-only evidence from written responses, text homework and file modalities. A lesson can be labelled `demonstrated_with_reviewed_evidence` only when at least two evidence types exist (including a non-MCQ artifact) and an instructor judgement is `meets`. Partial or unreviewed artefacts remain partial evidence. This is an evidence-strength rule, not a calibrated mastery probability or certification; the API explicitly returns `mastery_claim: false`.
+
+The model is intentionally conservative. It does not yet use delayed retention, cross-context transfer scoring, code execution/test telemetry, reviewer calibration or psychometric item-response models. Those are required before stronger mastery claims are defensible.
