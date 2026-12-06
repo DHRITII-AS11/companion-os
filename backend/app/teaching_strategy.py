@@ -85,6 +85,10 @@ def teaching_profile(goal: str, title: str = "") -> dict[str, Any]:
     text = f" {goal} {title} ".casefold()
     # Android spans app framework, ART, Binder, HAL and Linux; classify it before generic API keywords.
     # Security is a cross-cutting domain: classify it before API keywords such as authentication.
+    if any(term in text for term in ("database", "sql", "query plan", "b-tree", "relational schema", "database index")):
+        profile = next(item for item in _PROFILES if item[0] == "databases")
+        return {"domain": profile[0], "method": profile[2], "example_styles": profile[3],
+                "misconception_focus": profile[4], "concept_check_style": profile[5]}
     if any(term in text for term in ("security", "cyber", "cryptography", "authentication", "authorization", "vulnerability", "threat", "injection", "encryption")):
         profile = next(item for item in _PROFILES if item[0] == "security")
         return {"domain": profile[0], "method": profile[2], "example_styles": profile[3],
@@ -263,6 +267,8 @@ _TERM_PREREQUISITES = {
 def vocabulary_cards(goal: str, title: str, limit: int = 8) -> list[dict[str, Any]]:
     """Return plain-language definitions plus the prerequisite words needed to understand each term."""
     domain = teaching_profile(goal, title)["domain"]
+    domain = {"systems": "operating_systems", "mobile_android": "operating_systems",
+              "general": "programming", "web": "backend_api"}.get(domain, domain)
     bank = _VOCABULARY.get(domain) or _VOCABULARY.get("programming", [])
     text = (goal + " " + title).casefold()
     ranked = sorted(bank, key=lambda item: (0 if item[0].casefold() in text else 1, item[0]))
@@ -334,7 +340,9 @@ def audit_vocabulary_coverage(lesson: dict[str, Any]) -> dict[str, Any]:
     text = full_text.casefold()
     defined = {str(item.get("term", "")).casefold() for item in lesson.get("vocabulary", []) if isinstance(item, dict)}
     profile = teaching_profile(lesson.get("teaching_domain", ""), lesson.get("title", ""))
-    bank = _VOCABULARY.get(profile["domain"], _VOCABULARY.get("programming", []))
+    domain = {"systems": "operating_systems", "mobile_android": "operating_systems",
+              "general": "programming", "web": "backend_api"}.get(profile["domain"], profile["domain"])
+    bank = _VOCABULARY.get(domain, _VOCABULARY.get("programming", []))
     missing = [term for term, _plain, _technical, _why in bank
                if term.casefold() in text and term.casefold() not in defined]
     acronym_matches = sorted(set(re.findall(r"\b[A-Z][A-Z0-9]{1,7}\b", full_text)))
@@ -350,28 +358,6 @@ def audit_vocabulary_coverage(lesson: dict[str, Any]) -> dict[str, Any]:
     return {"complete": not missing and not unresolved_acronyms, "missing_known_terms": missing,
             "unresolved_acronyms": unresolved_acronyms, "acronym_explanations": acronym_cards,
             "notice": "This audit covers known domain glossary terms and acronym patterns; human review is still required for unfamiliar jargon."}
-
-
-
-def audit_vocabulary_coverage(lesson: dict[str, Any]) -> dict[str, Any]:
-    """Check whether known domain glossary terms used in lesson text are defined."""
-    import re
-    fields = [lesson.get("title", ""), lesson.get("explanation", ""),
-              lesson.get("precise_explanation", ""), lesson.get("mental_model", ""),
-              lesson.get("tradeoffs", ""), lesson.get("transfer_example", "")]
-    for key in ("step_by_step", "objectives", "examples", "practice_questions"):
-        value = lesson.get(key, [])
-        fields.extend(value if isinstance(value, list) else [])
-    text = " ".join(str(item) for item in fields).casefold()
-    defined = {str(item.get("term", "")).casefold() for item in lesson.get("vocabulary", []) if isinstance(item, dict)}
-    profile = teaching_profile(lesson.get("teaching_domain", ""), lesson.get("title", ""))
-    bank = _VOCABULARY.get(profile["domain"], _VOCABULARY.get("programming", []))
-    missing = [term for term, _plain, _technical, _why in bank
-               if term.casefold() in text and term.casefold() not in defined]
-    acronyms = sorted(set(re.findall(r"\b[A-Z][A-Z0-9]{1,7}\b", " ".join(str(item) for item in fields))))
-    return {"complete": not missing, "missing_known_terms": missing,
-            "unresolved_acronyms": acronyms,
-            "notice": "This audit checks the curated domain glossary only; it cannot prove that every unfamiliar phrase has been defined."}
 
 
 
