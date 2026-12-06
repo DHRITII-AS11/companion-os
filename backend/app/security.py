@@ -80,6 +80,9 @@ def require_local_access(authorization: str | None = Header(default=None), db: S
     identity = db.scalar(select(UserIdentity).where(UserIdentity.id == principal_id, UserIdentity.is_active.is_(True)))
     if identity is None:
         raise HTTPException(status_code=401, detail="Principal is inactive or unknown")
+    # The same request-scoped SQLAlchemy session is shared by FastAPI dependencies.
+    # This context drives ORM-level Resource read filtering and automatic ownership.
+    db.info["principal_id"] = identity.id
     return {"user_id": identity.id, "handle": identity.handle, "display_name": identity.display_name, "legacy_local": identity.id == "local"}
 
 def reject_secret_fields(value):
