@@ -105,7 +105,7 @@ def reject_secret_fields(value):
              "cookie", "sessioncookie", "apikey", "accesstoken", "refreshtoken",
              "idtoken", "clientsecret", "secret", "credential", "credentials",
              "privatekey", "signingkey", "encryptionkey"}
-    suffixes = ("password", "passwd", "secret", "credential", "apikey",
+    suffixes = ("password", "passwd", "secret", "credential", "token", "apikey",
                 "accesstoken", "refreshtoken", "idtoken", "privatekey",
                 "signingkey", "encryptionkey", "sessioncookie")
     if isinstance(value, dict):
