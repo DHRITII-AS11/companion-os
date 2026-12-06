@@ -181,7 +181,7 @@ Project sandbox execution supports safe relative paths so multi-file projects ca
 - `POST /api/v1/academy/knowledge/ask` — answer a question from selected documents using local retrieval and optional configured-model grounded generation. Model citations are accepted only when they match retrieved source chunks; without a model the answer is extractive.
 - `POST /api/v1/academy/knowledge/{id}/learning-path` — derive a prerequisite-ordered skill path from document headings or source excerpts.
 
-PDF/DOCX support is optional and requires `pip install -r backend/requirements-knowledge.txt`. Scanned PDFs without an OCR text layer are not OCR-processed by this adapter.
+PDF/DOCX support is optional and requires `pip install -r backend/requirements-knowledge.txt`. Scanned image pages can use the optional PyMuPDF/Pillow/pytesseract adapter plus the Tesseract system binary (`TESSERACT_CMD` and `TESSERACT_LANG` configure the binary/language). OCR is bounded to six image pages per upload, three seconds per page and three million rendered pixels per page; page-level extraction provenance is included in chunks and citations. If the OCR runtime is missing, the API returns an explicit 503 instead of silently indexing an empty document.
 
 - `POST /api/v1/academy/knowledge/{id}/quiz` — generate source-derived open-response questions using the configured model when available, otherwise deterministic templates tied to source chunks.
 - `GET /api/v1/academy/knowledge/quizzes`, `GET /quizzes/{id}`, `POST /quizzes/{id}/submit` — list, inspect and submit practice attempts. Answer keys are not returned to the learner. The fallback score is keyword-coverage advisory, not semantic grading or certification.
