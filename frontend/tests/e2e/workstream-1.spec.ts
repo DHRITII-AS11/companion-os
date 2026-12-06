@@ -17,6 +17,19 @@ async function mockApi(page, failingAnalytics = false) {
     else if (path.endsWith("/resources/workspace")) body = [{ id: 2, type: "workspace", title: "Companion OS", status: "active", payload: {} }];
     else if (path.endsWith("/resources/reminder")) body = [{ id: 3, type: "reminder", title: "Review acceptance tests", status: "active", payload: { due_at: "2026-12-06T18:00:00+05:30" } }];
     else if (path.endsWith("/resources/feed_item")) body = [{ id: 4, type: "feed_item", title: "Read API reliability notes", status: "active", payload: { category: "Engineering", estimated_minutes: 15, completed: false } }];
+    else if (path.endsWith("/daily-os/consent")) body = { analytics_enabled: false, retention_days: 365 };
+    else if (path.endsWith("/daily-os/profile")) body = { display_name: "", experience_level: "beginner", interests: [], preferred_learning_modes: ["practice"], available_minutes_per_day: 90, available_days: [0,1,2,3,4,5,6], constraints: [] };
+    else if (path.endsWith("/daily-os/learner-state")) body = { event_count: 0, active_days: 0, minutes_recorded: 0, data_quality: "no evidence", skills: {} };
+    else if (path.endsWith("/daily-os/activity?days=30&limit=100")) body = [];
+    else if (path.endsWith("/daily-os/schedule")) body = { items: [] };
+    else if (path.endsWith("/daily-os/model/evaluation")) body = { trained: false, reason: "No assessment data." };
+    else if (path.endsWith("/intelligence/context")) body = { generated_at: new Date().toISOString(), memories: [], work_items: [], recent_conversations: [], recent_workflows: [] };
+    else if (path.endsWith("/intelligence/knowledge-graph")) body = { nodes: [], edges: [] };
+    else if (path.endsWith("/intelligence/learning/adaptive-plan")) body = { plans: [] };
+    else if (path.endsWith("/intelligence/recommendations")) body = { recommendations: [] };
+    else if (path.endsWith("/intelligence/operations/health")) body = { status: "healthy", database: "connected", checks: {} };
+    else if (path.endsWith("/intelligence/agents/operations")) body = { plan_count: 0, tool_execution_count: 0, recent_failures: [], plan_status_counts: {} };
+    else if (path.endsWith("/productivity/workspaces")) body = [];
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
 }
@@ -130,4 +143,14 @@ test("API transport distinguishes caller cancellation from timeout", async ({ pa
     catch (error) { return error instanceof Error ? error.message : String(error); }
   });
   expect(message).toBe("Request cancelled.");
+});
+
+test("major workspace screens pass WCAG 2.1 A/AA axe checks", async ({ page }) => {
+  await mockApi(page);
+  for (const path of ["/#/daily-os", "/#/intelligence-hub", "/#/workspaces", "/#/agents"]) {
+    await page.goto(path);
+    await expect(page.locator("#main-content")).toBeVisible();
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(results.violations, `Accessibility violations on ${path}`).toEqual([]);
+  }
 });
