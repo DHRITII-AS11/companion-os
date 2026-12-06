@@ -10,10 +10,11 @@ import binascii
 import hashlib
 import json
 from datetime import datetime, timezone
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.db import get_db
-from app.models import UserIdentity
+from app.db import get_db, SessionLocal
+from app.models import UserIdentity, RateLimitBucket
 from app.config import settings
 
 def _b64encode(value: bytes) -> str:
@@ -227,3 +228,38 @@ def validate_production_settings(settings) -> None:
             Fernet(settings.token_encryption_key.encode())
         except Exception as exc:
             raise RuntimeError("TOKEN_ENCRYPTION_KEY must be a valid Fernet key.") from exc
+
+
+def consume_shared_rate_limit(client_key: str, limit: int, window_seconds: int, now: float | None = None) -> bool:
+    """Atomically consume a fixed-window counter shared by all app workers via the database."""
+    current = time.time() if now is None else now
+    window_start_epoch = int(current // window_seconds) * window_seconds
+    window_start = datetime.fromtimestamp(window_start_epoch, timezone.utc)
+    bucket_key = hashlib.sha256(f"{client_key}:{window_start_epoch}".encode()).hexdigest()
+    with SessionLocal() as db:
+        changed = db.execute(
+            update(RateLimitBucket)
+            .where(RateLimitBucket.bucket_key == bucket_key)
+            .values(request_count=RateLimitBucket.request_count + 1)
+        ).rowcount
+        if changed:
+            count = db.scalar(select(RateLimitBucket.request_count).where(RateLimitBucket.bucket_key == bucket_key))
+            db.commit()
+            return int(count or 0) <= limit
+        db.add(RateLimitBucket(bucket_key=bucket_key, request_count=1, window_started_at=window_start))
+        try:
+            db.commit()
+            return True
+        except IntegrityError:
+            # Another worker created the same bucket concurrently. Retry as an
+            # atomic increment rather than allowing both first requests through.
+            db.rollback()
+            db.execute(
+                update(RateLimitBucket)
+                .where(RateLimitBucket.bucket_key == bucket_key)
+                .values(request_count=RateLimitBucket.request_count + 1)
+            )
+            count = db.scalar(select(RateLimitBucket.request_count).where(RateLimitBucket.bucket_key == bucket_key))
+            db.commit()
+            return int(count or 0) <= limit
+
