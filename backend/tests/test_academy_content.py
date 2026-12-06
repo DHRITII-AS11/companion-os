@@ -102,6 +102,12 @@ def test_goal_based_course_generation_creates_full_practical_curriculum(monkeypa
         assert first["practice_questions"]
         assert first["progress"] is None
         assert course["progress_percent"] == 0
+        assert course["learning_path"]["id"]
+        path = client.get(f"/api/v1/academy/paths/{course['learning_path']['id']}")
+        assert path.status_code == 200
+        assert len(path.json()["nodes"]) == 6
+        assert path.json()["nodes"][0]["unlocked"] is True
+        assert all(node["status"] == "locked" for node in path.json()["nodes"][1:])
 
 
 def test_goal_based_course_generation_uses_configured_model_and_validates_shape(monkeypatch):
@@ -162,6 +168,8 @@ def test_goal_based_course_generation_can_ground_lessons_in_uploaded_material(mo
         assert response.status_code == 200, response.text
         course = response.json()
         assert course["source_document"]["id"] == source_id
+        generated_path = client.get(f"/api/v1/academy/paths/{course['learning_path']['id']}").json()
+        assert generated_path["source_document_id"] == source_id
         assert course["source_references"]
         assert all(lesson["references"] for lesson in course["lessons"])
         assert all("document_id" in lesson["references"][0] for lesson in course["lessons"])
