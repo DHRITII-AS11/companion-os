@@ -99,7 +99,7 @@ This guide covers common local-development and deployment failures. Never paste 
 cd backend
 PYTHONPATH=. python -m pytest -q
 python -m compileall -q app
-bash ../scripts/backup-postgres.sh --help  # inspect script usage before operating
+bash -n ../scripts/backup-postgres.sh ../scripts/restore-postgres.sh
 ```
 
 ```bash
