@@ -67,12 +67,16 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
         item=skill_evidence[key]
         mime=payload.get("mime_type","")
         modality=("image" if mime.startswith("image/") else "video" if mime.startswith("video/") else
-                  "audio" if mime.startswith("audio/") else "document" if mime in {"application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document"} else "code_or_text")
+                  "audio" if mime.startswith("audio/") else "document" if mime in {"application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.presentationml.presentation","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","application/rtf","text/csv","text/html","application/x-ipynb+json"} else "code_or_text")
         item["types"].add(modality)
         review=payload.get("review") or {}
         if review.get("judgement"):
             item["judgements"].append(review["judgement"])
             item["reviewed_artifacts"]+=1
+            dimensions=review.get("dimension_scores") or {}
+            if isinstance(dimensions,dict) and dimensions and all(type(value)is int and 0<=value<=4 for value in dimensions.values()):
+                item["reviewed_scores"].append({"score":round(sum(dimensions.values())/len(dimensions)/4*100,1),
+                    "dimensions":dimensions,"reviewed_at":review.get("reviewed_at"),"judgement":review["judgement"]})
     skill_model=[]
     for (course_id,lesson_id),item in skill_evidence.items():
         judgements=item["judgements"]
