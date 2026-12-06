@@ -16,7 +16,33 @@ if settings.database_url.startswith("sqlite"):
         # SQLite parses FK declarations but does not enforce them by default.
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+from sqlalchemy.orm import Session as SQLAlchemySession
+
+class PrincipalScopedSession(SQLAlchemySession):
+    """Prevent identity-map hits from bypassing tenant criteria after context changes.
+
+    Request sessions should have one principal. This defensive refresh also makes
+    internal sessions safe if a maintenance workflow deliberately changes context.
+    """
+    def get(self, entity, ident, **kwargs):
+        principal_id = self.info.get("principal_id")
+        if principal_id:
+            from app.models import (
+                Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
+                ActivityEvent, ActivityConsent, ActivityConsentHistory,
+            )
+            scoped_entities = {
+                Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
+                ActivityEvent, ActivityConsent, ActivityConsentHistory,
+            }
+            if entity in scoped_entities:
+                # Force a SELECT so do_orm_execute's principal criteria are applied;
+                # a cached object must never be returned across principal contexts.
+                kwargs["populate_existing"] = True
+        return super().get(entity, ident, **kwargs)
+
+
+SessionLocal = sessionmaker(bind=engine, class_=PrincipalScopedSession, autoflush=False, autocommit=False)
 
 # Only explicitly classified catalogue/feed resources may be shared. Unknown null-owner
 # resource types fail closed for authenticated principals.
