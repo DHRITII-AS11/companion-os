@@ -5,7 +5,7 @@ has already been executed or independently assessed.
 """
 from __future__ import annotations
 import re
-from app.academy_graph import validate_concept_graph, derive_concept_dependencies
+from app.academy_graph import build_course_graph
 
 CURRICULUM_VERSION = "2026.12.1"
 
@@ -80,15 +80,7 @@ def course_blueprint(course_title: str, modules: list[str]) -> dict:
         chapter_order = start // 2
         chapters.append({"title": chapter_names[min(chapter_order, len(chapter_names)-1)], "order": chapter_order, "lesson_titles": chunk,
                          "outcomes": [f"Explain and apply {module}." for module in chunk]})
-    concepts = []
-    used_ids: dict[str, int] = {}
-    for index, module in enumerate(modules):
-        base_id = re.sub(r'[^a-z0-9]+', '-', module.casefold()).strip('-') or f'concept-{index+1}'
-        used_ids[base_id] = used_ids.get(base_id, 0) + 1
-        concept_id = base_id if used_ids[base_id] == 1 else f'{base_id}-{used_ids[base_id]}'
-        concepts.append({'id': concept_id, 'title': module, 'order': index, 'domain_id': domain})
-    dependencies = derive_concept_dependencies(modules)
-    graph_validation = validate_concept_graph(concepts, dependencies)
+    graph = build_course_graph(modules, prerequisites)
     return {
         "curriculum_version": CURRICULUM_VERSION,
         "curriculum_status": "structured-blueprint",
