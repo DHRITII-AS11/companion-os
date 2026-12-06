@@ -1,7 +1,7 @@
 """Owner-scoped business ledger, invoice lifecycle and financial reporting."""
 from __future__ import annotations
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
@@ -127,7 +127,17 @@ def business_summary(db: Session = Depends(get_db), principal=Depends(require_lo
                 categories[(currency, row.category)] += row.amount_minor
     for target in [*totals.values(), *months.values()]:
         target["net_minor"] = target["income_minor"] - target["expense_minor"] - target["refund_minor"]
+    subscriptions = db.scalars(select(Resource).where(Resource.resource_type == "payment_subscription")).all()
+    active_subscriptions = [row for row in subscriptions if row.status == "active"]
+    trailing_start = utc_now() - timedelta(days=30)
+    recurring_30d = defaultdict(int)
+    for row in entries:
+        if row.source == "razorpay_subscription" and row.entry_type == "income" and row.occurred_at >= trailing_start:
+            recurring_30d[row.currency] += row.amount_minor
     return {
+        "subscriptions": {"tracked_count": len(subscriptions), "active_count": len(active_subscriptions),
+                          "trailing_30d_recurring_income": [{"currency": key, "amount_minor": value}
+                                                           for key, value in sorted(recurring_30d.items())]},
         "currencies": [{"currency": key, **value} for key, value in sorted(totals.items())],
         "monthly": [{"currency": key[0], "month": key[1], **value} for key, value in sorted(months.items())],
         "top_expense_categories": [{"currency": key[0], "category": key[1], "amount_minor": amount}
