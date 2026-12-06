@@ -33,8 +33,10 @@ def performance(db:Session=Depends(get_db),principal=Depends(require_local_acces
         courses[course_id].append((latest["score"],previous))
     course_trends=[]
     for course_id,values in courses.items():
-        current=sum(item[0] for item in values)/len(values)
-        previous_values=[item[1] for item in values if item[1] is not None]
+        comparable=[item for item in values if item[1] is not None]
+        current_values=[item[0] for item in comparable] if comparable else [item[0] for item in values]
+        current=sum(current_values)/len(current_values)
+        previous_values=[item[1] for item in comparable]
         previous=sum(previous_values)/len(previous_values) if previous_values else None
         course_trends.append({"course_id":course_id,"latest_average":round(current,1),
                               "previous_average":round(previous,1) if previous is not None else None,
