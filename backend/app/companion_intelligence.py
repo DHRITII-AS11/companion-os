@@ -138,6 +138,7 @@ def seed_companion_knowledge(db: Session) -> int:
         for row in db.scalars(
             select(Resource).where(Resource.resource_type == "knowledge_document")
         ).all()
+        if (row.payload or {}).get("source_status") == "curated-evergreen-internal-curriculum"
     }
     for document in PACK:
         title = document["title"]
