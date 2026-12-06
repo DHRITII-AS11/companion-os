@@ -51,7 +51,7 @@ All endpoints use `/api/v1/engineering-arena`:
 
 ## Secure execution
 
-C runs in `gcc:13-alpine`, Python in `python:3.12-alpine`, JavaScript in `node:22-alpine`. All Docker runners use no network, read-only source/root mounts, non-root UID, dropped Linux capabilities, no-new-privileges, process/memory/CPU limits, bounded output and short timeouts. The C container uses a restricted writable `/tmp` tmpfs for compiler output. No host execution fallback exists.
+C runs in `gcc:13.5.0-bookworm`, Python in `python:3.12-alpine`, JavaScript in `node:22-alpine`. All Docker runners use no network, read-only source/root mounts, non-root UID, dropped Linux capabilities, no-new-privileges, process/memory/CPU limits, bounded output and short timeouts. The C container uses a restricted writable `/tmp` tmpfs for compiler output. No host execution fallback exists.
 
 SQL uses an in-memory SQLite database, read-only authorizer, function allowlist, VM progress budget, row cap and no extension loading. It is not executed as arbitrary shell or filesystem SQL.
 
@@ -59,7 +59,7 @@ Pull the Docker images once before using the corresponding language:
 
 ```bash
 docker pull python:3.12-alpine
-docker pull gcc:13-alpine
+docker pull gcc:13.5.0-bookworm
 docker pull node:22-alpine
 ```
 
