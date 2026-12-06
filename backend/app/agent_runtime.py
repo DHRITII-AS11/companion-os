@@ -246,13 +246,22 @@ def update_plan_step(plan_id: int, step_id: str, body: AgentPlanStepPatch, db: S
 
 @router.post("/plans/{plan_id}/execute")
 def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get_db), _=Depends(require_local_access)):
-    row = db.get(Resource, plan_id)
-    if not row or row.resource_type != "agent_plan":
+    # Serialize execution claims on databases that support row-level locks.
+    # The running state is committed before any tool side effect; a second
+    # request must never replay the same plan while its first request is active.
+    row = db.scalar(
+        select(Resource)
+        .where(Resource.id == plan_id, Resource.resource_type == "agent_plan")
+        .with_for_update()
+    )
+    if not row:
         raise HTTPException(404, "Agent plan not found")
     if not body.confirm:
         raise HTTPException(409, "Explicit confirmation is required before executing this plan")
     if row.status == "completed":
         return _plan_view(row)
+    if row.status == "running":
+        raise HTTPException(409, "This agent plan is already running; refresh its checkpoint before retrying")
     if row.status == "cancelled":
         raise HTTPException(409, "Cancelled plans cannot be executed")
     payload = dict(row.payload)
