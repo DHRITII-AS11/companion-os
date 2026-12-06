@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.config import settings
-from app.db import engine, get_db, SessionLocal
+from app.db import engine, get_db, SessionLocal, SHARED_RESOURCE_TYPES
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
 from pathlib import Path
@@ -210,6 +210,8 @@ def update_resource(resource_type:str,resource_id:int,body:ResourceUpdate,db:Ses
     if resource_type in MANAGED_RESOURCE_TYPES: raise HTTPException(409, "Use the dedicated domain API to preserve resource invariants.")
     row=db.get(Resource,resource_id)
     if not row or row.resource_type!=resource_type: raise HTTPException(404,"Resource not found")
+    if row.owner_id is None and resource_type in SHARED_RESOURCE_TYPES:
+        raise HTTPException(409,"Shared catalogue resources are read-only.")
     data=body.model_dump(exclude_unset=True)
     if "payload" in data: reject_secret_fields(data["payload"])
     for key,value in data.items(): setattr(row,key,value)
@@ -221,6 +223,8 @@ def delete_resource(resource_type:str,resource_id:int,db:Session=Depends(get_db)
     if resource_type in MANAGED_RESOURCE_TYPES: raise HTTPException(409, "Use the dedicated domain API to manage this resource type.")
     row=db.get(Resource,resource_id)
     if not row or row.resource_type!=resource_type: raise HTTPException(404,"Resource not found")
+    if row.owner_id is None and resource_type in SHARED_RESOURCE_TYPES:
+        raise HTTPException(409,"Shared catalogue resources are read-only.")
     db.delete(row); db.commit()
     return {"deleted":True,"id":resource_id}
 
