@@ -665,3 +665,16 @@ def test_curriculum_domain_resolution_prefers_specific_subject_phrases():
     assert course_blueprint("Advanced Backend & Distributed Services", ["Consensus"]).get("domain_id") == "system_design"
     assert course_blueprint("Android OS & Mobile Platform Engineering", ["Binder IPC"]).get("domain_id") == "operating_systems"
     assert course_blueprint("Backend Engineering & API Development", ["HTTP"]).get("domain_id") == "backend_api"
+
+
+
+def test_model_authored_vocabulary_prerequisites_are_explained():
+    from app.teaching_strategy import enrich_vocabulary_cards
+
+    cards = enrich_vocabulary_cards([{"term": "Backpropagation",
+        "plain_language": "Work backward through a network to calculate gradients.",
+        "technical_definition": "Apply the chain rule through a computational graph.",
+        "prerequisite_terms": ["derivative", "chain rule", "gradient"]}])
+    explanations = cards[0]["prerequisite_explanations"]
+    assert len(explanations) == 3
+    assert all(item["plain_language"] for item in explanations)
