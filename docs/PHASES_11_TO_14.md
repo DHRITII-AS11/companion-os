@@ -88,7 +88,7 @@ Delivery is durable in-app delivery. Email, SMS, push providers and guaranteed e
 
 ## Verification boundary
 
-The CI pipeline runs backend compilation, the complete backend test suite, SQLite migration tests, PostgreSQL migration integration tests and the frontend production build. A successful verification run reported 231 backend tests passed, 5 SQLite migration tests passed, PostgreSQL migration integration passed and frontend build passed. A passing CI run verifies repository code and migration behavior; it does not substitute for a production deployment, provider credentials, backup restoration drill, external penetration test or legal/accounting review.
+The CI pipeline runs backend compilation, the complete backend test suite, SQLite migration tests, PostgreSQL migration integration tests and the frontend production build. A successful verification run reported 232 backend tests passed, 5 SQLite migration tests passed, PostgreSQL migration integration passed and frontend build passed. A passing CI run verifies repository code and migration behavior; it does not substitute for a production deployment, provider credentials, backup restoration drill, external penetration test or legal/accounting review.
 
 ## Operational dependencies still owned by the deployer
 
