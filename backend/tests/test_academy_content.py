@@ -93,6 +93,8 @@ def test_goal_based_course_generation_creates_full_practical_curriculum(monkeypa
         assert course["generation_mode"] == "deterministic-scaffold"
         assert course["generated_by"] == "academy-course-generator"
         assert course["lesson_count"] == 6
+        assert course["chapter_count"] == 3
+        assert [chapter["title"] for chapter in course["chapters"]] == ["Foundations", "Applied Engineering", "Capstone & Production"]
         assert len(course["lessons"]) == 6
         first = course["lessons"][0]
         assert len(first["objectives"]) >= 2
@@ -192,6 +194,7 @@ def test_platform_course_catalog_materializes_shared_lessons_idempotently():
         detail = client.get(f"/api/v1/academy/courses/{curated['id']}")
         assert detail.status_code == 200
         assert len(detail.json()["lessons"]) >= 4
+        assert detail.json()["chapter_count"] >= 2
         assert detail.json()["lessons"][0]["generated_by"] == "platform-course-catalog"
         assert client.patch(f"/api/v1/academy/courses/{curated['id']}", json={"description": "tamper"}).status_code == 409
         lesson_id = detail.json()["lessons"][0]["id"]
