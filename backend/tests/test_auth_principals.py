@@ -23,6 +23,12 @@ def test_provisioned_principal_token_authenticates_and_inactive_identity_is_reje
     assert payload["token_type"] == "bearer"
     token = payload["access_token"]
 
+    identity = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert identity.status_code == 200
+    assert identity.json()["user_id"] == payload["user_id"]
+    assert identity.json()["handle"] == "new-learner"
+    assert identity.json()["display_name"] == "New Learner"
+
     profile = client.get("/api/v1/daily-os/profile", headers={"Authorization": f"Bearer {token}"})
     assert profile.status_code == 200
     assert profile.json()["configured"] is False
