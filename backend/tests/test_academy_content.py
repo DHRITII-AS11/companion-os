@@ -76,3 +76,88 @@ def test_academy_lesson_reordering_is_atomic_and_requires_complete_permutation()
         reordered = client.post(f"/api/v1/academy/courses/{course['id']}/lessons/reorder", json={"lesson_ids": [second["id"], first["id"]]})
         assert reordered.status_code == 200
         assert [(item["id"], item["order"]) for item in reordered.json()["lessons"]] == [(second["id"], 0), (first["id"], 1)]
+
+
+def test_goal_based_course_generation_creates_full_practical_curriculum():
+    with TestClient(app) as client:
+        response = client.post("/api/v1/academy/courses/generate", json={
+            "goal": "Become capable of building secure REST APIs",
+            "target_outcome": "Build and test an authenticated API backed by a database",
+            "learner_level": "beginner",
+            "lesson_count": 6,
+        })
+        assert response.status_code == 200, response.text
+        course = response.json()
+        assert course["generation_mode"] == "deterministic-scaffold"
+        assert course["generated_by"] == "academy-course-generator"
+        assert course["lesson_count"] == 6
+        assert len(course["lessons"]) == 6
+        first = course["lessons"][0]
+        assert len(first["objectives"]) >= 2
+        assert len(first["stage_content"]) == 7
+        assert first["engineering_scenario"]
+        assert first["solution_approach"]
+        assert first["practice_questions"]
+        assert first["progress"] is None
+        assert course["progress_percent"] == 0
+
+
+def test_goal_based_course_generation_uses_configured_model_and_validates_shape(monkeypatch):
+    import app.llm as llm
+    generated_lessons = []
+    for index in range(4):
+        generated_lessons.append({
+            "title": f"Practical API level {index + 1}",
+            "objectives": ["Explain the mechanism", "Implement and test a practical feature"],
+            "prerequisites": [],
+            "explanation": "This lesson explains the engineering mechanism, the constraints, the implementation trade-offs and how to validate the result with realistic and boundary-focused tests.",
+            "examples": [{"scenario": "A client sends a request", "approach": "Validate input and return a safe response"}],
+            "practice_questions": [{"question": "How would you test invalid input?", "difficulty": "intermediate"}],
+            "hints": ["Start with the request contract."],
+            "difficulty": "intermediate",
+            "estimated_minutes": 45,
+            "engineering_scenario": "An API endpoint must reject malformed input without exposing internal details.",
+            "solution_approach": "Define contract, validate, implement, test, review.",
+        })
+    monkeypatch.setattr(llm, "model_is_configured", lambda: True)
+    monkeypatch.setattr(llm, "complete_json", lambda *args, **kwargs: {
+        "title": "Secure API Engineering",
+        "description": "A practical secure API curriculum.",
+        "tags": ["backend", "security"],
+        "lessons": generated_lessons,
+    })
+    with TestClient(app) as client:
+        response = client.post("/api/v1/academy/courses/generate", json={
+            "goal": "Learn secure API engineering",
+            "learner_level": "intermediate",
+            "lesson_count": 4,
+        })
+        assert response.status_code == 200, response.text
+        course = response.json()
+        assert course["generation_mode"] == "configured-model-structured-generation"
+        assert course["title"] == "Secure API Engineering"
+        assert len(course["lessons"]) == 4
+        assert set(course["lessons"][0]["stage_content"]) == {
+            "understand", "visualize", "explore", "investigate", "solve", "practice", "demonstrate"
+        }
+
+
+def test_goal_based_course_generation_can_ground_lessons_in_uploaded_material():
+    with TestClient(app) as client:
+        uploaded = client.post(
+            "/api/v1/academy/knowledge",
+            files={"file": ("database.txt", b"A database index improves lookup performance. A B-tree supports ordered range scans while maintaining balanced height.", "text/plain")},
+        )
+        assert uploaded.status_code == 200
+        source_id = uploaded.json()["id"]
+        response = client.post("/api/v1/academy/courses/generate", json={
+            "goal": "Become capable of designing database indexes",
+            "source_document_id": source_id,
+            "lesson_count": 4,
+        })
+        assert response.status_code == 200, response.text
+        course = response.json()
+        assert course["source_document"]["id"] == source_id
+        assert course["source_references"]
+        assert all(lesson["references"] for lesson in course["lessons"])
+        assert all("document_id" in lesson["references"][0] for lesson in course["lessons"])
