@@ -418,7 +418,7 @@ def academy_path(path_id:int,db:Session=Depends(get_db),_=Depends(require_local_
 def academy_skill(skill_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
     try:
         node=academy_get_node(db,skill_id)
-        return {**academy_node_view(node),"stage_content":node.payload.get("stage_content",{}),"evidence":node.payload.get("evidence",[]),"submission":node.payload.get("submission")}
+        return {**academy_node_view(node),"stage_content":node.payload.get("stage_content",{}),"evidence":node.payload.get("evidence",[]),"submission":node.payload.get("submission"),"generated_by":node.payload.get("generated_by"),"generation_mode":node.payload.get("generation_mode"),"source_document_id":node.payload.get("source_document_id"),"source_excerpt":node.payload.get("source_excerpt")}
     except ValueError as exc: raise HTTPException(404,str(exc))
 
 @app.post("/api/v1/academy/skills/{skill_id}/stages/{stage}/complete")
