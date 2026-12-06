@@ -35,7 +35,7 @@ Store backups outside the application host, encrypt them at rest, restrict acces
 
 1. Use the correlation ID returned in `X-Request-ID` to connect a user report with server logs.
 2. Review `/api/v1/security/audit` for owner-scoped mutation metadata.
-3. If a principal's token is suspected compromised, authenticate as that principal and call `POST /api/v1/auth/logout` to revoke all existing principal tokens; issue a fresh token through the protected provisioning flow if needed.
+3. If a principal's token is suspected compromised, call `POST /api/v1/auth/logout` to revoke all existing principal tokens. Reissue a token for the existing principal with `POST /api/v1/auth/tokens/rotate` using the separate master provisioning credential.
 4. If provider credentials are exposed, rotate them at the provider and update the backend secret store. Do not paste credentials into tickets or chat.
 5. If the database is unavailable, protected production traffic is intentionally rejected rather than bypassing rate limiting or tenant checks.
 
