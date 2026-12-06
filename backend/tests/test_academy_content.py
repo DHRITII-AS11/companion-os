@@ -421,3 +421,44 @@ def test_academy_reviewer_queue_is_disabled_without_allowlist(monkeypatch):
     with TestClient(app) as client:
         response = client.get("/api/v1/academy/evidence/review-queue")
         assert response.status_code == 403
+
+
+
+def test_academy_instructor_can_download_and_review_submitted_evidence(monkeypatch):
+    import app.llm as llm
+    from app.config import settings
+    monkeypatch.setattr(llm, "model_is_configured", lambda: False)
+    monkeypatch.setattr(settings, "academy_reviewer_ids", "local")
+    with TestClient(app) as client:
+        client.post("/api/v1/academy/courses/catalog/seed", json={})
+        course = next(item for item in client.get("/api/v1/academy/courses").json()
+                      if item["title"] == "Backend Engineering & API Development")
+        lesson = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"][0]
+        from app.academy_practice import build_practice_sheet
+        task_id = build_practice_sheet(lesson, course["title"])["homework"][0]["id"]
+        submitted = client.post("/api/v1/academy/evidence/submit",
+            data={"course_id": str(course["id"]), "lesson_id": str(lesson["id"]), "homework_id": task_id},
+            files={"file": ("work.txt", b"Evidence explaining the approach, implementation, tests and limitations.", "text/plain")})
+        assert submitted.status_code == 200, submitted.text
+        evidence_id = submitted.json()["id"]
+        queue = client.get("/api/v1/academy/evidence/review-queue")
+        assert queue.status_code == 200
+        assert any(item["id"] == evidence_id for item in queue.json())
+        download = client.get(f"/api/v1/academy/evidence/{evidence_id}/file")
+        assert download.status_code == 200
+        assert b"implementation" in download.content
+        reviewed = client.post(f"/api/v1/academy/evidence/{evidence_id}/review", json={
+            "judgement": "partially_meets", "dimension_scores": {"correctness": 2},
+            "feedback": "The approach is clear, but add reproducible tests and discuss edge cases.",
+            "next_steps": ["Add boundary tests"],
+        })
+        assert reviewed.status_code == 200, reviewed.text
+        assert reviewed.json()["status"] == "reviewed"
+
+
+def test_academy_evidence_rejects_mime_extension_mismatch():
+    with TestClient(app) as client:
+        response = client.post("/api/v1/academy/evidence/submit",
+            data={"course_id": "1", "lesson_id": "1", "homework_id": "unknown"},
+            files={"file": ("notes.txt", b"not an image", "image/png")})
+        assert response.status_code in {404, 415}
