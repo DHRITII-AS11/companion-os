@@ -90,6 +90,11 @@ def require_local_access(request: Request, authorization: str | None = Header(de
     else:
         credential = authorization[7:]
         if settings.api_token and hmac.compare_digest(credential, settings.api_token):
+            if settings.environment.lower() == "production":
+                raise HTTPException(
+                    status_code=401,
+                    detail="Master API_TOKEN is restricted to provisioning and token rotation; use a principal access token.",
+                )
             principal_id = "local"
         else:
             if len(settings.principal_token_secret) < 32:
