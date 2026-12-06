@@ -6,17 +6,17 @@ test("built application loads with accessible primary navigation", async ({ page
   const navigation = page.getByRole("navigation");
   await expect(navigation).toBeVisible();
   await expect(navigation.getByRole("button", { name: "Overview" })).toBeVisible();
-  await expect(navigation.getByRole("button", { name: "Academy" })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Academy", exact: true })).toBeVisible();
   await expect(navigation.getByRole("button", { name: "Settings" })).toBeVisible();
 });
 
 test("primary navigation changes the active destination", async ({ page }) => {
   await page.goto("/");
-  const academy = page.getByRole("navigation").getByRole("button", { name: /Academy/ });
+  const academy = page.getByRole("navigation").getByRole("button", { name: "Academy", exact: true });
   await academy.click();
   await expect(academy).toHaveAttribute("aria-current", "page");
 
-  const settings = page.getByRole("navigation").getByRole("button", { name: /Settings/ });
+  const settings = page.getByRole("navigation").getByRole("button", { name: "Settings", exact: true });
   await settings.click();
   await expect(settings).toHaveAttribute("aria-current", "page");
   await expect(academy).not.toHaveAttribute("aria-current", "page");
@@ -25,13 +25,13 @@ test("primary navigation changes the active destination", async ({ page }) => {
 test("growth goal creation persists through a browser reload", async ({ page }) => {
   const goalTitle = "Ship a tested learning dashboard";
   await page.goto("/");
-  await page.getByRole("navigation").getByRole("button", { name: "Growth" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Growth", exact: true }).click();
   await page.getByPlaceholder("e.g. Finish DSA arrays and strings").fill(goalTitle);
   await page.getByRole("button", { name: /Save goal/ }).click();
   await expect(page.getByText(goalTitle)).toBeVisible();
 
   await page.reload();
-  await page.getByRole("navigation").getByRole("button", { name: /^Growth/ }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Growth", exact: true }).click();
   await expect(page.getByText(goalTitle)).toBeVisible();
 });
 
