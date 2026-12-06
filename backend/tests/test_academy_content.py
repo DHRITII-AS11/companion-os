@@ -757,3 +757,15 @@ def test_practice_questions_use_domain_specific_incidents_and_corrective_actions
     assert "idempotency key" in sheet["mcqs"][1]["options"][1]["text"]
     assert "concurrent" in sheet["mcqs"][2]["prompt"]
     assert validate_practice_sheet(sheet)["valid"] is True
+
+
+
+def test_performance_coach_uses_real_score_change_and_weak_concepts():
+    from app.academy_intelligence import performance_coach
+
+    praise = performance_coach({"current": 90, "previous": 70, "delta": 20, "direction": "improved"})
+    firm = performance_coach({"current": 40, "previous": 80, "delta": -40, "direction": "declined"},
+                             ["database indexing", "query planning"])
+    assert "70%" in praise["message"] and "+20 points" in praise["message"]
+    assert "80%" in firm["message"] and "-40 points" in firm["message"]
+    assert "database indexing" in firm["next_step"]
