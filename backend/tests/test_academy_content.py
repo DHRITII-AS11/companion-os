@@ -355,7 +355,7 @@ def test_curriculum_blueprint_exposes_provisional_graph_and_validation():
     from app.academy_curriculum import course_blueprint
 
     blueprint = course_blueprint("Backend Engineering & API Development", [
-        "HTTP fundamentals", "REST contracts", "Authentication", "Persistence"
+        "Intro", "Core", "Applied", "Capstone"
     ])
     graph = blueprint["concept_graph"]
     assert graph["validation"]["valid"] is True
@@ -552,3 +552,16 @@ def test_instructor_queue_includes_written_lesson_assessment_submissions(monkeyp
             "feedback": "Your explanation identifies the mechanism and assumptions. Add a boundary case to deepen the analysis.",
         })
         assert reviewed.status_code == 200, reviewed.text
+
+
+
+def test_curriculum_infers_curated_http_api_authentication_dependencies():
+    from app.academy_graph import derive_concept_dependencies, validate_concept_graph
+
+    modules = ["HTTP fundamentals", "REST API design", "Authentication and tokens"]
+    concepts = [{"id": item.casefold().replace(" ", "-"), "title": item} for item in modules]
+    edges = derive_concept_dependencies(modules)
+    assert any(edge["prerequisite"] == "http-fundamentals" and edge["dependent"] == "rest-api-design" for edge in edges)
+    assert any(edge["prerequisite"] == "rest-api-design" and edge["dependent"] == "authentication-and-tokens" for edge in edges)
+    assert all(edge["confidence"] == "inferred" for edge in edges)
+    assert validate_concept_graph(concepts, edges)["valid"] is True
