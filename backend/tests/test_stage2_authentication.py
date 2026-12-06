@@ -373,3 +373,17 @@ def test_shared_academy_lessons_cannot_be_reordered_by_a_learner(monkeypatch):
         personal_after = db.get(Resource, personal_id)
         assert shared_after.payload["order"] == 0
         assert personal_after.payload["order"] == 1
+
+
+def test_public_payment_webhook_rejects_missing_or_invalid_provider_signature(monkeypatch):
+    monkeypatch.setattr(settings, "razorpay_webhook_secret", "W" * 48)
+    with TestClient(app) as client:
+        missing = client.post("/api/v1/payments/razorpay/webhook",
+                              content=b'{"event":"payment.captured"}',
+                              headers={"X-Razorpay-Event-Id": "evt-missing-signature"})
+        invalid = client.post("/api/v1/payments/razorpay/webhook",
+                              content=b'{"event":"payment.captured"}',
+                              headers={"X-Razorpay-Event-Id": "evt-invalid-signature",
+                                       "X-Razorpay-Signature": "0" * 64})
+        assert missing.status_code == 400
+        assert invalid.status_code == 400
