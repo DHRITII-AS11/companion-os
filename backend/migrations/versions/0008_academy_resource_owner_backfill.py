@@ -1,7 +1,7 @@
 """Backfill legacy learner-created Academy records to the local principal."""
 from alembic import op
 import sqlalchemy as sa
-revision = "0008_academy_resource_owner_backfill"
+revision = "0008_resource_owner_backfill"
 down_revision = "0007_core_record_ownership"
 branch_labels = None
 depends_on = None
