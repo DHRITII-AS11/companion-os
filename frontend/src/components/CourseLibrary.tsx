@@ -3,7 +3,7 @@ import { api } from "../api";
 import { BookOpen, CheckCircle2, ChevronRight, Sparkles } from "lucide-react";
 
 type Lesson={id:number;title:string;order:number;objectives:string[];prerequisites:string[];explanation:string;examples:any[];practice_questions:any[];hints:string[];references:any[];difficulty:string;estimated_minutes:number;version:number;progress?:any;engineering_scenario?:string;solution_approach?:string;stage_content?:Record<string,{prompt:string;why:string}>};
-type Course={id:number;title:string;description:string;level:string;lesson_count:number;completed_lessons:number;progress_percent:number;lessons?:Lesson[];generation_mode?:string;learning_goal?:string;target_outcome?:string;source_references?:any[]};
+type Course={id:number;title:string;description:string;level:string;lesson_count:number;completed_lessons:number;progress_percent:number;lessons?:Lesson[];generation_mode?:string;learning_goal?:string;target_outcome?:string;source_references?:any[];learning_path?:{id:number;title:string;node_ids:number[]}};
 type Source={id:number;title:string};
 const stageOrder=["understand","visualize","explore","investigate","solve","practice","demonstrate"];
 export default function CourseLibrary({onNotice,onError}:{onNotice:(s:string)=>void;onError:(s:string)=>void}){
