@@ -4,7 +4,7 @@ import re
 import time
 from collections import defaultdict, deque
 from threading import Lock
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 import base64
 import binascii
 import hashlib
@@ -75,7 +75,7 @@ def verify_principal_token(token: str, *, now: int | None = None) -> dict:
         raise HTTPException(status_code=401, detail="Invalid or expired bearer token") from exc
 
 
-def require_local_access(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+def require_local_access(request: Request, authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
     if settings.api_token and len(settings.api_token) < 32:
         raise HTTPException(status_code=503, detail="API_TOKEN must contain at least 32 characters")
     if settings.api_token and len(settings.principal_token_secret) >= 32 and hmac.compare_digest(settings.api_token, settings.principal_token_secret):
@@ -98,6 +98,7 @@ def require_local_access(authorization: str | None = Header(default=None), db: S
     # The same request-scoped SQLAlchemy session is shared by FastAPI dependencies.
     # This context drives ORM-level Resource read filtering and automatic ownership.
     db.info["principal_id"] = identity.id
+    request.state.principal_id = identity.id
     return {"user_id": identity.id, "handle": identity.handle, "display_name": identity.display_name, "legacy_local": identity.id == "local"}
 
 def reject_secret_fields(value):
