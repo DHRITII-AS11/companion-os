@@ -138,7 +138,7 @@ def _extract_office_or_notebook(ext: str, raw: bytes) -> str:
         try: text=raw.decode("utf-8-sig",errors="replace")
         except Exception: text=raw.decode("latin-1",errors="replace")
         text=re.sub(r"\\'[0-9a-fA-F]{2}", " ", text)
-        return re.sub(r"\\[a-zA-Z]+-?\\d* ?", " ", text).replace("{"," ").replace("}"," ")[:30000]
+        return re.sub(r"\\[a-zA-Z]+-?\d* ?", " ", text).replace("{"," ").replace("}"," ")[:30000]
     return ""
 
 
