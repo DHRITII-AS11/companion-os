@@ -6,6 +6,8 @@ added later behind the same schema and validation contract.
 """
 from __future__ import annotations
 
+from app.teaching_strategy import teaching_profile
+
 PRACTICE_SHEET_VERSION = "1.0"
 
 _DOMAIN_CASES = {
@@ -69,6 +71,12 @@ _DOMAIN_CASES = {
         "failure": "A disassembly suggests a function purpose but runtime behaviour contradicts the guess.",
         "diagnose": "Cross-check the static hypothesis with controlled observations and preserve reproducible evidence.",
     },
+    "web": {
+        "scenario": "A browser submits a checkout form twice after a slow response and the user sees duplicate orders.",
+        "first": "Make the server-side operation idempotent, validate the request and show a clear pending state to the user.",
+        "failure": "The UI disables the button, but a replayed request still creates a second order.",
+        "diagnose": "Trace the browser request and backend write path; enforce duplicate protection at the server boundary.",
+    },
     "programming": {
         "scenario": "A reusable function passes normal tests but returns an incorrect result for empty input.",
         "first": "Specify the function contract and boundary cases, then write a minimal failing test before changing the code.",
@@ -80,7 +88,9 @@ _DOMAIN_CASES = {
 
 def build_practice_sheet(lesson: dict, course_title: str) -> dict:
     title = str(lesson.get("title") or "this lesson")
-    domain = str(lesson.get("teaching_domain") or "general engineering")
+    requested_domain = str(lesson.get("teaching_domain") or "").casefold()
+    resolved_domain = teaching_profile(course_title, title).get("domain")
+    domain = requested_domain if requested_domain in _DOMAIN_CASES else resolved_domain if resolved_domain in _DOMAIN_CASES else "programming"
     explanation = str(lesson.get("precise_explanation") or lesson.get("explanation") or "").strip()
     misconceptions = [str(x).strip() for x in lesson.get("common_misconceptions", []) if str(x).strip()]
     misconception = misconceptions[0] if misconceptions else f"Knowing the name of {title} is the same as understanding when it applies."
