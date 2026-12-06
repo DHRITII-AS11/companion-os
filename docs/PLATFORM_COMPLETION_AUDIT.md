@@ -43,7 +43,7 @@ At commit `37eb451d262d3553b2406d69adc36343a6e21758`:
 - [ ] Validate skeleton, facial morph targets, expression/gesture clips, audio interruption and viseme timing. Generated speech timing must remain labelled estimated unless aligned.
 - [ ] Run FFmpeg render, subtitle/audio export and Montreal Forced Aligner workflows on supported target machines; verify job retry and partial-output cleanup.
 - [ ] Test each configured OAuth/publishing provider in its test/private workflow. Keep publishing review-first and explicit-confirmation.
-- [ ] Provide clear connection status, reconnect/revocation controls and provider-specific error recovery; do not imply that OAuth credentials or app approvals are present.
+- [x] Add connection status, reconnect and principal-scoped local credential removal controls for GitHub, Google, LinkedIn and Meta. Remote OAuth grants must still be revoked in each provider's account settings; provider-specific live error recovery remains a target-account test.
 
 ### P4 — Business, proactive and analytics workflows
 
