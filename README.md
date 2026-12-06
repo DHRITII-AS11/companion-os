@@ -69,7 +69,7 @@ npm ci
 npm run build
 ```
 
-The latest recorded successful CI run at commit `37eb451d262d3553b2406d69adc36343a6e21758` reported 232 backend tests passed, 5 SQLite migration tests passed, PostgreSQL migration integration passed and the frontend production build passed. This is a repository verification checkpoint, not a claim that target-machine runtimes or external services have been tested.
+The latest recorded successful CI run at commit `2933d16f321458fed09ca9d815f8a6efc8bce56c` reported 237 backend tests passed, 3 skipped, 3 live Docker sandbox checks passed (Python, C and JavaScript), 5 SQLite migration tests passed, PostgreSQL migration integration passed and the frontend production build passed. This is a repository verification checkpoint, not a claim that target-machine runtimes or external services have been tested.
 
 ## Authentication model
 
