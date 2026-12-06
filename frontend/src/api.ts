@@ -18,6 +18,7 @@ function errorMessage(detail: unknown, status: number): string {
     const value = detail as { message?: unknown; detail?: unknown };
     if (typeof value.message === "string") return value.message;
     if (typeof value.detail === "string") return value.detail;
+    if (typeof value.detail === "string") return value.detail;
     return JSON.stringify(detail);
   }
   return `Request failed (${status})`;
@@ -31,9 +32,22 @@ async function response(path: string, init: RequestInit = {}, timeoutMs = REQUES
   const timeout = window.setTimeout(() => controller.abort(), safeTimeout);
   const externalSignal = init.signal;
   let timedOut = false;
+  let timedOut = false;
   const abortFromCaller = () => controller.abort();
   if (externalSignal?.aborted) controller.abort();
   else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
+
+  const headers = new Headers(init.headers);
+  const requestId = headers.get("X-Request-ID") || (typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+  headers.set("X-Request-ID", requestId);
+  if (token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
+  const isForm = typeof FormData !== "undefined" && init.body instanceof FormData;
+  const isBinary = typeof Blob !== "undefined" && init.body instanceof Blob;
+  if (init.body !== undefined && !isForm && !isBinary && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
 
   const headers = new Headers(init.headers);
   const requestId = headers.get("X-Request-ID") || (typeof crypto !== "undefined" && "randomUUID" in crypto

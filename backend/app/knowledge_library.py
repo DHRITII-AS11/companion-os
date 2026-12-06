@@ -7,8 +7,8 @@ import math
 import hashlib
 import os
 from threading import Lock
-from datetime import datetime, timezone
-from typing import Any
+from datetime import datetime, timezone, timedelta
+from typing import Any, Literal
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -242,7 +242,7 @@ def _document_view(row: Resource, include_text: bool=False):
 
 def _quiz_view(row: Resource, include_attempts: bool=True):
     payload=row.payload
-    result={"id":row.id,"title":row.title,"status":row.status,"document_id":payload.get("document_id"),"difficulty":payload.get("difficulty"),"generated_by":payload.get("generated_by"),"created_at":payload.get("created_at"),"questions":[{"id":q["id"],"question":q["question"],"difficulty":q.get("difficulty"),"source_chunk_ids":q.get("source_chunk_ids",[])} for q in payload.get("questions",[])]}
+    result={"id":row.id,"title":row.title,"status":row.status,"document_id":payload.get("document_id"),"difficulty":payload.get("difficulty"),"mode":payload.get("mode","practice"),"time_limit_minutes":payload.get("time_limit_minutes"),"active_attempt":({k:v for k,v in payload.get("active_attempt",{}).items() if k in {"attempt","status","started_at","deadline_at","submitted_at","score"}} if payload.get("active_attempt") else None),"generated_by":payload.get("generated_by"),"created_at":payload.get("created_at"),"questions":[{"id":q["id"],"question":q["question"],"difficulty":q.get("difficulty"),"source_chunk_ids":q.get("source_chunk_ids",[])} for q in payload.get("questions",[])]}
     if include_attempts: result["attempts"]=[{k:v for k,v in attempt.items() if k!="answers"} for attempt in payload.get("attempts",[])]
     return result
 
@@ -256,6 +256,8 @@ class LearningPathRequest(BaseModel):
 class QuizGenerateRequest(BaseModel):
     question_count: int = Field(default=5,ge=3,le=10)
     difficulty: str = Field(default="mixed",pattern=r"^(easy|medium|advanced|mixed)$")
+    mode: Literal["practice", "mock_test"] = "practice"
+    time_limit_minutes: int = Field(default=30,ge=5,le=180)
 
 class QuizSubmitRequest(BaseModel):
     answers: list[str] = Field(min_length=3,max_length=10)
@@ -386,7 +388,7 @@ def generate_quiz(document_id: int, body: QuizGenerateRequest, db: Session=Depen
             stopwords={"that","this","with","from","into","then","than","when","where","which","their","there","have","also","each","such","what","your","about","more","less","while","because","should","could","would","will","does","using","used","are","the","and","for","not","but","can","all","one","two","its","they","them","these","those"}
             concepts=list(dict.fromkeys(term for term in _terms(anchor) if len(term)>3 and term not in stopwords))[:6]
             questions.append({"id":f"q-{index+1}","question":f"Explain the key idea in this passage and describe one practical implication: {anchor[:280]}","expected_answer":anchor,"expected_concepts":concepts or ["concept","application"],"source_chunk_ids":[chunk["id"]],"difficulty":"medium" if body.difficulty=="mixed" else body.difficulty})
-    quiz=Resource(resource_type="knowledge_quiz",title=f"Practice: {document.title}",status="ready",payload={"document_id":document_id,"difficulty":body.difficulty,"generated_by":generated_by,"questions":questions,"attempts":[],"created_at":now()})
+    quiz=Resource(resource_type="knowledge_quiz",title=("Mock test: " if body.mode=="mock_test" else "Practice: ")+document.title,status="ready",payload={"document_id":document_id,"difficulty":body.difficulty,"mode":body.mode,"time_limit_minutes":body.time_limit_minutes if body.mode=="mock_test" else None,"generated_by":generated_by,"questions":questions,"attempts":[],"active_attempt":None,"created_at":now()})
     db.add(quiz);db.commit();db.refresh(quiz)
     return _quiz_view(quiz)
 
@@ -401,11 +403,46 @@ def get_quiz(quiz_id: int, db: Session=Depends(get_db), _=Depends(require_local_
     if not row or row.resource_type!="knowledge_quiz": raise HTTPException(404,"Knowledge quiz not found")
     return _quiz_view(row)
 
+@router.post("/quizzes/{quiz_id}/start")
+def start_mock_test(quiz_id: int, db: Session=Depends(get_db), _=Depends(require_local_access)):
+    row=db.get(Resource,quiz_id)
+    if not row or row.resource_type!="knowledge_quiz": raise HTTPException(404,"Knowledge quiz not found")
+    if row.payload.get("source_document_missing"): raise HTTPException(409,"The source document was deleted; this mock test cannot be started")
+    if row.payload.get("mode","practice")!="mock_test": raise HTTPException(409,"Only timed mock tests have a start action")
+    active=row.payload.get("active_attempt")
+    current=datetime.now(timezone.utc)
+    if active and active.get("status")=="started":
+        deadline=datetime.fromisoformat(active["deadline_at"])
+        if current<=deadline:
+            return _quiz_view(row)
+        history=list(row.payload.get("attempts",[]))
+        history.append({**active,"status":"expired","expired_at":now(),"evaluation_mode":"time-limit-expired"})
+        row.payload={**row.payload,"attempts":history[-20:],"active_attempt":None}
+    started=current.isoformat()
+    deadline=(current+timedelta(minutes=int(row.payload.get("time_limit_minutes") or 30))).isoformat()
+    attempt={"attempt":len(row.payload.get("attempts",[]))+1,"status":"started","started_at":started,"deadline_at":deadline}
+    row.payload={**row.payload,"active_attempt":attempt,"updated_at":started}
+    row.status="in_progress"
+    db.commit();db.refresh(row)
+    return _quiz_view(row)
+
+
 @router.post("/quizzes/{quiz_id}/submit")
 def submit_quiz(quiz_id: int, body: QuizSubmitRequest, db: Session=Depends(get_db), principal=Depends(require_local_access)):
     row=db.get(Resource,quiz_id)
     if not row or row.resource_type!="knowledge_quiz": raise HTTPException(404,"Knowledge quiz not found")
     if row.payload.get("source_document_missing"): raise HTTPException(409,"The source document was deleted; this quiz is retained for history but cannot accept new attempts")
+    mode=row.payload.get("mode","practice")
+    active=row.payload.get("active_attempt")
+    if mode=="mock_test":
+        if not active or active.get("status")!="started": raise HTTPException(409,"Start the timed mock test before submitting answers")
+        deadline=datetime.fromisoformat(active["deadline_at"])
+        if datetime.now(timezone.utc)>deadline+timedelta(seconds=5):
+            history=list(row.payload.get("attempts",[]));history.append({**active,"status":"expired","expired_at":now(),"evaluation_mode":"time-limit-expired"})
+            row.payload={**row.payload,"attempts":history[-20:],"active_attempt":None,"updated_at":now()}
+            row.status="expired"
+            db.commit()
+            raise HTTPException(409,"Mock-test time limit has expired; start a new attempt to try again")
     questions=row.payload.get("questions",[])
     if len(body.answers)!=len(questions): raise HTTPException(422,"Provide one answer for every quiz question")
     evaluations=[]
@@ -415,8 +452,14 @@ def submit_quiz(quiz_id: int, body: QuizSubmitRequest, db: Session=Depends(get_d
         coverage=len(matched)/max(1,len(expected));score=round(coverage*100)
         evaluations.append({"question_id":question["id"],"score":score,"matched_concepts":matched,"missing_concepts":[term for term in expected if term not in matched],"feedback":"Good concept coverage; strengthen with a concrete example." if score>=60 else "Revisit the cited source passage and include the missing key concepts.","source_chunk_ids":question.get("source_chunk_ids",[])})
     overall=round(sum(item["score"] for item in evaluations)/max(1,len(evaluations)))
-    attempt={"attempt":len(row.payload.get("attempts",[]))+1,"submitted_at":now(),"answers":[answer[:4000] for answer in body.answers],"score":overall,"evaluations":evaluations,"evaluation_mode":"keyword-coverage-advisory-not-semantic-grading"}
-    history=list(row.payload.get("attempts",[]));history.append(attempt);row.payload={**row.payload,"attempts":history[-20:],"updated_at":now()};row.status="attempted"
+    attempt_number=active.get("attempt") if mode=="mock_test" and active else len(row.payload.get("attempts",[]))+1
+    submitted_at=now()
+    attempt={"attempt":attempt_number,"submitted_at":submitted_at,"answers":[answer[:4000] for answer in body.answers],"score":overall,"evaluations":evaluations,"evaluation_mode":"keyword-coverage-advisory-not-semantic-grading","mode":mode}
+    history=list(row.payload.get("attempts",[]));history.append(attempt)
+    updated_payload={**row.payload,"attempts":history[-20:],"updated_at":submitted_at}
+    if mode=="mock_test" and active:
+        updated_payload["active_attempt"]={**active,"status":"completed","submitted_at":submitted_at,"score":overall}
+    row.payload=updated_payload;row.status="attempted"
     document = db.get(Resource, row.payload.get("document_id"))
     tags = list((document.payload or {}).get("tags", []))[:20] if document and document.resource_type == "knowledge_document" else []
     emit_activity_event(

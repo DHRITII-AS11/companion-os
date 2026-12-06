@@ -119,3 +119,34 @@ def test_malformed_assessment_and_project_scores_are_not_treated_as_mastery():
         assert item["evidence"] == []
     finally:
         db.close()
+
+
+
+def test_assessment_comparison_uses_baseline_and_directional_deltas():
+    from app.academy_intelligence import compare_assessment_performance, performance_coach
+
+    baseline = compare_assessment_performance(62, None)
+    assert baseline == {"current": 62.0, "previous": None, "delta": None, "direction": "baseline"}
+    assert "starting point" in performance_coach(baseline)["message"]
+
+    improved = compare_assessment_performance(81, 62)
+    assert improved["delta"] == 19
+    assert improved["direction"] == "improved"
+    assert "Shabaash" in performance_coach(improved)["title"]
+
+    declined = compare_assessment_performance(45, 62)
+    assert declined["delta"] == -17
+    assert declined["direction"] == "declined"
+    assert "fresh sheet" in performance_coach(declined)["next_step"]
+
+    unchanged = compare_assessment_performance(62, 62)
+    assert unchanged["direction"] == "unchanged"
+
+
+def test_assessment_comparison_clamps_scores_to_valid_range():
+    from app.academy_intelligence import compare_assessment_performance
+
+    result = compare_assessment_performance(120, -5)
+    assert result["current"] == 100
+    assert result["previous"] == 0
+    assert result["delta"] == 100

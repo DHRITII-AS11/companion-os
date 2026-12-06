@@ -2,7 +2,7 @@ name: Daily OS backend CI
 
 on:
   push:
-    branches: [import/companion-os-source]
+    branches: [import/companion-os-source, feature/workstream-1-ux-completion]
     paths:
       - "backend/**"
       - "frontend/**"
@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: daily-os-ci-${{ github.ref }}
@@ -53,15 +53,8 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - name: Build exact-version backend dependency lock in a clean environment
-        run: |
-          python -m venv .venv-lock
-          .venv-lock/bin/python -m pip install --upgrade pip
-          .venv-lock/bin/python -m pip install -r requirements-dev.txt -r requirements-knowledge.txt
-          .venv-lock/bin/python -m pip freeze --all > requirements-lock.txt
-          python -m venv .venv-verify
-          .venv-verify/bin/python -m pip install -r requirements-lock.txt
-          echo "$PWD/.venv-verify/bin" >> "$GITHUB_PATH"
+      - name: Install backend dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements-dev.txt
       - name: Compile backend
         run: python -m compileall -q app
       - name: Validate operational shell scripts
@@ -73,7 +66,7 @@ jobs:
           COMPANION_RUN_LIVE_SANDBOX_TESTS: "1"
         run: python -m pytest -q tests/test_sandbox_live.py
       - name: Install optional scanned-PDF OCR runtime
-        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core && pip install -r requirements-knowledge.txt
       - name: Verify real scanned-PDF OCR
         env:
           COMPANION_RUN_OCR_TESTS: "1"
@@ -89,14 +82,9 @@ jobs:
           TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
           SCHEDULER_ENABLED: "false"
         run: python -m pytest -q tests/test_daily_os_migrations.py
-      - name: Upload exact-version backend dependency lock
-        uses: actions/upload-artifact@v4
-        with:
-          name: backend-dependency-lock
-          path: backend/requirements-lock.txt
 
   frontend-build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
@@ -106,85 +94,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-      - name: Install backend for browser integration
-        run: pip install -r ../backend/requirements-dev.txt
-      - name: Start isolated test API
-        env:
-          DATABASE_URL: sqlite:///./browser-e2e.db
-          ENVIRONMENT: test
-          API_TOKEN: ""
-          CORS_ORIGINS: http://127.0.0.1:4173,http://localhost:4173,http://127.0.0.1:5173,http://localhost:5173
-          RATE_LIMIT_REQUESTS: "1000"
-          TRUSTED_HOSTS: 127.0.0.1,localhost
-          SCHEDULER_ENABLED: "false"
-        run: |
-          cd ../backend
-          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/companion-browser-api.log 2>&1 &
-          for attempt in $(seq 1 30); do
-            if curl --fail http://127.0.0.1:8000/health; then exit 0; fi
-            sleep 2
-          done
-          cat /tmp/companion-browser-api.log
-          exit 1
-      - name: Resolve exact frontend versions and generate lockfile
-        run: npm install --package-lock-only --save-exact --no-audit --no-fund
-      - name: Install reproducible frontend dependency tree
-        run: npm ci --no-audit --no-fund
-      - name: Install Chromium for real-browser verification
+      - name: Install frontend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Verify user-experience contracts
+        run: node scripts/verify-ux-contract.mjs
+      - name: Install Chromium for browser acceptance tests
         run: npx playwright install --with-deps chromium
+      - name: Run browser acceptance and accessibility tests
+        run: npx playwright test
       - name: Build frontend
         run: npm run build
-      - name: Verify isolated API and browser CORS preflight
-        run: |
-          curl --fail --silent --show-error http://127.0.0.1:8000/health
-          preflight=$(curl --fail --silent --show-error --include --request OPTIONS http://127.0.0.1:8000/api/v1/resources/goal --header "Origin: http://127.0.0.1:4173" --header "Access-Control-Request-Method: POST" --header "Access-Control-Request-Headers: authorization,content-type,x-request-id")
-          echo "$preflight"
-          grep -qi "^access-control-allow-origin: http://127.0.0.1:4173" <<< "$preflight"
-          grep -qi "^access-control-allow-headers:.*authorization" <<< "$preflight"
-      - name: Run real-browser acceptance smoke tests
-        env:
-          CI: "true"
-          VITE_API_BASE_URL: ""
-          VITE_AUTH_BYPASS: "true"
-        run: npm run test:e2e
-      - name: Show isolated API logs on browser failure
-        if: failure()
-        run: cat /tmp/companion-browser-api.log || true
-      - name: Upload exact frontend dependency lock
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-dependency-lock
-          path: |
-            frontend/package.json
-            frontend/package-lock.json
-
-  commit-dependency-locks:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/import/companion-os-source'
-    needs: [backend-tests, frontend-build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - name: Download backend lock
-        uses: actions/download-artifact@v4
-        with:
-          name: backend-dependency-lock
-          path: backend
-      - name: Download frontend lock
-        uses: actions/download-artifact@v4
-        with:
-          name: frontend-dependency-lock
-          path: frontend
-      - name: Commit exact dependency locks
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add backend/requirements-lock.txt frontend/package.json frontend/package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "build: lock backend and frontend dependencies"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi

@@ -821,6 +821,7 @@ def test_agent_tool_registry_permissions_writes_and_audit():
             "title": "Agent Runtime Workspace", "template": "engineering"
         }).json()
         created = client.post("/api/v1/agents/engineer/tools/workspace.task.create", json={
+            "confirm": True,
             "arguments": {"workspace_id": workspace["id"], "title": "Add API tests", "description": "Cover the new endpoint and error cases."}
         })
         assert created.status_code == 200
@@ -830,10 +831,12 @@ def test_agent_tool_registry_permissions_writes_and_audit():
         })
         assert denied.status_code == 403
         invalid_workspace = client.post("/api/v1/agents/engineer/tools/workspace.task.create", json={
+            "confirm": True,
             "arguments": {"workspace_id": 999999, "title": "Invalid target"}
         })
         assert invalid_workspace.status_code == 422
         draft = client.post("/api/v1/agents/creator/tools/creator.draft.create", json={
+            "confirm": True,
             "arguments": {"title": "Study notes post", "platform": "LinkedIn", "body": "A concise explanation of a useful programming concept with a practical example."}
         })
         assert draft.status_code == 200
