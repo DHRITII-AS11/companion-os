@@ -265,12 +265,12 @@ def timeline_restore(project_id: int, version_index: int, db: Session = Depends(
     except ValueError as exc: raise HTTPException(404, str(exc))
 
 @router.post("/projects/{project_id}/render/jobs")
-def create_render_job(project_id: int, background_tasks: BackgroundTasks, body: RenderRequest = RenderRequest(), db: Session = Depends(get_db), _=Depends(require_local_access)):
+def create_render_job(project_id: int, background_tasks: BackgroundTasks, body: RenderRequest = RenderRequest(), db: Session = Depends(get_db), principal=Depends(require_local_access)):
     try: service.get_project(db, project_id)
     except ValueError as exc: raise HTTPException(404, str(exc))
     job = Resource(resource_type="media_job", title=f"Render project {project_id}", status="queued", payload={"job_type":"character_video_render","project_id":project_id,"width":body.width,"height":body.height,"fps":body.fps,"render_mode":body.render_mode,"attempt":0,"created_at":service.utc_now()})
     db.add(job); db.commit(); db.refresh(job)
-    background_tasks.add_task(service.run_render_job, job.id)
+    background_tasks.add_task(service.run_render_job, job.id, principal["user_id"])
     return {"job_id":job.id,"project_id":project_id,"status":job.status,"status_url":f"/api/v1/character-studio/render/jobs/{job.id}"}
 
 @router.get("/projects/{project_id}/render/jobs")
@@ -287,13 +287,13 @@ def render_job_detail(job_id: int, db: Session = Depends(get_db), _=Depends(requ
     return {"job_id":row.id,"status":row.status,**row.payload}
 
 @router.post("/render/jobs/{job_id}/retry")
-def retry_render_job(job_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db), _=Depends(require_local_access)):
+def retry_render_job(job_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     row = db.get(Resource, job_id)
     if not row or row.resource_type != "media_job": raise HTTPException(404, "Render job not found")
     if row.status != "failed": raise HTTPException(409, "Only failed render jobs can be retried")
     row.status = "retrying"; row.payload = {**row.payload, "retry_requested_at":service.utc_now()}
     db.commit()
-    background_tasks.add_task(service.run_render_job, row.id)
+    background_tasks.add_task(service.run_render_job, row.id, principal["user_id"])
     return {"job_id":row.id,"status":row.status}
 
 @router.post("/projects/{project_id}/render")
