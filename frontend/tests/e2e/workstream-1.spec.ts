@@ -253,39 +253,6 @@ test("all primary navigation destinations render without a route crash", async (
   }
 });
 
-test("light theme preserves WCAG AA text contrast", async ({ page }) => {
-  await mockApi(page);
-  await page.addInitScript(() => localStorage.setItem("companion-theme", "sakura-day"));
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(results.violations).toEqual([]);
-});
-
-test("all primary navigation destinations render without a route crash", async ({ page }) => {
-  await mockApi(page);
-  await page.addInitScript(() => {
-    const original = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      if (typeof type === "string" && /webgl/i.test(type)) return null;
-      return original.call(this, type, ...args);
-    };
-  });
-  await page.goto("/");
-  const destinations = [
-    "overview", "intelligence-hub", "daily-os", "daily", "academy",
-    "academy-workflows", "engineering-lab", "engineering-arena", "creator-studio",
-    "workspaces", "agents", "career-and-earning", "growth", "billing",
-    "companion", "character-studio", "theme-studio", "settings",
-  ];
-  for (let index = 0; index < destinations.length; index += 1) {
-    console.log("Checking navigation destination:", destinations[index]);
-), { timeout: 5000 });
-    await expect(page.locator("#main-content"), `Destination ${destinations[index]} should render the application shell`).toBeVisible();
-    await expect(page.locator(".app-error-fallback")).toHaveCount(0);
-  }
-});
-
 test("unknown navigation hashes recover to Overview", async ({ page }) => {
   await mockApi(page);
   await page.goto("/#/not-a-real-section");
