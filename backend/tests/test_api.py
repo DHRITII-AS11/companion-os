@@ -159,7 +159,7 @@ def test_payment_verification_rejects_amount_mismatch(monkeypatch):
     from app.models import Resource
     import app.main as main_module
     with SessionLocal() as db:
-        db.add(Resource(resource_type="payment", title="Amount mismatch test", status="pending", payload={"provider":"razorpay","order_id":"order_amount_check","amount":9900,"payment_status":"created"}))
+        db.add(Resource(owner_id="local", resource_type="payment", title="Amount mismatch test", status="pending", payload={"provider":"razorpay","order_id":"order_amount_check","amount":9900,"payment_status":"created"}))
         db.commit()
     monkeypatch.setattr(main_module, "verify_razorpay_signature", lambda *args: True)
     monkeypatch.setattr(main_module, "fetch_razorpay_payment", lambda *args: {"captured":True,"status":"captured","amount":100,"currency":"INR","order_id":"order_amount_check"})
@@ -254,7 +254,7 @@ def test_refund_requires_confirmation_and_webhook_reconciles_partial_refund(monk
     monkeypatch.setattr(settings, "razorpay_webhook_secret", "refund-hook-secret")
     monkeypatch.setattr(main_module, "create_razorpay_refund", lambda pid, amount: {"id":"rfnd_"+suffix,"payment_id":pid,"amount":amount,"status":"pending"})
     with SessionLocal() as db:
-        db.add(Resource(resource_type="payment", title="Refund test", status="completed", payload={"provider":"razorpay","order_id":order_id,"payment_id":payment_id,"amount":9900,"payment_status":"paid","refunded_amount":0}))
+        db.add(Resource(owner_id="local", resource_type="payment", title="Refund test", status="completed", payload={"provider":"razorpay","order_id":order_id,"payment_id":payment_id,"amount":9900,"payment_status":"paid","refunded_amount":0}))
         db.commit()
     with TestClient(app) as client:
         denied = client.post(f"/api/v1/payments/razorpay/{order_id}/refunds", json={"confirm_refund":False,"amount_inr":25})
@@ -712,7 +712,7 @@ def test_academy_assessment_verification_api():
         assert skill["assessment_problem_id"]=="two-sum"
         with SessionLocal() as db:
             from app.models import Resource
-            db.add(Resource(resource_type="engineering_attempt",title="API verified Two Sum",status="accepted",payload={"problem_id":"two-sum","result":{"score":90,"functional_score":100}}));db.commit()
+            db.add(Resource(owner_id="local", resource_type="engineering_attempt",title="API verified Two Sum",status="accepted",payload={"problem_id":"two-sum","result":{"score":90,"functional_score":100}}));db.commit()
         for stage in ["understand","visualize","explore","investigate","solve"]:
             response=client.post(f"/api/v1/academy/skills/{skill['id']}/stages/{stage}/complete",json={"evidence":f"I completed the {stage} stage with documented reasoning."})
             assert response.status_code==200
