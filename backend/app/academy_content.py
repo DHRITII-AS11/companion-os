@@ -518,6 +518,7 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
     )
     db.add(course)
     db.flush()
+    lesson_rows = []
     for index, item in enumerate(lessons):
         references = [
             {"label": ref["label"], "url": f"companion://knowledge/{ref['document_id']}/{ref['chunk_id']}",
@@ -529,12 +530,58 @@ def generate_course(body: CourseGenerateRequest, db: Session = Depends(get_db), 
             "skill_tags": [goal[:80]], "references": references,
             "generated_at": stamp, "created_at": stamp, "updated_at": stamp,
         }
-        db.add(Resource(resource_type="lesson", title=item["title"], status="active", payload=payload))
+        lesson = Resource(resource_type="lesson", title=item["title"], status="active", payload=payload)
+        db.add(lesson)
+        db.flush()
+        lesson_rows.append(lesson)
+
+    # A generated course also becomes an unlockable skill path, so goal-based learning
+    # joins the same prerequisite, stage, evidence and mastery system as curated paths.
+    path = Resource(
+        resource_type="learning_path", title=f"{title[:145]} · Skill Path", status="active",
+        payload={
+            "description": f"Capability progression generated from the goal: {goal}",
+            "course_id": course.id, "learning_goal": goal,
+            "source_document_id": source.id if source else None,
+            "node_ids": [], "generated_by": "academy-course-generator",
+            "created_at": stamp, "updated_at": stamp,
+        },
+    )
+    db.add(path)
+    db.flush()
+    node_ids = []
+    for index, (item, lesson) in enumerate(zip(lessons, lesson_rows)):
+        stages = {stage: False for stage in ("understand", "visualize", "explore", "investigate", "solve", "practice", "demonstrate")}
+        node = Resource(
+            resource_type="skill", title=item["title"],
+            status="available" if index == 0 else "locked",
+            payload={
+                "path_id": path.id, "course_id": course.id, "lesson_id": lesson.id,
+                "order": index, "level": item.get("difficulty", body.learner_level),
+                "objective": " ".join(item.get("objectives", [])),
+                "project": item.get("engineering_scenario") or f"Demonstrate {item['title']} in a working project.",
+                "domain": "goal-generated-course",
+                "prerequisite_indexes": [] if index == 0 else [index - 1],
+                "unlocked": index == 0, "stages": stages,
+                "stage_content": item.get("stage_content", {}),
+                "assessment_problem_id": None,
+                "assessment": {"type": "course-lesson-evidence", "lesson_id": lesson.id},
+                "evidence": [], "xp": 0,
+                "source_document_id": source.id if source else None,
+                "created_at": stamp, "updated_at": stamp,
+            },
+        )
+        db.add(node)
+        db.flush()
+        node_ids.append(node.id)
+    path.payload = {**path.payload, "node_ids": node_ids, "updated_at": now()}
+    course.payload = {**course.payload, "learning_path_id": path.id, "updated_at": now()}
     db.commit()
     db.refresh(course)
     return {**course_view(db, course, True), "generation_mode": generation_mode,
+            "learning_path": {"id": path.id, "title": path.title, "node_ids": node_ids},
             "source_document": {"id": source.id, "title": source.title} if source else None,
-            "notice": "Generated lesson content is a learning draft. Verify technical details and complete practical work before treating any capability as demonstrated."}
+            "notice": "Generated course and skill path are learning drafts. Verify technical details and complete practical work before treating any capability as demonstrated."}
 
 
 def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[str, Any]:
