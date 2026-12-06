@@ -14,6 +14,7 @@ def test_owned_resources_are_isolated_and_new_rows_get_owner():
             Resource(owner_id="alpha", resource_type="career_profile", title="Alpha profile", payload={}),
             Resource(owner_id="beta", resource_type="career_profile", title="Beta profile", payload={}),
             Resource(owner_id=None, resource_type="course", title="Shared course", payload={}),
+            Resource(owner_id=None, resource_type="career_profile", title="Orphan private profile", payload={}),
         ])
         db.commit()
 
@@ -23,6 +24,8 @@ def test_owned_resources_are_isolated_and_new_rows_get_owner():
         assert [row.title for row in visible] == ["Alpha profile"]
         shared = db.scalars(select(Resource).where(Resource.resource_type == "course")).all()
         assert [row.title for row in shared] == ["Shared course"]
+        # Unknown/private resource types with a missing owner must not leak.
+        assert db.scalars(select(Resource).where(Resource.title == "Orphan private profile")).all() == []
         created = Resource(resource_type="career_profile", title="New alpha profile", payload={})
         db.add(created)
         db.commit()
