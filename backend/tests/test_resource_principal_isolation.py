@@ -151,3 +151,24 @@ def test_personal_workspace_bootstrap_adopts_legacy_local_and_isolates_new_princ
         assert user_workspace.owner_id == "workspace-user"
         assert user_workspace.id != local_workspace.id
         assert db.scalars(select(Resource).where(Resource.resource_type == "workspace")).all() == [user_workspace]
+
+
+def test_sqlite_test_schema_reset_clears_alembic_state_and_restores_foreign_keys():
+    from sqlalchemy import inspect
+    from app.db import engine
+    from conftest import _reset_test_schema
+
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "CREATE TABLE IF NOT EXISTS alembic_version "
+            "(version_num VARCHAR(32) NOT NULL PRIMARY KEY)"
+        )
+        connection.exec_driver_sql(
+            "INSERT OR REPLACE INTO alembic_version (version_num) VALUES ('0010_owner_identity_foreign_keys')"
+        )
+
+    _reset_test_schema()
+
+    with engine.connect() as connection:
+        assert "alembic_version" not in inspect(connection).get_table_names()
+        assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
