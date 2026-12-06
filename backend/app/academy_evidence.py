@@ -110,13 +110,18 @@ def mine(db:Session=Depends(get_db),principal=Depends(require_local_access)):
 def queue(db:Session=Depends(get_db),principal=Depends(require_local_access)):
     reviewer(principal)
     with SessionLocal() as review_db:
-        rows=review_db.scalars(select(Resource).where(Resource.resource_type=="academy_homework_evidence",Resource.status!="reviewed").order_by(Resource.created_at.asc()).limit(100)).all()
-        return [{"id":r.id,"owner_id":r.owner_id,"title":r.title,"filename":r.payload.get("filename"),"mime_type":r.payload.get("mime_type"),"analysis":{k:v for k,v in r.payload.get("analysis",{}).items() if k!="extracted_text"},"submitted_at":r.payload.get("submitted_at")} for r in rows]
+        rows=review_db.scalars(select(Resource).where(Resource.resource_type.in_(("academy_homework_evidence","academy_assessment_submission")),Resource.status!="reviewed").order_by(Resource.created_at.asc()).limit(200)).all()
+        pending=[r for r in rows if r.payload.get("review_status")=="pending" or r.resource_type=="academy_homework_evidence"]
+        return [{"id":r.id,"owner_id":r.owner_id,"title":r.title,"submission_type":r.resource_type,
+                 "filename":r.payload.get("filename"),"mime_type":r.payload.get("mime_type"),
+                 "written_answers":r.payload.get("written_answers",{}),"homework_submissions":r.payload.get("homework_submissions",{}),
+                 "analysis":{k:v for k,v in r.payload.get("analysis",{}).items() if k!="extracted_text"},
+                 "submitted_at":r.payload.get("submitted_at")} for r in pending]
 @router.get("/{evidence_id}/file")
 def evidence_file(evidence_id:int,db:Session=Depends(get_db),principal=Depends(require_local_access)):
     reviewer(principal)
     with SessionLocal() as review_db:
-        row=review_db.scalar(select(Resource).where(Resource.id==evidence_id,Resource.resource_type=="academy_homework_evidence"))
+        row=review_db.scalar(select(Resource).where(Resource.id==evidence_id,Resource.resource_type.in_(("academy_homework_evidence","academy_assessment_submission"))))
         if row is None: raise HTTPException(404,"Evidence not found.")
         try: raw=base64.b64decode(row.payload["blob_base64"],validate=True)
         except Exception: raise HTTPException(410,"Stored evidence bytes are unavailable.")
