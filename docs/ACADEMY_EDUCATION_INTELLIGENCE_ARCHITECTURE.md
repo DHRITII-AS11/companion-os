@@ -175,3 +175,8 @@ The model is intentionally conservative. It does not yet use delayed retention, 
 - Performance comparisons now compare an attempt only with a previous attempt for the same lesson. The first attempt remains a baseline; cross-topic score comparisons are not presented as an improvement or decline.
 
 Still not complete: private object storage, malware scanning, upload streaming, sandboxed code execution, audio-track analysis for video, full animation/media catalogue, universal jargon ontology, psychometric item calibration, reviewer calibration and validated mastery prediction. These are deployment-grade or research-grade extensions and must not be described as implemented.
+
+
+## 14. Learner-specific prerequisite readiness
+
+`GET /api/v1/academy/courses/{course_id}/curriculum/readiness` evaluates the course DAG against the signed-in learner's evidence. A course concept is marked demonstrated only when the learner has both an MCQ result of at least 80% and an instructor-reviewed non-MCQ artifact judged `meets`. The endpoint reports missing internal prerequisites and unassessed external entry requirements separately. It never blocks free exploration and explicitly states that this progression rule is not a mastery certification.
