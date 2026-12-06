@@ -25,6 +25,9 @@ CHUNK_SIZE = 1100
 CHUNK_OVERLAP = 140
 MAX_SEARCH_CHUNKS = 5000
 MAX_SEARCH_DOCUMENTS = 50
+MAX_OCR_PAGES = 6
+MAX_OCR_PIXELS = 3_000_000
+MAX_OCR_PAGE_SECONDS = 3
 _rag_embedding_model = None
 _rag_embedding_model_name = None
 _rag_embedding_cache: dict[tuple[str,str], object] = {}
@@ -32,24 +35,93 @@ _rag_embedding_lock = Lock()
 
 def now() -> str: return datetime.now(timezone.utc).isoformat()
 
+def _ocr_pdf_pages(raw: bytes, page_indexes: list[int]) -> dict[int, str]:
+    """OCR selected scanned pages with strict page, pixel and per-page time bounds."""
+    try:
+        import fitz
+        import pytesseract
+        from PIL import Image
+    except ImportError as exc:
+        raise HTTPException(
+            503,
+            "Scanned PDF OCR requires the optional PyMuPDF, Pillow and pytesseract packages plus the Tesseract OCR binary. Install backend/requirements-knowledge.txt and Tesseract.",
+        ) from exc
+    configured_binary = os.getenv("TESSERACT_CMD", "").strip()
+    if configured_binary:
+        pytesseract.pytesseract.tesseract_cmd = configured_binary
+    results: dict[int, str] = {}
+    document = None
+    try:
+        document = fitz.open(stream=raw, filetype="pdf")
+        if len(page_indexes) > MAX_OCR_PAGES:
+            raise HTTPException(413, f"Scanned PDF OCR is limited to {MAX_OCR_PAGES} image pages per upload; split the document.")
+        for page_index in page_indexes:
+            if page_index < 0 or page_index >= len(document):
+                raise HTTPException(422, "PDF OCR page index is invalid.")
+            page = document[page_index]
+            rect = page.rect
+            scale = min(2.0, math.sqrt(MAX_OCR_PIXELS / max(1.0, rect.width * rect.height)))
+            pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+            if pixmap.width * pixmap.height > MAX_OCR_PIXELS:
+                raise HTTPException(413, f"PDF page {page_index + 1} exceeds the OCR pixel budget.")
+            image = Image.open(io.BytesIO(pixmap.tobytes("png")))
+            image.load()
+            try:
+                extracted = pytesseract.image_to_string(
+                    image,
+                    lang=os.getenv("TESSERACT_LANG", "eng"),
+                    config="--psm 6",
+                    timeout=MAX_OCR_PAGE_SECONDS,
+                )
+            except pytesseract.TesseractNotFoundError as exc:
+                raise HTTPException(503, "Tesseract OCR binary is not installed or TESSERACT_CMD is invalid.") from exc
+            except RuntimeError as exc:
+                raise HTTPException(422, f"OCR exceeded the {MAX_OCR_PAGE_SECONDS}-second page limit on page {page_index + 1}.") from exc
+            results[page_index] = extracted or ""
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(422, f"Scanned PDF OCR failed: {type(exc).__name__}") from exc
+    finally:
+        if document is not None:
+            document.close()
+    return results
+
+
 def _extract(filename: str, raw: bytes) -> tuple[str, list[dict[str, Any]]]:
     suffix = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
     pages: list[dict[str, Any]] = []
     if suffix in {"txt", "md", "csv"}:
         try: text = raw.decode("utf-8-sig")
         except UnicodeDecodeError as exc: raise HTTPException(422, "Text documents must be UTF-8 encoded") from exc
-        pages = [{"page": 1, "text": text}]
+        pages = [{"page": 1, "text": text, "extraction_method": "plain-text"}]
     elif suffix == "pdf":
         try:
             from pypdf import PdfReader
             reader = PdfReader(io.BytesIO(raw), strict=True)
             if len(reader.pages) > 500: raise HTTPException(413, "PDF exceeds the 500-page limit")
             extracted_total=0
+            ocr_targets=[]
             for index, page in enumerate(reader.pages, 1):
                 page_text=page.extract_text() or ""
                 extracted_total+=len(page_text)
                 if extracted_total>MAX_EXTRACTED_CHARS: raise HTTPException(413,"Extracted document text exceeds one million characters")
-                pages.append({"page": index, "text": page_text})
+                has_embedded_images=False
+                if len(page_text.strip())<40:
+                    try:
+                        has_embedded_images=len(page.images)>0
+                    except (AttributeError, TypeError, ValueError):
+                        has_embedded_images=False
+                if has_embedded_images:
+                    ocr_targets.append(index-1)
+                pages.append({"page": index, "text": page_text, "extraction_method": "pdf-text"})
+            if len(ocr_targets)>MAX_OCR_PAGES:
+                raise HTTPException(413, f"Scanned PDF OCR is limited to {MAX_OCR_PAGES} image pages per upload; split the document.")
+            if ocr_targets:
+                recognized=_ocr_pdf_pages(raw,ocr_targets)
+                for page_index,recognized_text in recognized.items():
+                    pages[page_index]["text"]=recognized_text
+                    pages[page_index]["extraction_method"]="tesseract-ocr"
             text = "\n\n".join(item["text"] for item in pages)
         except ImportError as exc: raise HTTPException(503, "Install backend/requirements-knowledge.txt to ingest PDF files") from exc
         except HTTPException: raise
@@ -67,7 +139,7 @@ def _extract(filename: str, raw: bytes) -> tuple[str, list[dict[str, Any]]]:
             tables = [" | ".join(cell.text.strip() for cell in row.cells) for table in document.tables for row in table.rows]
             text = "\n".join(paragraphs + tables)
             if len(text)>MAX_EXTRACTED_CHARS: raise HTTPException(413,"Extracted document text exceeds one million characters")
-            pages = [{"page": 1, "text": text}]
+            pages = [{"page": 1, "text": text, "extraction_method": "docx-text"}]
         except ImportError as exc: raise HTTPException(503, "Install backend/requirements-knowledge.txt to ingest DOCX files") from exc
         except HTTPException: raise
         except Exception as exc: raise HTTPException(422, f"DOCX extraction failed: {type(exc).__name__}") from exc
@@ -90,7 +162,7 @@ def _chunks(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 if boundary > start: end=boundary+1
             excerpt=text[start:end].strip()
             if excerpt:
-                result.append({"id":f"chunk-{index+1}","index":index,"page":page["page"],"text":excerpt})
+                result.append({"id":f"chunk-{index+1}","index":index,"page":page["page"],"extraction_method":page.get("extraction_method","text"),"text":excerpt})
                 index+=1
             if end>=len(text): break
             start=max(start+1,end-CHUNK_OVERLAP)
@@ -156,7 +228,7 @@ def _rank(query: str, documents: list[dict[str, Any]], limit: int=8) -> list[dic
     return [{**item,"score":round(score,5),"retrieval_mode":"hybrid-local-embeddings" if semantic is not None else "bm25-lexical"} for score,item in ranked[:max(1,min(20,limit))]]
 
 def _document_view(row: Resource, include_text: bool=False):
-    result={"id":row.id,"title":row.title,"status":row.status,"filename":row.payload.get("filename"),"file_type":row.payload.get("file_type"),"character_count":row.payload.get("character_count"),"chunk_count":len(row.payload.get("chunks",[])),"created_at":row.payload.get("created_at"),"updated_at":row.payload.get("updated_at"),"learning_path_id":row.payload.get("learning_path_id")}
+    result={"id":row.id,"title":row.title,"status":row.status,"filename":row.payload.get("filename"),"file_type":row.payload.get("file_type"),"character_count":row.payload.get("character_count"),"chunk_count":len(row.payload.get("chunks",[])),"ocr_pages_count":row.payload.get("ocr_pages_count",0),"extraction_methods":row.payload.get("extraction_methods",[]),"created_at":row.payload.get("created_at"),"updated_at":row.payload.get("updated_at"),"learning_path_id":row.payload.get("learning_path_id")}
     if include_text: result.update({"text":row.payload.get("text",""),"chunks":row.payload.get("chunks",[])})
     return result
 
@@ -194,7 +266,7 @@ async def upload_document(file: UploadFile=File(...), title: str=Form(default=""
     text,pages=_extract(filename,raw); chunks=_chunks(pages)
     if not chunks: raise HTTPException(422,"No searchable text chunks were produced")
     safe_title=(title.strip() or filename.rsplit(".",1)[0])[:180]
-    payload={"filename":filename,"file_type":filename.rsplit(".",1)[-1].lower(),"character_count":len(text),"text":text,"pages":len(pages),"chunks":chunks,"created_at":now(),"updated_at":now()}
+    payload={"filename":filename,"file_type":filename.rsplit(".",1)[-1].lower(),"character_count":len(text),"text":text,"pages":len(pages),"ocr_pages_count":sum(1 for page in pages if page.get("extraction_method")=="tesseract-ocr"),"extraction_methods":sorted({page.get("extraction_method","text") for page in pages}),"chunks":chunks,"created_at":now(),"updated_at":now()}
     row=Resource(resource_type="knowledge_document",title=safe_title,status="indexed",payload=payload)
     db.add(row);db.commit();db.refresh(row)
     return _document_view(row)
