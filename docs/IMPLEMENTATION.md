@@ -1,5 +1,8 @@
 # 22-Phase Implementation Tracker
 
+> **Historical engineering log:** the phase table and early verification notes below were written before the later Daily OS, unified principal security, business intelligence and proactive/security tranches. They are retained as development history, not as the live capability status. The current 22-phase map is served by `GET /api/v1/implementation`; the active pre-deployment acceptance gates are in `docs/PLATFORM_COMPLETION_AUDIT.md`. Use the latest CI run and current phase-specific documentation for release decisions.
+
+
 Status vocabulary: Implemented-local = usable local workflow; Bounded = intentionally restricted; Credential-gated = requires external credentials; Deferred = requires external infrastructure/hardware or production review.
 
 | Phase | Area | Status | Included | Remaining boundary |
@@ -30,14 +33,15 @@ Status vocabulary: Implemented-local = usable local workflow; Bounded = intentio
 Completion requires functioning workflow, persistence, validation, error handling, tests, documentation and integration. A placeholder is not complete functionality.
 
 
-## Current local verification
-- Python application compilation: passed.
-- Blender generator syntax compilation: passed; Blender is not installed, so `.blend`/`.glb` generation and visual QA were not run.
-- Backend automated tests: **129 passed** (`cd backend && PYTHONPATH=. python -m pytest -q`, clean test database). Tests use an isolated SQLite database and do not modify the user's local app database.
-- Frontend build: blocked because React, Three.js and Lucide dependencies are not installed and the package registry is unavailable in this environment. Dependencies remain declared in `frontend/package.json`; install them and run `npm run build` on the target machine.
-- Docker is not installed here; sandbox/hidden-test execution was verified with mocked runner tests, not live container execution.
-- GitHub OAuth, model provider, Razorpay payments/subscriptions/refunds and live RSS providers are credential/network-gated and were not activated against live accounts.
+## Current repository verification checkpoint
 
+At commit `37eb451d262d3553b2406d69adc36343a6e21758`, GitHub Actions completed successfully:
+- Backend automated suite: **232 passed**.
+- SQLite migration suite: **5 passed**.
+- PostgreSQL migration integration: passed.
+- Frontend production build: passed.
+
+Subsequent platform-completion audit and UI/tracker changes are being re-verified by CI. Do not treat the above checkpoint as verification of later commits. Target-machine Docker, Blender, FFmpeg, provider OAuth/payment, browser accessibility, external backup restoration and independent security assessment remain separate release gates.
 
 ## V2 implementation log
 - Replaced the Academy's course-list-only experience with a capability progression engine.
