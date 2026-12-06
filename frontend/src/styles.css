@@ -496,3 +496,26 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 .daily-os-model-metrics span{display:grid;gap:3px;padding:10px;border:1px solid var(--sg-line);border-radius:10px}
 .daily-os-model-metrics b{font:650 17px Manrope,sans-serif}
 .daily-os-model-metrics small{font-size:8px;color:var(--sg-muted);text-transform:uppercase;letter-spacing:1px}
+
+
+/* Phases 11–14: business intelligence, growth, proactive delivery and security */
+.business-finance-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:14px 0}
+.business-finance-kpis>div{display:grid;gap:5px;padding:14px;border:1px solid var(--sg-line);border-radius:12px;background:var(--sg-surface)}
+.business-finance-kpis b{font:650 20px Manrope,sans-serif}
+.business-finance-kpis small{color:var(--sg-muted);font-size:11px}
+.growth-skill-row{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--sg-line)}
+.growth-skill-row span,.growth-skill-row small{font-size:11px;color:var(--sg-muted)}
+.notification-center{position:relative}
+.notification-trigger{position:relative}
+.notification-trigger i{position:absolute;right:-4px;top:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--sg-accent,#d78aa7);color:white;font:700 9px/16px Manrope,sans-serif;font-style:normal}
+.notification-popover{position:absolute;z-index:80;right:0;top:46px;width:min(390px,calc(100vw - 36px));max-height:520px;overflow:auto;padding:16px;border:1px solid var(--sg-line);border-radius:16px;background:var(--sg-panel,rgba(24,24,30,.96));backdrop-filter:blur(18px);box-shadow:0 18px 60px rgba(0,0,0,.24)}
+.notification-item{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--sg-line)}
+.notification-item.read{opacity:.62}
+.notification-item b{font-size:13px}
+.notification-item p{margin:4px 0;font-size:12px;color:var(--sg-muted)}
+.notification-item small{font-size:10px;color:var(--sg-muted)}
+.notification-actions{display:flex;gap:8px}
+.notification-actions button{border:1px solid var(--sg-line);border-radius:8px;padding:5px 9px;background:transparent;color:inherit;font-size:11px;cursor:pointer}
+.security-audit-row{display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--sg-line);font-size:11px}
+.security-audit-row span,.security-audit-row small{color:var(--sg-muted);overflow-wrap:anywhere}
+@media(max-width:700px){.growth-skill-row{grid-template-columns:1fr auto}.growth-skill-row small{grid-column:1/-1}.security-audit-row{grid-template-columns:1fr auto}.security-audit-row span{grid-column:1/-1}}
