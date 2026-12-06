@@ -48,7 +48,7 @@ SessionLocal = sessionmaker(bind=engine, class_=PrincipalScopedSession, autoflus
 
 # Only explicitly classified catalogue/feed resources may be shared. Unknown null-owner
 # resource types fail closed for authenticated principals.
-SHARED_RESOURCE_TYPES = ("course", "lesson", "feed_item", "challenge", "intel_item", "integration")
+SHARED_RESOURCE_TYPES = ("course", "lesson", "feed_item", "challenge", "intel_item", "integration", "knowledge_document")
 @event.listens_for(SessionLocal, "do_orm_execute")
 def _scope_owned_resources(execute_state):
     if not (execute_state.is_select or execute_state.is_update or execute_state.is_delete):
@@ -88,6 +88,8 @@ def _assign_resource_owner(session, _flush_context, _instances):
                             ActivityEvent, ActivityConsent, ActivityConsentHistory,
                             BusinessLedgerEntry, Notification)
     for row in session.new:
+        if isinstance(row, Resource) and session.info.get("allow_shared_resource_seed") and row.resource_type in SHARED_RESOURCE_TYPES:
+            continue
         if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory,
                                                    BusinessLedgerEntry, Notification)) and row.owner_id is None:
             row.owner_id = principal_id
@@ -107,6 +109,8 @@ def _assign_resource_owner(session, _flush_context, _instances):
     # Shared catalogue rows are readable but immutable from ordinary principal sessions.
     for row in (*session.dirty, *session.deleted):
         if isinstance(row, Resource) and row.owner_id is None and row.resource_type in SHARED_RESOURCE_TYPES:
+            if session.info.get("allow_shared_resource_seed"):
+                continue
             if row in session.deleted or session.is_modified(row, include_collections=True):
                 raise PermissionError("Shared catalogue resources are read-only")
 
