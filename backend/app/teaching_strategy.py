@@ -372,3 +372,23 @@ def audit_vocabulary_coverage(lesson: dict[str, Any]) -> dict[str, Any]:
     return {"complete": not missing, "missing_known_terms": missing,
             "unresolved_acronyms": acronyms,
             "notice": "This audit checks the curated domain glossary only; it cannot prove that every unfamiliar phrase has been defined."}
+
+
+
+def enrich_vocabulary_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ensure authored glossary cards explain their own prerequisite terms."""
+    enriched = []
+    for card in cards:
+        if not isinstance(card, dict):
+            continue
+        item = dict(card)
+        prerequisites = item.get("prerequisite_terms", [])
+        if not isinstance(prerequisites, list):
+            prerequisites = []
+        item["prerequisite_explanations"] = [
+            {"term": str(term), "plain_language": _PREREQUISITE_PLAIN.get(
+                str(term).casefold(), f"A foundational idea you should understand before {item.get('term', 'this term')}.")}
+            for term in prerequisites[:8]
+        ]
+        enriched.append(item)
+    return enriched
