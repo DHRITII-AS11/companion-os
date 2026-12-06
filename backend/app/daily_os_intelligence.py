@@ -570,6 +570,15 @@ def learner_state(days: int = Query(default=90, ge=7, le=365), db: Session = Dep
 
 def _rank_recommendations(db: Session, owner_id: str = "local") -> list[dict]:
     """Rank candidate actions using evidence severity, goal priority, deadline and capacity."""
+    def workflow_target(action: str) -> dict:
+        section = {
+            "configure_profile": "Daily OS", "define_goal": "Daily OS",
+            "baseline_diagnostic": "Academy", "diagnostic": "Engineering Arena",
+            "targeted_practice": "Engineering Arena", "revision": "Academy",
+            "goal_progress": "Workspaces",
+        }.get(action, "Daily OS")
+        return {"section": section, "action": "Open the relevant platform workflow"}
+
     profile_row = _profile(db, owner_id)
     profile = profile_row.payload if profile_row else {}
     if not profile.get("configured"):
@@ -580,6 +589,7 @@ def _rank_recommendations(db: Session, owner_id: str = "local") -> list[dict]:
             "reason": "Declared intent and capacity are required before personalization.",
             "estimated_minutes": 5, "confidence": "high", "ranking_score": 100,
             "explanation": {"signals": ["profile_missing"], "tradeoff": "A short setup step prevents poorly targeted recommendations."},
+            "workflow_target": workflow_target("configure_profile"),
             "requires_user_confirmation": True,
         }]
     goals = db.scalars(select(Resource).where(
@@ -594,6 +604,7 @@ def _rank_recommendations(db: Session, owner_id: str = "local") -> list[dict]:
             "reason": "Interests alone are not a measurable objective.",
             "estimated_minutes": 5, "confidence": "high", "ranking_score": 100,
             "explanation": {"signals": ["no_active_goal"], "tradeoff": "A goal is needed to align the next learning action."},
+            "workflow_target": workflow_target("define_goal"),
             "requires_user_confirmation": True,
         }]
 
@@ -670,6 +681,8 @@ def _rank_recommendations(db: Session, owner_id: str = "local") -> list[dict]:
             "requires_user_confirmation": True,
         })
 
+    for candidate in candidates:
+        candidate["workflow_target"] = workflow_target(candidate["action_type"])
     candidates.sort(key=lambda item: (-item["ranking_score"], item["estimated_minutes"], item["title"]))
     for index, candidate in enumerate(candidates):
         candidate["rank"] = index + 1
