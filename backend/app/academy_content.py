@@ -376,9 +376,7 @@ def submit_lesson_assessment(course_id: int, lesson_id: int, body: LessonAssessm
                            and isinstance(row.payload.get("mcq", {}).get("percentage"), (int, float))), None)
     from app.academy_intelligence import compare_assessment_performance, performance_coach
     performance = compare_assessment_performance(scored["percentage"], previous_score)
-    coaching = performance_coach(performance)
-    if adaptive_plan["weak_concepts"]:
-        coaching["next_step"] += " Priority revision: " + ", ".join(adaptive_plan["weak_concepts"][:3]) + "."
+    coaching = performance_coach(performance, adaptive_plan.get("weak_concepts", []))
     stamp = now()
     principal_id = principal["user_id"]
     submission = Resource(
