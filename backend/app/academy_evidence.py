@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64, hashlib, mimetypes, os
 from datetime import datetime, timezone
 from typing import Any
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile\nfrom fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -68,6 +68,17 @@ def queue(db:Session=Depends(get_db),principal=Depends(require_local_access)):
     with SessionLocal() as review_db:
         rows=review_db.scalars(select(Resource).where(Resource.resource_type=="academy_homework_evidence",Resource.status!="reviewed").order_by(Resource.created_at.asc()).limit(100)).all()
         return [{"id":r.id,"owner_id":r.owner_id,"title":r.title,"filename":r.payload.get("filename"),"mime_type":r.payload.get("mime_type"),"analysis":{k:v for k,v in r.payload.get("analysis",{}).items() if k!="extracted_text"},"submitted_at":r.payload.get("submitted_at")} for r in rows]
+@router.get("/{evidence_id}/file")
+def evidence_file(evidence_id:int,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    reviewer(principal)
+    with SessionLocal() as review_db:
+        row=review_db.scalar(select(Resource).where(Resource.id==evidence_id,Resource.resource_type=="academy_homework_evidence"))
+        if row is None: raise HTTPException(404,"Evidence not found.")
+        try: raw=base64.b64decode(row.payload["blob_base64"],validate=True)
+        except Exception: raise HTTPException(410,"Stored evidence bytes are unavailable.")
+        return Response(content=raw,media_type=row.payload.get("mime_type","application/octet-stream"),
+            headers={"Content-Disposition":f'attachment; filename="{row.payload.get("filename","evidence").replace(chr(34),"")}"',
+                     "Cache-Control":"private, no-store"})
 class ReviewInput(BaseModel):
     judgement:str=Field(pattern=r"^(meets|partially_meets|does_not_meet|insufficient_evidence)$")
     dimension_scores:dict[str,int]=Field(default_factory=dict)
