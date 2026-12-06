@@ -337,7 +337,7 @@ def audit_vocabulary_coverage(lesson: dict[str, Any]) -> dict[str, Any]:
     bank = _VOCABULARY.get(profile["domain"], _VOCABULARY.get("programming", []))
     missing = [term for term, _plain, _technical, _why in bank
                if term.casefold() in text and term.casefold() not in defined]
-    acronym_matches = sorted(set(re.findall(r"\\b[A-Z][A-Z0-9]{1,7}\\b", full_text)))
+    acronym_matches = sorted(set(re.findall(r"\b[A-Z][A-Z0-9]{1,7}\b", full_text)))
     acronym_cards = []
     for acronym in acronym_matches:
         if acronym in {"I", "A", "OK"}:
