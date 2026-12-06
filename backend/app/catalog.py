@@ -16,6 +16,12 @@ STARTER_COURSES = [
  ("Data Structures, Algorithms & Problem Solving",["Complexity Analysis","Core Data Structures","Searching and Sorting","Graphs and Dynamic Programming"]),
  ("Industrial Engineering & Startup Practices",["Issues and Acceptance Criteria","Sprint Planning and Estimation","Code Review and Pull Requests","CI/CD and Production Debugging"]),
  ("Internship, Freelancing & Career Readiness",["Resume Evidence","Technical Interviews","Client Discovery and Estimation","Communication and Leadership"]),
+ ("AI & Machine Learning Engineering",["Python for Data and ML","Data Preparation and Feature Engineering","Supervised Learning and Model Evaluation","Unsupervised Learning and Representation","Model Serving and Monitoring","Applied ML Capstone"]),
+ ("LLM, RAG & Generative AI Systems",["LLM and Tokenization Foundations","Embeddings and Vector Retrieval","Document Ingestion and Chunking","Grounded Generation and Evaluation","RAG Security and Reliability","Production Knowledge Assistant Capstone"]),
+ ("AI Agent Engineering",["Agent Design and Tool Contracts","Permissions and Human Approval","Planning and Task Decomposition","Memory and State Management","Multi-Agent Orchestration and Reliability","Agent System Capstone"]),
+ ("Cloud, DevOps & Site Reliability",["Linux and Networking Foundations","Containers and Docker","CI/CD and Release Engineering","Cloud Deployment and Infrastructure","Observability and Incident Response","Production Reliability Capstone"]),
+ ("Cybersecurity Engineering",["Security Fundamentals and Threat Modeling","Identity, Authentication and Authorization","Web Application Security","Network and Cloud Security","Vulnerability Management and Secure SDLC","Incident Response and Security Capstone"]),
+ ("Data Engineering & Analytics",["SQL and Relational Modeling","Data Ingestion and ETL Pipelines","Data Quality and Validation","Workflow Orchestration","Warehousing and Analytics","Reliable Data Platform Capstone"]),
 ]
 STARTER_CHALLENGES = [
  ("Array frequency counter","Implement a frequency map and explain its complexity.","easy","dsa"),
