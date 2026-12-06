@@ -96,5 +96,7 @@ jobs:
           node-version: 22
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
+      - name: Verify user-experience contracts
+        run: node scripts/verify-ux-contract.mjs
       - name: Build frontend
         run: npm run build
