@@ -38,7 +38,7 @@ Academy startup seeding is idempotent and repairs missing skill nodes without re
 - `GET /api/v1/academy/courses`, `GET /api/v1/academy/courses/{course_id}` — browse course catalogue and inspect ordered lessons with learner progress.
 - `POST /api/v1/academy/courses/generate` — generate a learner-owned course from `goal`, `target_outcome`, `learner_level`, `lesson_count` and optional `source_document_id`. A configured model produces schema-validated lessons; without model credentials a deterministic scaffold is returned and labelled honestly. Generated lessons include objectives, practical examples, engineering scenarios, solution approaches, progressive hints, exercises and a seven-stage guide.
 - `POST /api/v1/academy/courses/{course_id}/lessons/{lesson_id}/complete` — records a learner reflection and confidence. This is learning-activity evidence only; it does not independently establish skill mastery.
-- `POST /api/v1/academy/knowledge` — upload PDF, DOCX, TXT, Markdown or CSV study material. Search, grounded Q&A, document-derived skill paths and source-based quizzes are available under the Knowledge Library routes below.
+- `POST /api/v1/academy/knowledge` — upload PDF, DOCX, TXT, Markdown or CSV study material. Search, grounded Q&A, document-derived skill paths, source-based practice quizzes and server-enforced timed mock tests are available under the Knowledge Library routes below. Timed tests use `POST /api/v1/academy/knowledge/quizzes/{quiz_id}/start` and the existing `/submit` route; the backend validates the deadline and records expired attempts.
 
 ## Credential-gated integrations
 
