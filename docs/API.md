@@ -20,6 +20,11 @@ Base: `/api/v1`
 
 Supported resource types are declared in `backend/app/catalog.py`. Credential-like fields are rejected from generic JSON payloads. Protected routes resolve an active principal. In development/test, the reserved `local` principal can be used without a bearer token only when `API_TOKEN` is unset. In production, `API_TOKEN` is reserved for principal provisioning and token rotation; protected user routes require a signed principal access token created with `PRINCIPAL_TOKEN_SECRET`.
 
+## Academy — generated learning paths
+
+- `POST /api/v1/academy/generation/learning-path` — generate a learner learning path from `goal`, `target_outcome`, `learner_level`, `node_count` and optional `source_document_id`. A configured model returns schema-validated skill nodes and prerequisite edges; if the provider is unavailable or output is invalid, Academy creates a clearly labelled deterministic scaffold. Generated nodes enter the same seven-stage skill progression and proof-of-skill review lifecycle as curated paths.
+- `GET /api/v1/academy/paths` and `GET /api/v1/academy/paths/{path_id}` — browse generated and platform-curated learning paths.
+
 ## Academy — capability progression
 
 - `GET /api/v1/academy/paths` — list seeded learning paths.
@@ -31,6 +36,14 @@ Supported resource types are declared in `backend/app/catalog.py`. Credential-li
 - `GET /api/v1/academy/journey.md` — export the current skill journey as Markdown for a GitHub repository.
 
 Academy startup seeding is idempotent and repairs missing skill nodes without resetting existing progress. Linked Engineering Arena assessments use server-side hidden tests for mapped skills; open-ended Academy projects still require a separate human rubric review and are not automatically certified. The Engineering Lab and Engineering Arena use Docker-gated execution with resource restrictions and no host fallback. Adaptive skill intelligence uses verified assessment/project evidence and explicitly reports insufficient evidence rather than inferring mastery.
+
+## Academy — courses, lessons and knowledge
+
+- `POST /api/v1/academy/courses/catalog/seed` — idempotently materialize the platform-owned starter catalogue and its lesson records. Shared catalogue courses/lessons are immutable; learner progress is stored separately.
+- `GET /api/v1/academy/courses`, `GET /api/v1/academy/courses/{course_id}` — browse course catalogue and inspect ordered chapters, lessons and learner progress. Generated and curated courses expose chapter groups; legacy lessons are grouped under `Course lessons`.
+- `POST /api/v1/academy/courses/generate` — generate a learner-owned course from `goal`, `target_outcome`, `learner_level`, `lesson_count` and optional `source_document_id`. A configured model produces schema-validated lessons; without model credentials a deterministic scaffold is returned and labelled honestly. Every generated course also creates a learner-owned, prerequisite-locked skill path and ordered skill nodes in the Academy progression graph. Generated lessons include objectives, practical examples, engineering scenarios, solution approaches, progressive hints, exercises and a seven-stage guide.
+- `POST /api/v1/academy/courses/{course_id}/lessons/{lesson_id}/complete` — records a learner reflection and confidence. This is learning-activity evidence only; it does not independently establish skill mastery.
+- `POST /api/v1/academy/knowledge` — upload PDF, DOCX, TXT, Markdown or CSV study material. Search, grounded Q&A, document-derived skill paths, source-based practice quizzes and server-enforced timed mock tests are available under the Knowledge Library routes below. Timed tests use `POST /api/v1/academy/knowledge/quizzes/{quiz_id}/start` and the existing `/submit` route; the backend validates the deadline and records expired attempts.
 
 ## Credential-gated integrations
 
@@ -146,7 +159,7 @@ Memory search uses a bounded BM25-style lexical ranking over memory content, cat
 ## Permission-scoped agent tools
 
 - `GET /api/v1/agents/tools` — registry of local tools, read/write classification and allowed specialist keys.
-- `POST /api/v1/agents/{agent_key}/tools/{tool_name}` — invoke a registered tool with `{ "arguments": { ... } }`. Read tools include resource/memory search, growth analytics and Academy path listing. Bounded write tools create a task in an existing workspace, an editable Academy course outline or an unpublished Creator draft. Agent/tool permissions are checked server-side; every successful invocation writes an `agent_tool_execution` audit resource. Arbitrary shell, filesystem, generic network, publishing and payment actions are not exposed.
+- `POST /api/v1/agents/{agent_key}/tools/{tool_name}` — invoke a registered tool with `{ "arguments": { ... }, "confirm": true }`. Read tools include resource/memory search, growth analytics and Academy path listing. Bounded write tools create workspaces, tasks, measurable goals, timezone-aware reminders, editable Academy course outlines or unpublished Creator drafts. Direct write calls and plan execution require explicit confirmation; specialist allowlists are checked server-side and every successful invocation writes an `agent_tool_execution` audit resource. Arbitrary shell, filesystem, generic network, publishing, payment and deployment actions are not exposed.
 
 ## Workspaces and Creator Studio
 

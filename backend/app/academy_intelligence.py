@@ -284,3 +284,31 @@ def request_refresh(skill_id: int, body: RefreshRequest, db: Session = Depends(g
     db.add(row); db.commit(); db.refresh(row)
     return {"id": row.id, "status": row.status, "skill_id": skill.id, "problem_id": problem_id,
             "xp_impact": 0, "message": "Retention check queued. Existing XP and progress are unchanged."}
+
+
+def compare_assessment_performance(current: float, previous: float | None) -> dict[str, Any]:
+    """Compare comparable lesson MCQ scores; the first attempt is a baseline."""
+    current = max(0.0, min(100.0, float(current)))
+    if previous is None:
+        return {"current": round(current, 1), "previous": None, "delta": None, "direction": "baseline"}
+    previous = max(0.0, min(100.0, float(previous)))
+    delta = round(current - previous, 1)
+    return {"current": round(current, 1), "previous": round(previous, 1), "delta": delta,
+            "direction": "improved" if delta > 0 else "declined" if delta < 0 else "unchanged"}
+
+
+def performance_coach(comparison: dict[str, Any], weak_concepts: list[str] | None = None) -> dict[str, str]:
+    """Give evidence-grounded praise or firm, non-shaming recovery guidance."""
+    direction = comparison.get("direction")
+    weak = [str(item) for item in (weak_concepts or [])[:3]]
+    current = comparison.get("current")
+    previous = comparison.get("previous")
+    delta = comparison.get("delta")
+    focus = (" Priority gap: " + ", ".join(weak) + ".") if weak else ""
+    if direction == "baseline":
+        return {"title": "🌱 First checkpoint", "message": f"This is your starting point at {current}%, not a judgement. Build from here.", "next_step": "Review every explanation and try a fresh question set." + focus}
+    if direction == "improved":
+        return {"title": "🎉 Shabaash! Real progress.", "message": f"Your score moved from {previous}% to {current}% (+{delta} points). The practice is paying off—keep the momentum, but prove the concept in a new scenario.", "next_step": "Attempt a harder transfer problem and explain your reasoning." + focus}
+    if direction == "declined":
+        return {"title": "💪 Pause, revise, come back stronger.", "message": f"Your score fell from {previous}% to {current}% ({delta} points). Don't rush to the next lesson or ignore the signal. Identify the confusion and fix the gap first. One attempt does not define your ability.", "next_step": "Revisit the missed concepts, solve a targeted exercise, then retry with a fresh sheet." + focus}
+    return {"title": "🧭 Stable performance", "message": f"Your score stayed at {current}%. The foundation is holding, but repeating the same level will not stretch your ability.", "next_step": "Solve a changed scenario without looking at the lesson." + focus}

@@ -38,3 +38,34 @@ def complete_json(system_prompt: str, user_prompt: str, *, max_tokens: int = 900
         raise
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
         raise ModelProviderError(f"Configured model request failed: {type(exc).__name__}.") from exc
+
+
+def complete_vision_json(system_prompt: str, user_prompt: str, mime_type: str, image_bytes: bytes,
+                         *, extra_images: list[bytes] | None = None, max_tokens: int = 1400) -> dict:
+    """Call a configured OpenAI-compatible vision model with bounded image evidence."""
+    if not model_is_configured():
+        raise ModelProviderError("AI provider is not configured.")
+    parsed = urlparse(settings.ai_base_url)
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}):
+        raise ModelProviderError("AI_BASE_URL must use HTTPS except for local development.")
+    def part(raw: bytes):
+        import base64
+        return {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{base64.b64encode(raw).decode('ascii')}", "detail": "high"}}
+    content = [{"type": "text", "text": user_prompt}, part(image_bytes)]
+    content.extend(part(item) for item in (extra_images or [])[:5])
+    try:
+        response = httpx.post(settings.ai_base_url.rstrip("/") + "/chat/completions",
+            headers={"Authorization": f"Bearer {settings.ai_api_key}", "Content-Type": "application/json"},
+            json={"model": settings.ai_model, "temperature": 0.1, "max_tokens": max_tokens,
+                  "response_format": {"type": "json_object"},
+                  "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": content}]},
+            timeout=httpx.Timeout(90.0, connect=8.0), follow_redirects=False)
+        response.raise_for_status()
+        parsed_content = json.loads(response.json()["choices"][0]["message"]["content"])
+        if not isinstance(parsed_content, dict):
+            raise ModelProviderError("Vision model must return a JSON object.")
+        return parsed_content
+    except ModelProviderError:
+        raise
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+        raise ModelProviderError(f"Configured vision request failed: {type(exc).__name__}.") from exc

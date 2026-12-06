@@ -230,3 +230,50 @@ def test_rag_semantic_retrieval_returns_no_unrelated_chunks_when_all_cosine_scor
         "1/chunk-1": -0.55, "2/chunk-2": -0.82,
     })
     assert library._rank("quantum chromodynamics", docs, limit=5) == []
+
+
+def test_timed_mock_test_requires_start_and_records_completion():
+    source = b"A database index improves lookup performance by reducing scanned rows. B-tree indexes maintain sorted keys and support range scans. Indexes consume storage and add write overhead."
+    with TestClient(app) as client:
+        document = client.post("/api/v1/academy/knowledge", files={"file": ("mock-source.txt", source, "text/plain")}).json()
+        quiz = client.post(f"/api/v1/academy/knowledge/{document['id']}/quiz", json={
+            "question_count": 3, "difficulty": "mixed", "mode": "mock_test", "time_limit_minutes": 5,
+        })
+        assert quiz.status_code == 200
+        assert quiz.json()["mode"] == "mock_test"
+        assert quiz.json()["time_limit_minutes"] == 5
+        answers = ["An index improves lookup by reducing scanned rows."] * 3
+        assert client.post(f"/api/v1/academy/knowledge/quizzes/{quiz.json()['id']}/submit", json={"answers": answers}).status_code == 409
+        started = client.post(f"/api/v1/academy/knowledge/quizzes/{quiz.json()['id']}/start", json={})
+        assert started.status_code == 200
+        assert started.json()["active_attempt"]["status"] == "started"
+        assert started.json()["active_attempt"]["deadline_at"]
+        submitted = client.post(f"/api/v1/academy/knowledge/quizzes/{quiz.json()['id']}/submit", json={"answers": answers})
+        assert submitted.status_code == 200
+        history = client.get(f"/api/v1/academy/knowledge/quizzes/{quiz.json()['id']}").json()
+        assert history["active_attempt"]["status"] == "completed"
+        assert history["attempts"][-1]["mode"] == "mock_test"
+
+
+def test_timed_mock_test_rejects_submission_after_server_deadline(monkeypatch):
+    from datetime import datetime as RealDateTime, timedelta, timezone
+    import app.knowledge_library as library
+
+    class FutureDateTime(RealDateTime):
+        @classmethod
+        def now(cls, tz=None):
+            return RealDateTime.now(tz) + timedelta(minutes=10)
+
+    with TestClient(app) as client:
+        document = client.post("/api/v1/academy/knowledge", files={
+            "file": ("deadline-source.txt", b"A stack uses last-in first-out ordering. A queue uses first-in first-out ordering. Both are linear data structures.", "text/plain")
+        }).json()
+        quiz = client.post(f"/api/v1/academy/knowledge/{document['id']}/quiz", json={
+            "question_count": 3, "mode": "mock_test", "time_limit_minutes": 5,
+        }).json()
+        started = client.post(f"/api/v1/academy/knowledge/quizzes/{quiz['id']}/start", json={})
+        assert started.status_code == 200
+        monkeypatch.setattr(library, "datetime", FutureDateTime)
+        late = client.post(f"/api/v1/academy/knowledge/quizzes/{quiz['id']}/submit", json={"answers": ["queue", "stack", "linear"]})
+        assert late.status_code == 409
+        assert "time limit has expired" in late.json()["detail"]
