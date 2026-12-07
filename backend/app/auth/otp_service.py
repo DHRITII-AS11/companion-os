@@ -33,7 +33,7 @@ def generate_otp() -> str:
 
 
 def hash_otp(challenge_id: str, otp: str) -> str:
-    key = settings.principal_token_secret.encode("utf-8")
+    key = (settings.phone_encryption_secret or settings.principal_token_secret).encode("utf-8")
     return hmac.new(key, f"companion-otp:v1:{challenge_id}:{otp}".encode(), hashlib.sha256).hexdigest()
 
 
@@ -49,7 +49,7 @@ def phone_lookup(phone_e164: str) -> str:
 
 def encrypt_phone(phone_e164: str) -> str:
     from cryptography.fernet import Fernet
-    key = hashlib.sha256(settings.principal_token_secret.encode("utf-8") + b":phone-encryption:v1").digest()
+    key = hashlib.sha256((settings.phone_encryption_secret or settings.principal_token_secret).encode("utf-8") + b":phone-encryption:v1").digest()
     import base64
     return Fernet(base64.urlsafe_b64encode(key)).encrypt(phone_e164.encode()).decode()
 
