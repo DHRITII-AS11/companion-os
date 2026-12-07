@@ -66,6 +66,8 @@ def deliver_sms(phone_e164: str, message: str) -> None:
     endpoint = settings.sms_delivery_url.strip()
     token = settings.sms_delivery_token.strip()
     if endpoint and token:
+        if not endpoint.startswith("https://"):
+            raise HTTPException(status_code=503, detail="SMS gateway must use HTTPS.")
         payload = json.dumps({"to": phone_e164, "message": message}).encode()
         request = urllib.request.Request(
             endpoint, data=payload, method="POST",
@@ -73,6 +75,8 @@ def deliver_sms(phone_e164: str, message: str) -> None:
         )
         try:
             with urllib.request.urlopen(request, timeout=8) as response:
+                if not response.geturl().startswith("https://"):
+                    raise RuntimeError("SMS gateway redirected to a non-HTTPS URL")
                 if not 200 <= response.status < 300:
                     raise RuntimeError(f"SMS gateway returned HTTP {response.status}")
             return
