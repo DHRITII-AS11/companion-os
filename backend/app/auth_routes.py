@@ -293,7 +293,7 @@ def _new_otp_challenge(db: Session, identity: UserIdentity, purpose: str, phone:
         AuthOTPChallenge.purpose == purpose,
         AuthOTPChallenge.created_at >= now - _dt.timedelta(seconds=RESEND_COOLDOWN_SECONDS),
     ).order_by(AuthOTPChallenge.created_at.desc()))
-    if latest and latest.consumed_at is None:
+    if latest:
         raise HTTPException(status_code=429, detail="Please wait before requesting another code.")
     # Invalidate older unused challenges before issuing a replacement.
     for old in db.scalars(select(AuthOTPChallenge).where(
@@ -424,7 +424,7 @@ def start_password_reset(body: PasswordResetStartInput, db: Session = Depends(ge
                 # Keep the same response shape for known and unknown accounts.
                 challenge_id = None
             return {"message": "If the account is eligible, a verification code has been sent.", "challenge_id": challenge_id, "expires_in": OTP_TTL_SECONDS}
-    return {"message": "If the account is eligible, a verification code has been sent.", "challenge_id": None, "expires_in": OTP_TTL_SECONDS}
+    return {"message": "If the account is eligible, a verification code has been sent.", "challenge_id": secrets.token_urlsafe(24), "expires_in": OTP_TTL_SECONDS}
 
 
 @router.post("/password-reset/verify")
