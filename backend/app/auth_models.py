@@ -13,7 +13,7 @@ class UserCredential(Base):
     user_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("user_identities.id", ondelete="CASCADE"), primary_key=True
     )
-    email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False, index=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
