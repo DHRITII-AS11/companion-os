@@ -156,6 +156,8 @@ def test_every_api_route_has_an_explicit_authentication_boundary():
     from app.security import require_local_access
 
     public_security_boundaries = {
+        ("/api/v1/auth/register", "POST"),  # public credential registration; password is hashed before persistence
+        ("/api/v1/auth/login", "POST"),  # public credential verification; returns a signed principal token
         ("/api/v1/auth/principals", "POST"),  # checks the master provisioning credential itself
         ("/api/v1/auth/tokens/rotate", "POST"),  # reissues a principal token using the master credential
         ("/api/v1/integrations/github/callback", "GET"),  # one-time signed OAuth state

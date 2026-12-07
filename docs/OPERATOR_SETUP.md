@@ -29,8 +29,8 @@ pip install -r requirements-character-studio.txt
 Copy `backend/.env.example` to `backend/.env` and set unique production secrets. At minimum:
 
 - `ENVIRONMENT=production`
-- `API_TOKEN`: high-entropy master provisioning/recovery secret, at least 32 characters
-- `PRINCIPAL_TOKEN_SECRET`: a separate high-entropy signing secret, at least 32 characters; never reuse API_TOKEN
+- `API_TOKEN`: high-entropy server-side operator recovery/legacy provisioning secret, at least 32 characters; never enter it in the browser
+- `PRINCIPAL_TOKEN_SECRET`: a separate high-entropy signing secret, at least 32 characters; never reuse API_TOKEN. Email/password registration and login use this secret to issue user sessions.
 - `TOKEN_ENCRYPTION_KEY`: Fernet-compatible key generated for this deployment
 - `OAUTH_STATE_SECRET`: high-entropy OAuth state-signing secret
 - `DATABASE_URL`: PostgreSQL URL with TLS for production

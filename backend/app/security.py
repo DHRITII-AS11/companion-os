@@ -165,6 +165,12 @@ def validate_production_settings(settings) -> None:
         raise RuntimeError("Production requires API_TOKEN with at least 32 characters.")
     if len(settings.principal_token_secret) < 32 or hmac.compare_digest(settings.principal_token_secret, settings.api_token):
         raise RuntimeError("Production requires a distinct PRINCIPAL_TOKEN_SECRET with at least 32 characters.")
+    if len(settings.phone_encryption_secret) < 32:
+        raise RuntimeError("Production requires a stable PHONE_ENCRYPTION_SECRET with at least 32 characters.")
+    if bool(settings.sms_delivery_url) != bool(settings.sms_delivery_token):
+        raise RuntimeError("SMS_DELIVERY_URL and SMS_DELIVERY_TOKEN must be configured together.")
+    if settings.sms_delivery_url and not settings.sms_delivery_url.startswith("https://"):
+        raise RuntimeError("SMS_DELIVERY_URL must use HTTPS.")
     if "*" in settings.allowed_origins or not settings.allowed_origins:
         raise RuntimeError("Production CORS_ORIGINS must explicitly list trusted origins.")
     if any(not origin.startswith("https://") for origin in settings.allowed_origins):

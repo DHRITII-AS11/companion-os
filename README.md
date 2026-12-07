@@ -75,12 +75,12 @@ The latest recorded successful CI run at commit `2933d16f321458fed09ca9d815f8a6e
 
 ## Authentication model
 
-- Local development can use the reserved `local` principal without a bearer token when `ENVIRONMENT=development` or `test` and `API_TOKEN` is unset.
-- Production requires a strong `API_TOKEN` (master provisioning credential) and a separate strong `PRINCIPAL_TOKEN_SECRET`.
-- `POST /api/v1/auth/principals` provisions a principal using the master credential and returns a signed, expiring principal access token.
-- Principal access tokens are supplied as `Authorization: Bearer <token>`. The Settings panel stores the selected bearer token in this browser's local storage.
-- `POST /api/v1/auth/logout` revokes all issued tokens for the authenticated principal. `POST /api/v1/auth/tokens/rotate` reissues a token for an existing principal using the master credential.
-- The master credential is not a user session token. Keep it server-side and never share it with browser clients for normal daily use.
+- Users create an account and sign in with an email address and password using `POST /api/v1/auth/register` and `POST /api/v1/auth/login`.
+- Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes; plaintext passwords are never persisted. Email addresses are normalized and unique.
+- Successful registration/login returns a signed, expiring principal access token. The frontend stores that session token in this browser's local storage and sends it as `Authorization: Bearer <token>`.
+- `PRINCIPAL_TOKEN_SECRET` signs user sessions and remains a required, strong backend secret. `API_TOKEN` remains server-side for operator recovery/legacy provisioning only; it is never entered in the user-facing authentication form.
+- `POST /api/v1/auth/logout` revokes all issued tokens for the authenticated principal. Existing operator token rotation remains available for recovery.
+- Email verification and self-service password-reset email delivery are not included until an email delivery provider is configured.
 
 ## Optional integrations and runtime dependencies
 
