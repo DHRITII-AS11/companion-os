@@ -242,6 +242,7 @@ class PasswordRecoveryChallenge(Base):
     browser_public_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     encrypted_reset_authorization: Mapped[str | None] = mapped_column(Text, nullable=True)
     handoff_delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    browser_poll_secret_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     approved_device_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
