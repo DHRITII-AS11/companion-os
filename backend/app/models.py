@@ -239,7 +239,7 @@ class PasswordRecoveryChallenge(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="CASCADE"), nullable=False, index=True)
     nonce: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
-    browser_public_key: Mapped[str] = mapped_column(Text, nullable=False)
+    browser_public_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     encrypted_reset_authorization: Mapped[str | None] = mapped_column(Text, nullable=True)
     handoff_delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
