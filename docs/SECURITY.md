@@ -4,10 +4,11 @@
 
 - Protected API routes resolve an active principal and attach that identity to the request-scoped database session. Private ORM records are filtered and writes are ownership-checked in that principal context.
 - Local development/test mode can use the reserved `local` principal without a bearer token only when `API_TOKEN` is unset.
-- `API_TOKEN` is the master provisioning/recovery credential. It is required in production and is used by `POST /api/v1/auth/principals` and `POST /api/v1/auth/tokens/rotate`.
-- `PRINCIPAL_TOKEN_SECRET` is a separate signing secret. Production requires it to be at least 32 characters and distinct from `API_TOKEN`.
-- Provisioned principals receive signed, expiring bearer tokens. `GET /api/v1/auth/me` reports the current non-secret identity. `POST /api/v1/auth/logout` increments the principal token version and revokes all previously issued tokens for that principal.
-- The reserved `local` principal is seeded for the personal workspace. The master `API_TOKEN` is accepted as a legacy local session only in `development` and `test`; staging and production reject it on ordinary user routes. Provisioning and token rotation are the only master-credential operations. To issue/rotate the local principal's production session, use the master credential through the token-rotation endpoint. The API and principal-signing secrets must be distinct. Do not store the master credential as a normal browser session token.
+- Users register and sign in with email/password through `POST /api/v1/auth/register` and `POST /api/v1/auth/login`. Email addresses are normalized and unique; passwords are stored using salted PBKDF2-HMAC-SHA256 hashes and are never persisted in plaintext.
+- `PRINCIPAL_TOKEN_SECRET` signs expiring principal bearer tokens and must be at least 32 characters. `API_TOKEN` remains a server-side operator recovery/legacy provisioning secret; it is never required in the browser authentication form.
+- `GET /api/v1/auth/me` reports the authenticated identity. `POST /api/v1/auth/logout` increments the principal token version and revokes all previously issued tokens for that principal.
+- Existing local principals and their workspace data are preserved by the email/password migration. Existing principals without an email credential must create a new email/password account or be migrated by an operator; no password is inferred or reset automatically.
+- Email verification and self-service password-reset email delivery are not enabled until an email provider and delivery workflow are configured.
 - The product is a personal growth OS, not a general-purpose multi-user SaaS. Principal isolation is a backend security boundary, not a claim of real-time collaboration or a complete public tenant-management product. Every new private domain record still requires ownership and cross-principal verification.
 
 ## Production configuration
