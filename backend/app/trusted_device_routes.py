@@ -54,6 +54,7 @@ class PairCompleteBody(BaseModel):
 class RecoveryStartBody(BaseModel):
     companion_id: str = Field(min_length=8,max_length=40)
     browser_public_key: str = Field(min_length=300,max_length=4096)
+    browser_poll_secret: str = Field(min_length=43,max_length=128)
 class RecoveryApproveBody(BaseModel):
     challenge_id: str
     device_id: str
@@ -149,7 +150,7 @@ def recovery_start(body:RecoveryStartBody,request:Request,db:Session=Depends(get
             raise ValueError("RSA-2048 or stronger key required")
     except Exception as exc:
         raise HTTPException(400, "Browser recovery key is invalid") from exc
-    challenge=PasswordRecoveryChallenge(id=secrets.token_urlsafe(24),owner_id=identity.id,nonce=secrets.token_urlsafe(32),browser_public_key=body.browser_public_key,expires_at=now()+timedelta(minutes=3))
+    challenge=PasswordRecoveryChallenge(id=secrets.token_urlsafe(24),owner_id=identity.id,nonce=secrets.token_urlsafe(32),browser_public_key=body.browser_public_key,browser_poll_secret_hash=digest(body.browser_poll_secret),expires_at=now()+timedelta(minutes=3))
     db.add(challenge); db.commit()
     return {"accepted":True,"challenge_id":challenge.id,"nonce":challenge.nonce,"expires_at":challenge.expires_at.isoformat(),"signature_payload":f"companion-os-recovery-v1|{challenge.id}|{identity.id}|{challenge.nonce}|{int(challenge.expires_at.timestamp())}"}
 
@@ -196,13 +197,21 @@ def reset_password(body:ResetBody,db:Session=Depends(get_db)):
     return {"password_reset":True,"sessions_revoked":True}
 
 
-@router.get("/recovery/{challenge_id}/result")
-def recovery_result(challenge_id: str, db: Session = Depends(get_db)):
-    """Deliver ciphertext once; only the browser holding the ephemeral private key can decrypt it."""
+class RecoveryResultBody(BaseModel):
+    browser_poll_secret: str = Field(min_length=43, max_length=128)
+
+
+@router.post("/recovery/{challenge_id}/result")
+def recovery_result(challenge_id: str, body: RecoveryResultBody, db: Session = Depends(get_db)):
+    """Proof-of-possession gated, single-use ciphertext delivery to the initiating browser."""
     challenge = db.scalar(select(PasswordRecoveryChallenge).where(
         PasswordRecoveryChallenge.id == challenge_id
     ).with_for_update())
-    if challenge is None or challenge.status != "approved" or challenge.expires_at <= now() or not challenge.encrypted_reset_authorization or challenge.handoff_delivered_at is not None:
+    if challenge is None or not challenge.browser_poll_secret_hash or not hmac.compare_digest(
+        challenge.browser_poll_secret_hash, digest(body.browser_poll_secret)
+    ):
+        raise HTTPException(404, "Recovery result is unavailable")
+    if challenge.status != "approved" or challenge.expires_at <= now() or not challenge.encrypted_reset_authorization or challenge.handoff_delivered_at is not None:
         raise HTTPException(404, "Recovery result is unavailable")
     ciphertext = challenge.encrypted_reset_authorization
     challenge.handoff_delivered_at = now()
