@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from app.db import get_db
 from app.models import UserIdentity, AccountCredential, TrustedDevice, DevicePairingChallenge, PasswordRecoveryChallenge, PasswordResetGrant
 from app.security import issue_principal_token, require_local_access, consume_shared_rate_limit
@@ -53,6 +53,7 @@ class PairCompleteBody(BaseModel):
     proof: str = Field(min_length=40,max_length=512)
 class RecoveryStartBody(BaseModel):
     companion_id: str = Field(min_length=8,max_length=40)
+    browser_public_key: str = Field(min_length=300,max_length=4096)
 class RecoveryApproveBody(BaseModel):
     challenge_id: str
     device_id: str
@@ -142,7 +143,13 @@ def recovery_start(body:RecoveryStartBody,request:Request,db:Session=Depends(get
     active=db.scalar(select(TrustedDevice.id).where(TrustedDevice.owner_id==identity.id,TrustedDevice.status=="active").limit(1))
     if not active:
         raise HTTPException(202, "If the account is eligible, a trusted-device request has been created.")
-    challenge=PasswordRecoveryChallenge(id=secrets.token_urlsafe(24),owner_id=identity.id,nonce=secrets.token_urlsafe(32),expires_at=now()+timedelta(minutes=3))
+    try:
+        browser_key = serialization.load_der_public_key(base64.b64decode(body.browser_public_key, validate=True))
+        if not isinstance(browser_key, rsa.RSAPublicKey) or browser_key.key_size < 2048:
+            raise ValueError("RSA-2048 or stronger key required")
+    except Exception as exc:
+        raise HTTPException(400, "Browser recovery key is invalid") from exc
+    challenge=PasswordRecoveryChallenge(id=secrets.token_urlsafe(24),owner_id=identity.id,nonce=secrets.token_urlsafe(32),browser_public_key=body.browser_public_key,expires_at=now()+timedelta(minutes=3))
     db.add(challenge); db.commit()
     return {"accepted":True,"challenge_id":challenge.id,"nonce":challenge.nonce,"expires_at":challenge.expires_at.isoformat(),"signature_payload":f"companion-os-recovery-v1|{challenge.id}|{identity.id}|{challenge.nonce}|{int(challenge.expires_at.timestamp())}"}
 
@@ -171,8 +178,11 @@ def recovery_approve(body:RecoveryApproveBody,db:Session=Depends(get_db),princip
     except Exception: raise HTTPException(400,"Trusted-device signature is invalid")
     challenge.status="approved"; challenge.approved_device_id=device.device_id; challenge.consumed_at=now()
     raw=secrets.token_urlsafe(48); grant=PasswordResetGrant(id=secrets.token_urlsafe(24),owner_id=owner.id,token_hash=digest(raw),expires_at=now()+timedelta(minutes=5))
+    browser_key = serialization.load_der_public_key(base64.b64decode(challenge.browser_public_key, validate=True))
+    ciphertext = browser_key.encrypt(raw.encode(), padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=b"companion-os-password-reset-v1"))
+    challenge.encrypted_reset_authorization = base64.b64encode(ciphertext).decode("ascii")
     db.add(grant); device.last_used_at=now(); db.commit()
-    return {"reset_token":raw,"expires_in":300}
+    return {"approved":True,"handoff":"encrypted-for-requesting-browser","expires_in":300}
 
 @router.post("/password/reset")
 def reset_password(body:ResetBody,db:Session=Depends(get_db)):
@@ -184,3 +194,17 @@ def reset_password(body:ResetBody,db:Session=Depends(get_db)):
     identity=db.get(UserIdentity,grant.owner_id); identity.token_version+=1
     db.commit()
     return {"password_reset":True,"sessions_revoked":True}
+
+
+@router.get("/recovery/{challenge_id}/result")
+def recovery_result(challenge_id: str, db: Session = Depends(get_db)):
+    """Deliver ciphertext once; only the browser holding the ephemeral private key can decrypt it."""
+    challenge = db.scalar(select(PasswordRecoveryChallenge).where(
+        PasswordRecoveryChallenge.id == challenge_id
+    ).with_for_update())
+    if challenge is None or challenge.status != "approved" or challenge.expires_at <= now() or not challenge.encrypted_reset_authorization or challenge.handoff_delivered_at is not None:
+        raise HTTPException(404, "Recovery result is unavailable")
+    ciphertext = challenge.encrypted_reset_authorization
+    challenge.handoff_delivered_at = now()
+    db.commit()
+    return {"algorithm":"RSA-OAEP-256","ciphertext":ciphertext,"expires_in":300}
