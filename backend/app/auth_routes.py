@@ -356,6 +356,29 @@ def start_phone_registration(body: PhoneRegisterStartInput, db: Session = Depend
     return {"challenge_id": challenge_id, "message": "Verification code sent if SMS delivery is available.", "expires_in": OTP_TTL_SECONDS}
 
 
+class OTPResendInput(BaseModel):
+    challenge_id: str = Field(min_length=20, max_length=64)
+
+
+@router.post("/register/resend", status_code=202)
+def resend_registration_otp(body: OTPResendInput, db: Session = Depends(get_db)):
+    previous = db.get(AuthOTPChallenge, body.challenge_id)
+    if previous is None or previous.purpose != "registration":
+        raise HTTPException(status_code=400, detail="Registration challenge is invalid or expired.")
+    identity = db.get(UserIdentity, previous.user_id)
+    credential = db.get(UserCredential, previous.user_id)
+    if identity is None or identity.is_active or credential is None or credential.phone_verified_at is not None or not credential.phone_ciphertext:
+        raise HTTPException(status_code=400, detail="Registration challenge is invalid or expired.")
+    phone = decrypt_phone(credential.phone_ciphertext)
+    try:
+        challenge_id = _new_otp_challenge(db, identity, "registration", phone)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"challenge_id": challenge_id, "message": "A new verification code has been sent.", "expires_in": OTP_TTL_SECONDS}
+
+
 @router.post("/register/verify")
 def verify_phone_registration(body: OTPVerifyInput, db: Session = Depends(get_db)):
     challenge = db.get(AuthOTPChallenge, body.challenge_id)
