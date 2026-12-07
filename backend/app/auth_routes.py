@@ -145,7 +145,7 @@ class EmailPasswordLoginInput(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         normalized = value.strip().casefold()
-        if not _EMAIL_PATTERN.fullmatch(normalized):
+        if any(character.isspace() for character in normalized) or not _EMAIL_PATTERN.fullmatch(normalized):
             raise ValueError("Enter a valid email address")
         return normalized
 
