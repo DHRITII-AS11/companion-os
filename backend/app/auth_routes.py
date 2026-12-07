@@ -241,7 +241,7 @@ from app.auth.otp_service import (
     MAX_OTP_ATTEMPTS, RESEND_COOLDOWN_SECONDS,
 )
 
-_PHONE_PATTERN = re.compile(r"^\\+[1-9][0-9]{7,14}$")
+_PHONE_PATTERN = re.compile(r"^\+[1-9][0-9]{7,14}$")
 
 
 class PhoneRegisterStartInput(BaseModel):
