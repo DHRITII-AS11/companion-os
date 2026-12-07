@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./companion_os.db"
     api_token: str = ""
     principal_token_secret: str = ""
+    phone_encryption_secret: str = ""
     sms_delivery_url: str = ""
     sms_delivery_token: str = ""
     principal_token_ttl_seconds: int = 86400
