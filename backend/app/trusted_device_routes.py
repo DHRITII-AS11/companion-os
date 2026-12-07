@@ -1,7 +1,7 @@
 """Companion ID/password authentication and cryptographic trusted-device recovery."""
 import base64, hashlib, hmac, secrets, uuid
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from app.db import get_db
 from app.models import UserIdentity, AccountCredential, TrustedDevice, DevicePairingChallenge, PasswordRecoveryChallenge, PasswordResetGrant
-from app.security import issue_principal_token, require_local_access
+from app.security import issue_principal_token, require_local_access, consume_shared_rate_limit
 from app.config import settings
 
 router = APIRouter(prefix="/api/v1/identity", tags=["Identity & trusted devices"])
@@ -74,10 +74,10 @@ def register(body:RegisterBody,db:Session=Depends(get_db)):
     except IntegrityError as exc: db.rollback(); raise HTTPException(409,"Could not allocate Companion ID; retry registration") from exc
     db.info["principal_id"]=identity.id
     try:
-        from app.academy import seed_academy
         from app.bootstrap import seed_personal_workspace
-        seed_academy(db); seed_personal_workspace(db,identity.id)
-    finally: db.info.pop("principal_id",None)
+        seed_personal_workspace(db,identity.id)
+    finally:
+        db.info.pop("principal_id",None)
     return issue(identity)
 
 @router.post("/login")
@@ -89,8 +89,12 @@ def login(body:LoginBody,db:Session=Depends(get_db)):
     return issue(identity)
 
 @router.post("/pairing")
-def pairing_start(body:PairStartBody,db:Session=Depends(get_db),principal=Depends(require_local_access)):
-    owner=get_owner(db,principal); token=secrets.token_urlsafe(32); row=DevicePairingChallenge(id=secrets.token_urlsafe(24),owner_id=owner.id,token_hash=digest(token),expires_at=now()+timedelta(minutes=3))
+def pairing_start(body:PairStartBody,request:Request,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal)
+    ip = request.client.host if request.client else "unknown"
+    if not consume_shared_rate_limit("identity-pairing:"+digest(owner.id+":"+ip), 10, 300):
+        raise HTTPException(429,"Too many device-pairing attempts. Try again later.")
+    token=secrets.token_urlsafe(32); row=DevicePairingChallenge(id=secrets.token_urlsafe(24),owner_id=owner.id,token_hash=digest(token),expires_at=now()+timedelta(minutes=3))
     db.add(row); db.commit()
     return {"pairing_token":token,"challenge_id":row.id,"expires_at":row.expires_at.isoformat(),"purpose":"companion-device-pairing","device_name":body.name}
 
@@ -127,14 +131,26 @@ def revoke_device(device_id:str,db:Session=Depends(get_db),principal=Depends(req
     d.status="revoked"; d.revoked_at=now(); db.commit(); return {"revoked":True}
 
 @router.post("/recovery")
-def recovery_start(body:RecoveryStartBody,db:Session=Depends(get_db)):
+def recovery_start(body:RecoveryStartBody,request:Request,db:Session=Depends(get_db)):
+    # Shared database limiter prevents inexpensive recovery enumeration.
+    ip = request.client.host if request.client else "unknown"
+    if not consume_shared_rate_limit("identity-recovery-ip:"+digest(ip), 5, 300):
+        raise HTTPException(429, "Too many recovery attempts. Try again later.")
     identity=db.scalar(select(UserIdentity).where(UserIdentity.handle==body.companion_id.strip().casefold(),UserIdentity.is_active.is_(True)))
-    if identity is None or db.get(AccountCredential,identity.id) is None: raise HTTPException(404,"Account not found")
+    if identity is None or db.get(AccountCredential,identity.id) is None:
+        raise HTTPException(202, "If the account is eligible, a trusted-device request has been created.")
     active=db.scalar(select(TrustedDevice.id).where(TrustedDevice.owner_id==identity.id,TrustedDevice.status=="active").limit(1))
-    if not active: raise HTTPException(409,"No trusted device is registered for this account")
+    if not active:
+        raise HTTPException(202, "If the account is eligible, a trusted-device request has been created.")
     challenge=PasswordRecoveryChallenge(id=secrets.token_urlsafe(24),owner_id=identity.id,nonce=secrets.token_urlsafe(32),expires_at=now()+timedelta(minutes=3))
     db.add(challenge); db.commit()
-    return {"challenge_id":challenge.id,"nonce":challenge.nonce,"owner_id":identity.id,"expires_at":challenge.expires_at.isoformat(),"signature_payload":f"companion-os-recovery-v1|{challenge.id}|{identity.id}|{challenge.nonce}|{int(challenge.expires_at.timestamp())}"}
+    return {"accepted":True,"challenge_id":challenge.id,"nonce":challenge.nonce,"expires_at":challenge.expires_at.isoformat(),"signature_payload":f"companion-os-recovery-v1|{challenge.id}|{identity.id}|{challenge.nonce}|{int(challenge.expires_at.timestamp())}"}
+
+@router.get("/recovery/history")
+def recovery_history(db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal)
+    rows=db.scalars(select(PasswordRecoveryChallenge).where(PasswordRecoveryChallenge.owner_id==owner.id).order_by(PasswordRecoveryChallenge.created_at.desc()).limit(50)).all()
+    return {"events":[{"challenge_id":r.id,"status":r.status,"created_at":r.created_at.isoformat(),"expires_at":r.expires_at.isoformat(),"approved_device_id":r.approved_device_id,"consumed":r.consumed_at is not None} for r in rows]}
 
 @router.get("/recovery/pending")
 def recovery_pending(db:Session=Depends(get_db),principal=Depends(require_local_access)):
