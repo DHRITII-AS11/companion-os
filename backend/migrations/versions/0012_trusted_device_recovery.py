@@ -40,7 +40,7 @@ def upgrade():
     for name in ("account_credentials","trusted_devices","device_pairing_challenges","password_recovery_challenges","password_reset_grants"):
         metadata.tables[name].create(bind=bind,checkfirst=True)
     for name,columns in (("trusted_devices",["owner_id"]),("device_pairing_challenges",["owner_id"]),("password_recovery_challenges",["owner_id"]),("password_reset_grants",["owner_id"])):
-        op.create_index("ix_"+name+"_owner_id",name,columns,if_not_exists=True)
+        op.create_index("ix_"+name+"_owner_id",name,columns)
 
 def downgrade():
     bind=op.get_bind()
