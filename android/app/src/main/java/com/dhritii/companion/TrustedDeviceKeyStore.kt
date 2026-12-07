@@ -3,7 +3,6 @@ package com.dhritii.companion
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import java.security.KeyGenParameterSpec as JcaKeyGenParameterSpec
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.Signature
