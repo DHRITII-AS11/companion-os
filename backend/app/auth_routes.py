@@ -118,7 +118,7 @@ def rotate_principal_token(body: PrincipalTokenRotateInput,
 import base64
 import hashlib
 import re
-from app.auth_models import UserCredential
+from app.auth_models import UserCredential, AuthOTPChallenge
 
 _PASSWORD_ITERATIONS = 310_000
 _EMAIL_PATTERN = re.compile(r"^[^@ ]{1,64}@[^@ .]+(?:[.][^@ .]+)+$")
@@ -231,3 +231,241 @@ def login_with_email(body: EmailPasswordLoginInput, db: Session = Depends(get_db
     return {"user_id": identity.id, "email": credential.email, "display_name": identity.display_name,
             "access_token": token, "token_type": "bearer",
             "expires_in": settings.principal_token_ttl_seconds}
+
+
+# Companion ID + phone verification authentication
+import datetime as _dt
+from app.auth.otp_service import (
+    generate_otp, hash_otp, hash_reset_token, phone_lookup, encrypt_phone,
+    decrypt_phone, deliver_sms, OTP_TTL_SECONDS, RESET_GRANT_TTL_SECONDS,
+    MAX_OTP_ATTEMPTS, RESEND_COOLDOWN_SECONDS,
+)
+
+_PHONE_PATTERN = re.compile(r"^\\+[1-9][0-9]{7,14}$")
+
+
+class PhoneRegisterStartInput(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    phone: str = Field(min_length=9, max_length=16)
+    password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name is required")
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def clean_phone(cls, value: str) -> str:
+        value = value.strip().replace(" ", "").replace("-", "")
+        if not _PHONE_PATTERN.fullmatch(value):
+            raise ValueError("Use an international phone number, e.g. +919876543210")
+        return value
+
+
+class CompanionLoginInput(BaseModel):
+    companion_id: str = Field(min_length=6, max_length=24)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class OTPVerifyInput(BaseModel):
+    challenge_id: str = Field(min_length=20, max_length=64)
+    otp: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class PasswordResetStartInput(BaseModel):
+    companion_id: str = Field(min_length=6, max_length=24)
+
+
+class PasswordResetCompleteInput(BaseModel):
+    challenge_id: str = Field(min_length=20, max_length=64)
+    reset_token: str = Field(min_length=32, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
+
+
+def _new_otp_challenge(db: Session, identity: UserIdentity, purpose: str, phone: str) -> str:
+    now = _dt.datetime.now(_dt.timezone.utc)
+    latest = db.scalar(select(AuthOTPChallenge).where(
+        AuthOTPChallenge.user_id == identity.id,
+        AuthOTPChallenge.purpose == purpose,
+        AuthOTPChallenge.created_at >= now - _dt.timedelta(seconds=RESEND_COOLDOWN_SECONDS),
+    ).order_by(AuthOTPChallenge.created_at.desc()))
+    if latest and latest.consumed_at is None:
+        raise HTTPException(status_code=429, detail="Please wait before requesting another code.")
+    # Invalidate older unused challenges before issuing a replacement.
+    for old in db.scalars(select(AuthOTPChallenge).where(
+        AuthOTPChallenge.user_id == identity.id,
+        AuthOTPChallenge.purpose == purpose,
+        AuthOTPChallenge.consumed_at.is_(None),
+    )).all():
+        old.consumed_at = now
+    challenge_id = secrets.token_urlsafe(24)
+    otp = generate_otp()
+    challenge = AuthOTPChallenge(
+        id=challenge_id, user_id=identity.id, purpose=purpose,
+        otp_hash=hash_otp(challenge_id, otp),
+        expires_at=now + _dt.timedelta(seconds=OTP_TTL_SECONDS),
+        created_at=now,
+    )
+    db.add(challenge)
+    db.flush()
+    deliver_sms(phone, f"Your Companion OS verification code is {otp}. It expires in 5 minutes. Do not share it.")
+    return challenge_id
+
+
+def _aware(value: _dt.datetime) -> _dt.datetime:
+    return value.replace(tzinfo=_dt.timezone.utc) if value.tzinfo is None else value
+
+
+@router.post("/register/start", status_code=202)
+def start_phone_registration(body: PhoneRegisterStartInput, db: Session = Depends(get_db)):
+    """Create a pending account and send a one-time phone verification code."""
+    if len(settings.principal_token_secret) < 32:
+        raise HTTPException(status_code=503, detail="Account authentication is not configured.")
+    lookup = phone_lookup(body.phone)
+    if db.scalar(select(UserCredential).where(UserCredential.phone_lookup == lookup)):
+        raise HTTPException(status_code=409, detail="This phone number is already registered. Sign in or recover your account.")
+    # Pending registrations are inactive and cannot obtain a session before OTP verification.
+    identity = UserIdentity(
+        id=secrets.token_urlsafe(24),
+        handle="pending-" + secrets.token_hex(8),
+        display_name=body.name,
+        is_active=False,
+    )
+    companion_id = "DH-" + secrets.token_hex(5).upper()
+    credential = UserCredential(
+        user_id=identity.id, companion_id=companion_id,
+        phone_ciphertext=encrypt_phone(body.phone), phone_lookup=lookup,
+        password_hash=_hash_password(body.password),
+    )
+    db.add(identity)
+    db.add(credential)
+    try:
+        db.flush()
+        challenge_id = _new_otp_challenge(db, identity, "registration", body.phone)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Unable to create this account. Please retry.") from exc
+    except Exception:
+        db.rollback()
+        raise
+    return {"challenge_id": challenge_id, "message": "Verification code sent if SMS delivery is available.", "expires_in": OTP_TTL_SECONDS}
+
+
+@router.post("/register/verify")
+def verify_phone_registration(body: OTPVerifyInput, db: Session = Depends(get_db)):
+    challenge = db.get(AuthOTPChallenge, body.challenge_id)
+    now = _dt.datetime.now(_dt.timezone.utc)
+    if challenge is None or challenge.purpose != "registration" or challenge.consumed_at is not None:
+        raise HTTPException(status_code=400, detail="Verification code is invalid or expired.")
+    if _aware(challenge.expires_at) <= now or challenge.attempts >= MAX_OTP_ATTEMPTS:
+        challenge.consumed_at = now
+        db.commit()
+        raise HTTPException(status_code=400, detail="Verification code is invalid or expired.")
+    challenge.attempts += 1
+    if not hmac.compare_digest(challenge.otp_hash, hash_otp(challenge.id, body.otp)):
+        if challenge.attempts >= MAX_OTP_ATTEMPTS:
+            challenge.consumed_at = now
+        db.commit()
+        raise HTTPException(status_code=400, detail="Verification code is invalid or expired.")
+    identity = db.get(UserIdentity, challenge.user_id)
+    credential = db.get(UserCredential, challenge.user_id)
+    if identity is None or credential is None or not credential.phone_ciphertext:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Registration could not be completed.")
+    challenge.consumed_at = now
+    credential.phone_verified_at = now
+    identity.is_active = True
+    identity.handle = credential.companion_id.casefold()
+    db.commit()
+    _finish_account_setup(db, identity)
+    token = issue_principal_token(identity.id, token_version=identity.token_version)
+    return {"user_id": identity.id, "companion_id": credential.companion_id,
+            "display_name": identity.display_name, "access_token": token,
+            "token_type": "bearer", "expires_in": settings.principal_token_ttl_seconds}
+
+
+@router.post("/companion-login")
+def login_with_companion_id(body: CompanionLoginInput, db: Session = Depends(get_db)):
+    credential = db.scalar(select(UserCredential).where(UserCredential.companion_id == body.companion_id.strip().upper()))
+    if credential is None:
+        _verify_password(body.password, None)
+        raise HTTPException(status_code=401, detail="Invalid Companion ID or password.")
+    identity = db.get(UserIdentity, credential.user_id)
+    if (identity is None or not identity.is_active or credential.phone_verified_at is None
+            or not _verify_password(body.password, credential.password_hash)):
+        raise HTTPException(status_code=401, detail="Invalid Companion ID or password.")
+    token = issue_principal_token(identity.id, token_version=identity.token_version)
+    return {"user_id": identity.id, "companion_id": credential.companion_id,
+            "display_name": identity.display_name, "access_token": token,
+            "token_type": "bearer", "expires_in": settings.principal_token_ttl_seconds}
+
+
+@router.post("/password-reset/start", status_code=202)
+def start_password_reset(body: PasswordResetStartInput, db: Session = Depends(get_db)):
+    """Always return the same public response to avoid account enumeration."""
+    credential = db.scalar(select(UserCredential).where(
+        UserCredential.companion_id == body.companion_id.strip().upper(),
+        UserCredential.phone_verified_at.is_not(None),
+    ))
+    if credential is not None:
+        identity = db.get(UserIdentity, credential.user_id)
+        if identity and identity.is_active and credential.phone_ciphertext:
+            phone = decrypt_phone(credential.phone_ciphertext)
+            try:
+                challenge_id = _new_otp_challenge(db, identity, "password_reset", phone)
+                db.commit()
+            except HTTPException:
+                db.rollback()
+                # Keep the same response shape for known and unknown accounts.
+                challenge_id = None
+            return {"message": "If the account is eligible, a verification code has been sent.", "challenge_id": challenge_id, "expires_in": OTP_TTL_SECONDS}
+    return {"message": "If the account is eligible, a verification code has been sent.", "challenge_id": None, "expires_in": OTP_TTL_SECONDS}
+
+
+@router.post("/password-reset/verify")
+def verify_password_reset(body: OTPVerifyInput, db: Session = Depends(get_db)):
+    challenge = db.get(AuthOTPChallenge, body.challenge_id)
+    now = _dt.datetime.now(_dt.timezone.utc)
+    if challenge is None or challenge.purpose != "password_reset" or challenge.consumed_at is not None:
+        raise HTTPException(status_code=400, detail="Verification code is invalid or expired.")
+    if _aware(challenge.expires_at) <= now or challenge.attempts >= MAX_OTP_ATTEMPTS:
+        challenge.consumed_at = now
+        db.commit()
+        raise HTTPException(status_code=400, detail="Verification code is invalid or expired.")
+    challenge.attempts += 1
+    if not hmac.compare_digest(challenge.otp_hash, hash_otp(challenge.id, body.otp)):
+        if challenge.attempts >= MAX_OTP_ATTEMPTS:
+            challenge.consumed_at = now
+        db.commit()
+        raise HTTPException(status_code=400, detail="Verification code is invalid or expired.")
+    reset_token = secrets.token_urlsafe(32)
+    challenge.consumed_at = now
+    challenge.reset_token_hash = hash_reset_token(reset_token)
+    challenge.reset_expires_at = now + _dt.timedelta(seconds=RESET_GRANT_TTL_SECONDS)
+    db.commit()
+    return {"reset_token": reset_token, "expires_in": RESET_GRANT_TTL_SECONDS}
+
+
+@router.post("/password-reset/complete")
+def complete_password_reset(body: PasswordResetCompleteInput, db: Session = Depends(get_db)):
+    challenge = db.get(AuthOTPChallenge, body.challenge_id)
+    now = _dt.datetime.now(_dt.timezone.utc)
+    if (challenge is None or challenge.purpose != "password_reset" or challenge.reset_token_hash is None
+            or challenge.reset_expires_at is None or _aware(challenge.reset_expires_at) <= now
+            or not hmac.compare_digest(challenge.reset_token_hash, hash_reset_token(body.reset_token))):
+        raise HTTPException(status_code=400, detail="Password reset session is invalid or expired.")
+    identity = db.get(UserIdentity, challenge.user_id)
+    credential = db.get(UserCredential, challenge.user_id)
+    if identity is None or credential is None or not identity.is_active:
+        raise HTTPException(status_code=400, detail="Password reset session is invalid or expired.")
+    credential.password_hash = _hash_password(body.new_password)
+    challenge.reset_token_hash = None
+    challenge.reset_expires_at = None
+    identity.token_version += 1
+    db.commit()
+    return {"reset": True, "sessions_revoked": True, "message": "Password updated. Sign in with your new password."}
