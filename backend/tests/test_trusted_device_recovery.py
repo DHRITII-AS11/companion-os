@@ -38,12 +38,14 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
         serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
     )
     browser_public_b64 = base64.b64encode(browser_public_der).decode()
+    poll_secret = __import__("secrets").token_urlsafe(32)
     token = issue_principal_token(owner_id)
     headers = {"Authorization": f"Bearer {token}"}
 
     with TestClient(app) as client:
         started = client.post("/api/v1/identity/recovery", json={
             "companion_id": "COS-RECOVERY123", "browser_public_key": browser_public_b64,
+            "browser_poll_secret": poll_secret,
         })
         assert started.status_code == 200, started.text
         challenge = started.json()
@@ -59,7 +61,12 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
         assert approved.json()["approved"] is True
         assert "reset_token" not in approved.json()
 
-        delivered = client.get("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result")
+        wrong_proof = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
+                                  json={"browser_poll_secret": "wrong-secret-value-that-is-long-enough"})
+        assert wrong_proof.status_code == 404
+
+        delivered = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
+                                json={"browser_poll_secret": poll_secret})
         assert delivered.status_code == 200, delivered.text
         assert delivered.json()["algorithm"] == "RSA-OAEP-256"
         ciphertext = base64.b64decode(delivered.json()["ciphertext"])
@@ -71,7 +78,8 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
         ).decode()
         assert len(raw_token) >= 32
 
-        replay = client.get("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result")
+        replay = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
+                             json={"browser_poll_secret": poll_secret})
         assert replay.status_code == 404
 
         reset = client.post("/api/v1/identity/password/reset", json={
