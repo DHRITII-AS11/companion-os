@@ -121,7 +121,7 @@ import re
 from app.auth_models import UserCredential
 
 _PASSWORD_ITERATIONS = 310_000
-_EMAIL_PATTERN = re.compile(r"^[^@\\s]{1,64}@[^@\\s.]+(?:\\.[^@\\s.]+)+$")
+_EMAIL_PATTERN = re.compile(r"^[^@ ]{1,64}@[^@ .]+(?:[.][^@ .]+)+$")
 
 
 class EmailPasswordRegisterInput(BaseModel):
