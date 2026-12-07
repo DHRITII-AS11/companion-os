@@ -5,7 +5,7 @@ const TOKEN_KEY = "companion_api_token";
 const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
 
 type Session = { user_id: string; handle: string; display_name: string; legacy_local?: boolean };
-type AuthResponse = { access_token: string; user_id: string; handle: string; display_name: string };
+type AuthResponse = { access_token: string; user_id: string; email: string; display_name: string };
 
 async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: "application/json" });
@@ -36,87 +36,80 @@ const styles = `
 .auth-kicker{color:#a9d9ce;font-size:10px;font-weight:700;letter-spacing:.2em;text-transform:uppercase}.auth-card h1{font-size:30px;line-height:1.15;letter-spacing:-.04em;margin:10px 0}.auth-sub{color:#aaa5b4;font-size:13px;line-height:1.65;margin:0 0 25px}
 .auth-tabs{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:13px;background:#171722;margin-bottom:22px}.auth-tabs button{border:0;border-radius:10px;padding:11px;background:transparent;color:#aaa5b4;font-weight:650;cursor:pointer}.auth-tabs button[aria-selected=true]{background:#343040;color:#f6edf7;box-shadow:0 2px 10px #0003}
 .auth-form{display:grid;gap:14px}.auth-field{display:grid;gap:7px}.auth-field label{font-size:12px;color:#d7d0df;font-weight:600}.auth-field input{width:100%;box-sizing:border-box;border:1px solid #484052;background:#15151f;color:#f5f1f8;border-radius:12px;padding:13px 14px;font:inherit;font-size:14px;outline:none}.auth-field input:focus{border-color:#a9d9ce;box-shadow:0 0 0 3px #a9d9ce22}.auth-field input::placeholder{color:#777181}
-.auth-note{border:1px solid #6f5d79;background:#33283b88;color:#c9bfce;border-radius:12px;padding:12px;font-size:11px;line-height:1.6}.auth-error{border:1px solid #a85d6b;background:#48232e88;color:#ffdce2;border-radius:11px;padding:11px 12px;font-size:12px;line-height:1.5}.auth-success{border:1px solid #5c9e8d;background:#1d453d88;color:#d4fff0;border-radius:11px;padding:11px 12px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-.auth-submit{border:0;border-radius:13px;padding:14px;background:linear-gradient(100deg,#a9dfd1,#c6a8c9);color:#182126;font-weight:800;font-size:14px;cursor:pointer;margin-top:4px}.auth-submit:disabled{opacity:.55;cursor:wait}.auth-foot{border-top:1px solid #ffffff15;margin-top:23px;padding-top:17px;color:#888393;font-size:10px;line-height:1.6}.auth-inline{border:0;background:none;color:#b9e6dc;text-decoration:underline;cursor:pointer;padding:0;font:inherit}
+.auth-note{border:1px solid #6f5d79;background:#33283b88;color:#c9bfce;border-radius:12px;padding:12px;font-size:11px;line-height:1.6}.auth-error{border:1px solid #a85d6b;background:#48232e88;color:#ffdce2;border-radius:11px;padding:11px 12px;font-size:12px;line-height:1.5}
+.auth-submit{border:0;border-radius:13px;padding:14px;background:linear-gradient(100deg,#a9dfd1,#c6a8c9);color:#182126;font-weight:800;font-size:14px;cursor:pointer;margin-top:4px}.auth-submit:disabled{opacity:.55;cursor:wait}.auth-foot{border-top:1px solid #ffffff15;margin-top:23px;padding-top:17px;color:#aaa5b4;font-size:10px;line-height:1.6}
 `;
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [mode, setMode] = useState<"login" | "signup">("login");
-  const [handle, setHandle] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [token, setToken] = useState("");
-  const [masterKey, setMasterKey] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [error, setError] = useState("");
-  const [createdToken, setCreatedToken] = useState("");
 
   useEffect(() => {
     let active = true;
     const saved = localStorage.getItem(TOKEN_KEY);
-    if (!saved) return;
+    if (!saved) { setChecking(false); return; }
     request<Session>("/api/v1/auth/me", saved)
       .then((identity) => { if (active) setSession(identity); })
-      .catch(() => { localStorage.removeItem(TOKEN_KEY); if (active) setError("Your saved session expired or was revoked. Sign in again."); });
+      .catch(() => { localStorage.removeItem(TOKEN_KEY); })
+      .finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, []);
 
   async function submit(event: FormEvent) {
-    event.preventDefault(); setError(""); setCreatedToken(""); setBusy(true);
+    event.preventDefault();
+    setError("");
+    setBusy(true);
     try {
-      if (mode === "signup") {
-        const result = await request<AuthResponse>("/api/v1/auth/principals", masterKey.trim(), {
-          handle: handle.trim(), display_name: displayName.trim(),
-        });
-        localStorage.setItem(TOKEN_KEY, result.access_token);
-        setCreatedToken(result.access_token);
-        setMasterKey("");
-        setSession({ user_id: result.user_id, handle: result.handle, display_name: result.display_name });
-      } else {
-        const candidate = token.trim();
-        if (!candidate) throw new Error("Enter your Companion OS access token. If this is your first visit, create a workspace first.");
-        const identity = await request<Session>("/api/v1/auth/me", candidate);
-        localStorage.setItem(TOKEN_KEY, candidate);
-        setSession(identity);
-      }
+      const result = await request<AuthResponse>(
+        mode === "signup" ? "/api/v1/auth/register" : "/api/v1/auth/login",
+        undefined,
+        { email: email.trim(), password },
+      );
+      localStorage.setItem(TOKEN_KEY, result.access_token);
+      const identity = await request<Session>("/api/v1/auth/me", result.access_token);
+      setSession(identity);
+      setPassword("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Authentication failed. Please try again.");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function logout() {
     const saved = localStorage.getItem(TOKEN_KEY);
     try { if (saved) await request("/api/v1/auth/logout", saved, {}); } catch { /* Always clear this browser session locally. */ }
-    localStorage.removeItem(TOKEN_KEY); setSession(null); setToken(""); setCreatedToken("");
+    localStorage.removeItem(TOKEN_KEY);
+    setSession(null);
+    setEmail("");
+    setPassword("");
   }
 
   if (AUTH_BYPASS) return <>{children}</>;
-
-  if (session) return <>{children}<button type="button" onClick={logout} title={`Sign out ${session.display_name}`} style={{position:"fixed",right:18,bottom:18,zIndex:9999,border:"1px solid #ffffff35",borderRadius:999,padding:"9px 14px",background:"#242331ee",color:"#e8e2ed",fontSize:11,cursor:"pointer"}}>↪ {session.display_name} · Sign out</button></>;
+  if (checking) return <div className="auth-root"><style>{styles}</style><main className="auth-card" aria-live="polite">Checking your secure session…</main></div>;
+  if (session) return <><>{children}</><button type="button" onClick={logout} title={`Sign out ${session.display_name}`} style={{position:"fixed",right:18,bottom:18,zIndex:9999,border:"1px solid #ffffff35",borderRadius:999,padding:"9px 14px",background:"#242331ee",color:"#e8e2ed",fontSize:11,cursor:"pointer"}}>↪ {session.display_name} · Sign out</button></>;
 
   return <div className="auth-root"><style>{styles}</style><main className="auth-card">
     <div className="auth-brand"><div className="auth-mark">✧</div><div><strong>companion.</strong><small>PERSONAL OPERATING SYSTEM</small></div></div>
     <div className="auth-kicker">Your space. Your progress.</div>
-    <h1>{mode === "login" ? "Welcome back." : "Create your workspace."}</h1>
-    <p className="auth-sub">{mode === "login" ? "Sign in with your Companion OS access token to continue learning, building and creating." : "Provision your personal identity and initialise your private learning workspace."}</p>
+    <h1>{mode === "login" ? "Welcome back." : "Create your account."}</h1>
+    <p className="auth-sub">{mode === "login" ? "Sign in with your email and password to continue learning, building and creating." : "Create your private Companion OS account with an email address and password."}</p>
     <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
       <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => {setMode("login");setError("");}}>Sign in</button>
       <button type="button" role="tab" aria-selected={mode === "signup"} onClick={() => {setMode("signup");setError("");}}>Create account</button>
     </div>
     <form className="auth-form" onSubmit={submit}>
-      {mode === "signup" ? <>
-        <div className="auth-field"><label htmlFor="auth-name">Your name</label><input id="auth-name" autoComplete="name" required maxLength={120} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="e.g. Aman Singh"/></div>
-        <div className="auth-field"><label htmlFor="auth-handle">Username</label><input id="auth-handle" autoComplete="username" required minLength={3} maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9_-]*" value={handle} onChange={e=>setHandle(e.target.value)} placeholder="aman_singh"/></div>
-        <div className="auth-field"><label htmlFor="auth-master">Workspace setup key</label><input id="auth-master" type="password" autoComplete="off" required value={masterKey} onChange={e=>setMasterKey(e.target.value)} placeholder="Render API_TOKEN"/></div>
-        <div className="auth-note">For this pilot, account creation is owner-provisioned using the Render master setup key (API_TOKEN). It is sent only to the API for provisioning and is never saved in this browser. Do not share this key with anyone.</div>
-      </> : <>
-        <div className="auth-field"><label htmlFor="auth-token">Access token</label><input id="auth-token" type="password" autoComplete="current-password" required value={token} onChange={e=>setToken(e.target.value)} placeholder="Paste your personal access token"/></div>
-        <div className="auth-note">First time here? Choose <button type="button" className="auth-inline" onClick={()=>{setMode("signup");setError("");}}>Create account</button>. Your access token is issued when your workspace is created.</div>
-      </>}
+      <div className="auth-field"><label htmlFor="auth-email">Email address</label><input id="auth-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></div>
+      <div className="auth-field"><label htmlFor="auth-password">Password</label><input id="auth-password" type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} required minLength={mode === "signup" ? 10 : 1} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode === "signup" ? "At least 10 characters" : "Enter your password"}/></div>
+      {mode === "signup" && <div className="auth-note">Use at least 10 characters. Your password is securely hashed on the server and is never stored in plain text.</div>}
       {error && <div className="auth-error" role="alert">{error}</div>}
-      {createdToken && <div className="auth-success" role="status">Workspace created. Your access token is saved in this browser. Keep a secure backup: <strong>{createdToken}</strong></div>}
-      <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in securely →" : "Create my workspace →"}</button>
+      <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in securely →" : "Create account →"}</button>
     </form>
-    <div className="auth-foot">Secure principal authentication · Session tokens are validated by your Companion OS API. The setup key is not a daily login credential.</div>
+    <div className="auth-foot">Secure email and password authentication · Your session is protected by a signed, expiring Companion OS access token. Your password is never saved in this browser.</div>
   </main></div>;
 }
