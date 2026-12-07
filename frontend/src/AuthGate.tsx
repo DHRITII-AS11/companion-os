@@ -5,7 +5,7 @@ const TOKEN_KEY = "companion_api_token";
 const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
 type Session = { user_id: string; handle: string; display_name: string; legacy_local?: boolean };
 type AuthResult = { access_token: string; user_id: string; companion_id?: string; display_name: string };
-type Mode = "login" | "register" | "verify-register" | "forgot" | "verify-reset" | "reset-password";
+type Mode = "login" | "register" | "verify-register" | "forgot" | "verify-reset" | "reset-password" | "show-id";
 
 async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: "application/json" });
@@ -40,7 +40,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [companionId,setCompanionId]=useState(""); const [password,setPassword]=useState("");
   const [otp,setOtp]=useState(""); const [challengeId,setChallengeId]=useState("");
   const [resetToken,setResetToken]=useState(""); const [newPassword,setNewPassword]=useState("");
-  const [busy,setBusy]=useState(false); const [checking,setChecking]=useState(true); const [error,setError]=useState(""); const [notice,setNotice]=useState(""); const [issuedId,setIssuedId]=useState("");
+  const [busy,setBusy]=useState(false); const [checking,setChecking]=useState(true); const [error,setError]=useState(""); const [notice,setNotice]=useState(""); const [issuedId,setIssuedId]=useState(""); const [newAccount,setNewAccount]=useState<AuthResult|null>(null);
 
   useEffect(()=>{let active=true;const saved=localStorage.getItem(TOKEN_KEY);if(!saved){setChecking(false);return;}
     request<Session>("/api/v1/auth/me",saved).then(v=>{if(active)setSession(v);}).catch(()=>localStorage.removeItem(TOKEN_KEY)).finally(()=>{if(active)setChecking(false);});
@@ -52,7 +52,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     try{
       if(mode==="login"){const result=await request<AuthResult>("/api/v1/auth/companion-login",undefined,{companion_id:companionId.trim(),password});await authenticate(result);}
       else if(mode==="register"){const result=await request<{challenge_id:string}>("/api/v1/auth/register/start",undefined,{name,phone,password});setChallengeId(result.challenge_id);changeMode("verify-register");setNotice("A verification code has been sent to your phone.");}
-      else if(mode==="verify-register"){const result=await request<AuthResult>("/api/v1/auth/register/verify",undefined,{challenge_id:challengeId,otp});setIssuedId(result.companion_id??"");await authenticate(result);}
+      else if(mode==="verify-register"){const result=await request<AuthResult>("/api/v1/auth/register/verify",undefined,{challenge_id:challengeId,otp});setIssuedId(result.companion_id??"");setNewAccount(result);changeMode("show-id");}
       else if(mode==="forgot"){const result=await request<{challenge_id:string|null}>("/api/v1/auth/password-reset/start",undefined,{companion_id:companionId.trim()});if(result.challenge_id){setChallengeId(result.challenge_id);changeMode("verify-reset");setNotice("Enter the verification code sent to your registered phone.");}else{setNotice("If the account exists and is eligible, a code has been sent. Check your phone or try again later.");}}
       else if(mode==="verify-reset"){const result=await request<{reset_token:string}>("/api/v1/auth/password-reset/verify",undefined,{challenge_id:challengeId,otp});setResetToken(result.reset_token);changeMode("reset-password");}
       else if(mode==="reset-password"){await request("/api/v1/auth/password-reset/complete",undefined,{challenge_id:challengeId,reset_token:resetToken,new_password:newPassword});changeMode("login");setNotice("Password updated. Sign in using your Companion ID and new password.");setPassword("");}
@@ -65,14 +65,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   if(checking)return <div className="auth-root"><style>{styles}</style><main className="auth-card">Checking your secure session…</main></div>;
   if(session)return <><>{children}</><button type="button" onClick={logout} title={`Sign out ${session.display_name}`} style={{position:"fixed",right:18,bottom:18,zIndex:9999,border:"1px solid #ffffff45",borderRadius:999,padding:"9px 14px",background:"#242331ee",color:"#fff",fontSize:11,cursor:"pointer"}}>↪ {session.display_name} · Sign out</button></>;
 
-  const title:Record<Mode,string>={login:"Welcome back.",register:"Create your account.", "verify-register":"Verify your phone.",forgot:"Recover your account.","verify-reset":"Confirm it's you.","reset-password":"Choose a new password."};
-  const subtitle:Record<Mode,string>={login:"Sign in with your Companion ID and password.",register:"Create your personal workspace with a verified phone number.", "verify-register":"Enter the 6-digit code sent to your mobile number.",forgot:"Enter your Companion ID. We’ll send a one-time code to its verified phone number.","verify-reset":"Enter the 6-digit recovery code sent to your registered phone.","reset-password":"Set a new password. Your existing sessions will be revoked."};
+  const title:Record<Mode,string>={login:"Welcome back.",register:"Create your account.", "verify-register":"Verify your phone.",forgot:"Recover your account.","verify-reset":"Confirm it's you.","reset-password":"Choose a new password.","show-id":"Your account is ready."};
+  const subtitle:Record<Mode,string>={login:"Sign in with your Companion ID and password.",register:"Create your personal workspace with a verified phone number.", "verify-register":"Enter the 6-digit code sent to your mobile number.",forgot:"Enter your Companion ID. We’ll send a one-time code to its verified phone number.","verify-reset":"Enter the 6-digit recovery code sent to your registered phone.","reset-password":"Set a new password. Your existing sessions will be revoked.","show-id":"Save your Companion ID. You will use it every time you sign in."};
   return <div className="auth-root"><style>{styles}</style><main className="auth-card">
     <div className="auth-brand"><div className="auth-mark">✧</div><div><strong>companion.</strong><small>PERSONAL OPERATING SYSTEM</small></div></div>
     <div className="auth-kicker">Your space. Your progress.</div><h1>{title[mode]}</h1><p className="auth-sub">{subtitle[mode]}</p>
     {(mode==="login"||mode==="register")&&<div className="auth-tabs" role="tablist" aria-label="Authentication mode"><button type="button" role="tab" aria-selected={mode==="login"} onClick={()=>changeMode("login")}>Sign in</button><button type="button" role="tab" aria-selected={mode==="register"} onClick={()=>changeMode("register")}>Create account</button></div>}
-    {issuedId&&<div className="auth-note">Your Companion ID: <strong>{issuedId}</strong> — save it somewhere safe.</div>}
-    <form className="auth-form" onSubmit={submit}>
+    {mode==="show-id"&&<div className="auth-note">Your Companion ID<br/><strong style={{fontSize:24,letterSpacing:".08em"}}>{issuedId}</strong><br/>Keep this ID safe. It is required for future sign-ins and password recovery.</div>}
+    {mode==="show-id"?<button className="auth-submit" type="button" onClick={()=>newAccount&&authenticate(newAccount)}>Continue to Companion OS →</button>:<form className="auth-form" onSubmit={submit}>
       {mode==="register"&&<div className="auth-field"><label htmlFor="auth-name">Full name</label><input id="auth-name" autoComplete="name" required maxLength={120} value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/></div>}
       {mode==="register"&&<div className="auth-field"><label htmlFor="auth-phone">Phone number</label><input id="auth-phone" type="tel" autoComplete="tel" required maxLength={16} value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+919876543210"/><small>Include country code, e.g. +91 for India.</small></div>}
       {(mode==="login"||mode==="forgot")&&<div className="auth-field"><label htmlFor="auth-id">Companion ID</label><input id="auth-id" required maxLength={24} value={companionId} onChange={e=>setCompanionId(e.target.value)} placeholder="DH-XXXXXXXXXX"/></div>}
