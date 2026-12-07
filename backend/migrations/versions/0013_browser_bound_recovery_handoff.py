@@ -12,11 +12,18 @@ branch_labels = None
 depends_on = None
 
 def upgrade():
-    op.add_column("password_recovery_challenges", sa.Column("browser_public_key", sa.Text(), nullable=True))
-    op.add_column("password_recovery_challenges", sa.Column("encrypted_reset_authorization", sa.Text(), nullable=True))
-    op.add_column("password_recovery_challenges", sa.Column("handoff_delivered_at", sa.DateTime(timezone=True), nullable=True))
+    bind = op.get_bind()
+    existing = {column["name"] for column in sa.inspect(bind).get_columns("password_recovery_challenges")}
+    if "browser_public_key" not in existing:
+        op.add_column("password_recovery_challenges", sa.Column("browser_public_key", sa.Text(), nullable=True))
+    if "encrypted_reset_authorization" not in existing:
+        op.add_column("password_recovery_challenges", sa.Column("encrypted_reset_authorization", sa.Text(), nullable=True))
+    if "handoff_delivered_at" not in existing:
+        op.add_column("password_recovery_challenges", sa.Column("handoff_delivered_at", sa.DateTime(timezone=True), nullable=True))
 
 def downgrade():
-    op.drop_column("password_recovery_challenges", "handoff_delivered_at")
-    op.drop_column("password_recovery_challenges", "encrypted_reset_authorization")
-    op.drop_column("password_recovery_challenges", "browser_public_key")
+    bind = op.get_bind()
+    existing = {column["name"] for column in sa.inspect(bind).get_columns("password_recovery_challenges")}
+    for name in ("handoff_delivered_at", "encrypted_reset_authorization", "browser_public_key"):
+        if name in existing:
+            op.drop_column("password_recovery_challenges", name)
