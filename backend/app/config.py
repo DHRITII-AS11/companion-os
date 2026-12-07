@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./companion_os.db"
     api_token: str = ""
     principal_token_secret: str = ""
+    sms_delivery_url: str = ""
+    sms_delivery_token: str = ""
     principal_token_ttl_seconds: int = 86400
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
     trusted_hosts: str = "localhost,127.0.0.1"
