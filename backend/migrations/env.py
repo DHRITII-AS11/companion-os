@@ -4,6 +4,7 @@ from sqlalchemy import engine_from_config, pool
 from app.config import settings
 from app.db import Base
 from app import models  # noqa: F401 - register all ORM metadata
+from app import auth_models  # noqa: F401 - register email/password credential metadata
 
 config = context.config
 if config.config_file_name is not None:
