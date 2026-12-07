@@ -29,7 +29,7 @@ services:
       - key: TRUSTED_HOSTS
         value: companion-os-api.onrender.com
       - key: SCHEDULER_ENABLED
-        value: "false"
+        value: "true"
       - key: SCHEDULER_INTERVAL_SECONDS
         value: "60"
       - key: MAX_REQUEST_BYTES
