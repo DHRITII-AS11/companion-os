@@ -39,6 +39,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [password,setPassword]=useState("");
   const [newPassword,setNewPassword]=useState("");
   const [recoveryPrivateKey,setRecoveryPrivateKey]=useState<CryptoKey|null>(null);
+  const [recoveryPollSecret,setRecoveryPollSecret]=useState<string>("");
   const [resetToken,setResetToken]=useState("");
   const [recovery,setRecovery]=useState<{challenge_id?:string;signature_payload?:string;message?:string}|null>(null);
   const [devices,setDevices]=useState<Device[]>([]);
@@ -66,8 +67,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const keyPair=await crypto.subtle.generateKey({name:"RSA-OAEP",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["encrypt","decrypt"]) as CryptoKeyPair;
         const spki=await crypto.subtle.exportKey("spki",keyPair.publicKey);
         const publicKeyB64=btoa(String.fromCharCode(...new Uint8Array(spki)));
-        const result=await request<any>("/api/v1/identity/recovery","POST",{companion_id:companionId.trim(),browser_public_key:publicKeyB64});
-        setRecoveryPrivateKey(keyPair.privateKey);setResetToken("");
+        const pollSecretBytes=crypto.getRandomValues(new Uint8Array(32));
+        const pollSecret=btoa(String.fromCharCode(...pollSecretBytes)).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+        const result=await request<any>("/api/v1/identity/recovery","POST",{companion_id:companionId.trim(),browser_public_key:publicKeyB64,browser_poll_secret:pollSecret});
+        setRecoveryPrivateKey(keyPair.privateKey);setRecoveryPollSecret(pollSecret);setResetToken("");
         setRecovery({challenge_id:result.challenge_id,signature_payload:result.signature_payload,message:"Waiting for approval on your trusted Android device."});
         setNotice("Recovery request created. Keep this browser tab open while your trusted device approves it.");
       }
@@ -77,7 +80,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     if(!recovery?.challenge_id||!recoveryPrivateKey||resetToken)return;
     let active=true;
     const poll=async()=>{try{
-      const result=await request<{algorithm:string;ciphertext:string}>("/api/v1/identity/recovery/"+encodeURIComponent(recovery.challenge_id!)+"/result");
+      const result=await request<{algorithm:string;ciphertext:string}>("/api/v1/identity/recovery/"+encodeURIComponent(recovery.challenge_id!)+"/result","POST",{browser_poll_secret:recoveryPollSecret});
       if(!active)return;
       const cipher=Uint8Array.from(atob(result.ciphertext),c=>c.charCodeAt(0));
       const plain=await crypto.subtle.decrypt({name:"RSA-OAEP",label:new TextEncoder().encode("companion-os-password-reset-v1")},recoveryPrivateKey,cipher);
@@ -85,11 +88,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     }catch{/* Pending or expired challenge: the UI remains safe and can be restarted. */}};
     const timer=window.setInterval(()=>void poll(),1800);void poll();
     return()=>{active=false;window.clearInterval(timer);};
-  },[recovery?.challenge_id,recoveryPrivateKey,resetToken]);
+  },[recovery?.challenge_id,recoveryPrivateKey,recoveryPollSecret,resetToken]);
   async function finishPasswordReset(){
     if(newPassword.length<12){setError("Use a password with at least 12 characters.");return;}
     setBusy(true);setError("");
-    try{await request("/api/v1/identity/password/reset","POST",{reset_token:resetToken,new_password:newPassword});setRecovery(null);setRecoveryPrivateKey(null);setResetToken("");setNewPassword("");setNotice("Password reset complete. Sign in with your new password.");setMode("login");}
+    try{await request("/api/v1/identity/password/reset","POST",{reset_token:resetToken,new_password:newPassword});setRecovery(null);setRecoveryPrivateKey(null);setRecoveryPollSecret("");setResetToken("");setNewPassword("");setNotice("Password reset complete. Sign in with your new password.");setMode("login");}
     catch(e){setError(e instanceof Error?e.message:"Password reset failed.");}finally{setBusy(false);}
   }
   async function loadSecurity(){setError("");try{const [d,h]=await Promise.all([request<{devices:Device[]}>("/api/v1/identity/devices","GET",undefined,token()),request<{events:any[]}>("/api/v1/identity/recovery/history","GET",undefined,token())]);setDevices(d.devices);setHistory(h.events);setShowSecurity(true);}catch(e){setError(e instanceof Error?e.message:"Could not load security settings");}}
