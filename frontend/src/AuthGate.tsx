@@ -38,6 +38,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [phone,setPhone]=useState("");
   const [password,setPassword]=useState("");
   const [newPassword,setNewPassword]=useState("");
+  const [recoveryPrivateKey,setRecoveryPrivateKey]=useState<CryptoKey|null>(null);
+  const [resetToken,setResetToken]=useState("");
   const [recovery,setRecovery]=useState<{challenge_id?:string;signature_payload?:string;message?:string}|null>(null);
   const [devices,setDevices]=useState<Device[]>([]);
   const [history,setHistory]=useState<any[]>([]);
@@ -61,11 +63,34 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const result=await request<IdentityResponse>("/api/v1/identity/login","POST",{companion_id:companionId.trim(),password});
         localStorage.setItem(TOKEN_KEY,result.access_token);setSession({user_id:result.user_id,handle:result.companion_id,display_name:result.display_name});setPassword("");
       }else{
-        const result=await request<any>("/api/v1/identity/recovery","POST",{companion_id:companionId.trim()});
-        setRecovery({challenge_id:result.challenge_id,signature_payload:result.signature_payload,message:"If this account is eligible, a trusted-device recovery request has been created. Open Companion on your trusted Android device to approve it."});
-        setNotice("Recovery request submitted. This browser will need the approved reset authorization to finish the reset.");
+        const keyPair=await crypto.subtle.generateKey({name:"RSA-OAEP",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["encrypt","decrypt"]) as CryptoKeyPair;
+        const spki=await crypto.subtle.exportKey("spki",keyPair.publicKey);
+        const publicKeyB64=btoa(String.fromCharCode(...new Uint8Array(spki)));
+        const result=await request<any>("/api/v1/identity/recovery","POST",{companion_id:companionId.trim(),browser_public_key:publicKeyB64});
+        setRecoveryPrivateKey(keyPair.privateKey);setResetToken("");
+        setRecovery({challenge_id:result.challenge_id,signature_payload:result.signature_payload,message:"Waiting for approval on your trusted Android device."});
+        setNotice("Recovery request created. Keep this browser tab open while your trusted device approves it.");
       }
     }catch(err){setError(err instanceof Error?err.message:"Request failed");}finally{setBusy(false);}
+  }
+  useEffect(()=>{
+    if(!recovery?.challenge_id||!recoveryPrivateKey||resetToken)return;
+    let active=true;
+    const poll=async()=>{try{
+      const result=await request<{algorithm:string;ciphertext:string}>("/api/v1/identity/recovery/"+encodeURIComponent(recovery.challenge_id!)+"/result");
+      if(!active)return;
+      const cipher=Uint8Array.from(atob(result.ciphertext),c=>c.charCodeAt(0));
+      const plain=await crypto.subtle.decrypt({name:"RSA-OAEP",label:new TextEncoder().encode("companion-os-password-reset-v1")},recoveryPrivateKey,cipher);
+      if(active){setResetToken(new TextDecoder().decode(plain));setNotice("Trusted device approved. Choose a new password to finish recovery.");}
+    }catch{/* Pending or expired challenge: the UI remains safe and can be restarted. */}};
+    const timer=window.setInterval(()=>void poll(),1800);void poll();
+    return()=>{active=false;window.clearInterval(timer);};
+  },[recovery?.challenge_id,recoveryPrivateKey,resetToken]);
+  async function finishPasswordReset(){
+    if(newPassword.length<12){setError("Use a password with at least 12 characters.");return;}
+    setBusy(true);setError("");
+    try{await request("/api/v1/identity/password/reset","POST",{reset_token:resetToken,new_password:newPassword});setRecovery(null);setRecoveryPrivateKey(null);setResetToken("");setNewPassword("");setNotice("Password reset complete. Sign in with your new password.");setMode("login");}
+    catch(e){setError(e instanceof Error?e.message:"Password reset failed.");}finally{setBusy(false);}
   }
   async function loadSecurity(){setError("");try{const [d,h]=await Promise.all([request<{devices:Device[]}>("/api/v1/identity/devices","GET",undefined,token()),request<{events:any[]}>("/api/v1/identity/recovery/history","GET",undefined,token())]);setDevices(d.devices);setHistory(h.events);setShowSecurity(true);}catch(e){setError(e instanceof Error?e.message:"Could not load security settings");}}
   async function rename(deviceId:string){const value=window.prompt("New trusted-device name");if(!value?.trim())return;try{await request("/api/v1/identity/devices/"+encodeURIComponent(deviceId),"PATCH",{name:value.trim()},token());await loadSecurity();}catch(e){setError(e instanceof Error?e.message:"Rename failed");}}
@@ -78,7 +103,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   <form className="auth-form" onSubmit={submit}>{mode==="signup"&&<><div className="auth-field"><label htmlFor="auth-name">Full name</label><input id="auth-name" autoComplete="name" required maxLength={120} value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/></div><div className="auth-field"><label htmlFor="auth-phone">Phone number</label><input id="auth-phone" autoComplete="tel" required minLength={7} maxLength={24} value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+91…"/></div></>}
   {(mode==="login"||mode==="recover")&&<div className="auth-field"><label htmlFor="auth-id">Companion ID</label><input id="auth-id" autoComplete="username" required value={companionId} onChange={e=>setCompanionId(e.target.value)} placeholder="COS-XXXXXXXXXXXX"/></div>}
   {mode!=="recover"&&<div className="auth-field"><label htmlFor="auth-password">Password</label><input id="auth-password" type="password" autoComplete={mode==="login"?"current-password":"new-password"} required minLength={mode==="signup"?12:1} maxLength={256} value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode==="signup"?"At least 12 characters":"Your password"}/></div>}
-  {error&&<div className="auth-error" role="alert">{error}</div>}{notice&&<div className="auth-success" role="status">{notice}</div>}{recovery?.challenge_id&&<div className="auth-note">Recovery challenge: <strong>{recovery.challenge_id}</strong><br/>Waiting for the trusted-device approval and secure browser handoff. Do not share this challenge identifier.</div>}
+  {error&&<div className="auth-error" role="alert">{error}</div>}{notice&&<div className="auth-success" role="status">{notice}</div>}{recovery?.challenge_id&&<div className="auth-note">Recovery request: <strong>{recovery.challenge_id}</strong><br/>{resetToken?"Approval received securely in this browser.":"Waiting for trusted-device approval. Keep this tab open."}</div>}
+  {mode==="recover"&&resetToken&&<div className="auth-field"><label htmlFor="auth-new-password">New password</label><input id="auth-new-password" type="password" autoComplete="new-password" minLength={12} maxLength={256} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 12 characters"/><button type="button" className="auth-submit" disabled={busy||newPassword.length<12} onClick={finishPasswordReset}>Set new password →</button></div>}
   <button className="auth-submit" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in securely →":mode==="signup"?"Create my account →":"Request trusted-device recovery →"}</button></form>
   <div className="auth-foot">{mode==="login"?<>Forgot password? <button className="auth-link" onClick={()=>{setMode("recover");setError("");setNotice("");}}>Recover with trusted device</button></>:<button className="auth-link" onClick={()=>{setMode("login");setError("");setNotice("");}}>Back to sign in</button>}<br/>Phone numbers are not treated as verified identity proof. Passwords are never stored in this browser.</div></main></div>;
 }
