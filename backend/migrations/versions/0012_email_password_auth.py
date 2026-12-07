@@ -22,9 +22,7 @@ def upgrade():
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("email", name="uq_user_credentials_email"),
     )
-    op.create_index("ix_user_credentials_email", "user_credentials", ["email"], unique=True)
 
 
 def downgrade():
-    op.drop_index("ix_user_credentials_email", table_name="user_credentials")
     op.drop_table("user_credentials")
