@@ -3,120 +3,111 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 const TOKEN_KEY = "companion_api_token";
 const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
+type Session = { user_id: string; handle: string; display_name: string };
+type IdentityResponse = { access_token: string; user_id: string; companion_id: string; display_name: string; expires_in?: number };
+type Device = { device_id: string; name: string; status: string; created_at: string; last_used_at: string | null };
 
-type Session = { user_id: string; handle: string; display_name: string; legacy_local?: boolean };
-type AuthResponse = { access_token: string; user_id: string; handle: string; display_name: string };
-
-async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
+async function request<T>(path: string, method = "GET", body?: unknown, token?: string): Promise<T> {
   const headers = new Headers({ Accept: "application/json" });
   if (body !== undefined) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let response: Response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    throw new Error("Cannot reach the Companion OS API. Check your connection and try again.");
-  }
+  try { response = await fetch(`${API_BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }); }
+  catch { throw new Error("Cannot reach Companion OS API. Check the backend URL and connection."); }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = typeof data.detail === "string" ? data.detail : `Request failed (${response.status})`;
-    throw new Error(detail);
-  }
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Request failed (${response.status})`);
   return data as T;
 }
 
 const styles = `
-.auth-root{min-height:100vh;display:grid;place-items:center;padding:32px 18px;background:radial-gradient(ellipse at 15% 10%,rgba(117,91,155,.22),transparent 42%),radial-gradient(ellipse at 90% 85%,rgba(104,177,167,.14),transparent 40%),#100f18;color:#eeeaf5;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.auth-card{width:min(100%,460px);border:1px solid rgba(225,207,235,.15);border-radius:28px;padding:34px;background:linear-gradient(145deg,rgba(39,31,48,.96),rgba(24,25,36,.96));box-shadow:0 28px 90px rgba(0,0,0,.42);backdrop-filter:blur(18px)}
-.auth-brand{display:flex;align-items:center;gap:12px;margin-bottom:34px}.auth-mark{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#b9e7dc,#cda8cb);color:#1a2027;font-size:22px}.auth-brand strong{font-size:18px;letter-spacing:.02em}.auth-brand small{display:block;color:#9c96a8;font-size:10px;letter-spacing:.2em;margin-top:3px}
-.auth-kicker{color:#a9d9ce;font-size:10px;font-weight:700;letter-spacing:.2em;text-transform:uppercase}.auth-card h1{font-size:30px;line-height:1.15;letter-spacing:-.04em;margin:10px 0}.auth-sub{color:#aaa5b4;font-size:13px;line-height:1.65;margin:0 0 25px}
-.auth-tabs{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:13px;background:#171722;margin-bottom:22px}.auth-tabs button{border:0;border-radius:10px;padding:11px;background:transparent;color:#aaa5b4;font-weight:650;cursor:pointer}.auth-tabs button[aria-selected=true]{background:#343040;color:#f6edf7;box-shadow:0 2px 10px #0003}
-.auth-form{display:grid;gap:14px}.auth-field{display:grid;gap:7px}.auth-field label{font-size:12px;color:#d7d0df;font-weight:600}.auth-field input{width:100%;box-sizing:border-box;border:1px solid #484052;background:#15151f;color:#f5f1f8;border-radius:12px;padding:13px 14px;font:inherit;font-size:14px;outline:none}.auth-field input:focus{border-color:#a9d9ce;box-shadow:0 0 0 3px #a9d9ce22}.auth-field input::placeholder{color:#777181}
-.auth-note{border:1px solid #6f5d79;background:#33283b88;color:#c9bfce;border-radius:12px;padding:12px;font-size:11px;line-height:1.6}.auth-error{border:1px solid #a85d6b;background:#48232e88;color:#ffdce2;border-radius:11px;padding:11px 12px;font-size:12px;line-height:1.5}.auth-success{border:1px solid #5c9e8d;background:#1d453d88;color:#d4fff0;border-radius:11px;padding:11px 12px;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-.auth-submit{border:0;border-radius:13px;padding:14px;background:linear-gradient(100deg,#a9dfd1,#c6a8c9);color:#182126;font-weight:800;font-size:14px;cursor:pointer;margin-top:4px}.auth-submit:disabled{opacity:.55;cursor:wait}.auth-foot{border-top:1px solid #ffffff15;margin-top:23px;padding-top:17px;color:#888393;font-size:10px;line-height:1.6}.auth-inline{border:0;background:none;color:#b9e6dc;text-decoration:underline;cursor:pointer;padding:0;font:inherit}
+.auth-root{min-height:100vh;display:grid;place-items:center;padding:30px 16px;background:radial-gradient(ellipse at 15% 10%,#755b9b38,transparent 42%),radial-gradient(ellipse at 90% 85%,#68b1a729,transparent 40%),#100f18;color:#eeeaf5;font-family:Inter,system-ui,sans-serif}
+.auth-card{width:min(100%,470px);border:1px solid #e1cfeb26;border-radius:26px;padding:32px;background:linear-gradient(145deg,#271f30f5,#181924f5);box-shadow:0 28px 90px #0007;backdrop-filter:blur(18px)}
+.auth-brand{display:flex;align-items:center;gap:12px;margin-bottom:28px}.auth-mark{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#b9e7dc,#cda8cb);color:#1a2027;font-size:22px}.auth-brand small{display:block;color:#aaa1b2;font-size:10px;letter-spacing:.18em;margin-top:3px}
+.auth-card h1{font-size:29px;margin:8px 0}.auth-sub{color:#bdb5c5;font-size:13px;line-height:1.6;margin:0 0 22px}
+.auth-tabs{display:flex;gap:6px;padding:4px;border-radius:12px;background:#171722;margin-bottom:20px}.auth-tabs button{flex:1;border:0;border-radius:9px;padding:10px;background:transparent;color:#c3bacb;cursor:pointer}.auth-tabs button[aria-selected=true]{background:#40364b;color:#fff}
+.auth-form{display:grid;gap:13px}.auth-field{display:grid;gap:6px}.auth-field label{font-size:12px;color:#e0d9e6;font-weight:650}.auth-field input{box-sizing:border-box;width:100%;border:1px solid #51485b;background:#15151f;color:#fff;border-radius:11px;padding:13px;font:inherit;font-size:14px}.auth-field input:focus{outline:2px solid #a9d9ce88;border-color:#a9d9ce}.auth-field input::placeholder{color:#92899b}
+.auth-note{border:1px solid #8d789b88;background:#33283b88;color:#e0d4e6;border-radius:11px;padding:11px;font-size:11px;line-height:1.55;overflow-wrap:anywhere}.auth-error{border:1px solid #c56d7a;background:#48232e;color:#ffe0e5;border-radius:10px;padding:11px;font-size:12px}.auth-success{border:1px solid #5c9e8d;background:#1d453d;color:#d4fff0;border-radius:10px;padding:11px;font-size:12px;overflow-wrap:anywhere}
+.auth-submit,.auth-action{border:0;border-radius:12px;padding:13px;background:linear-gradient(100deg,#a9dfd1,#c6a8c9);color:#182126;font-weight:800;cursor:pointer}.auth-submit:disabled{opacity:.55}.auth-link{border:0;background:none;color:#b9e6dc;text-decoration:underline;cursor:pointer;font:inherit;padding:0}.auth-foot{border-top:1px solid #ffffff20;margin-top:20px;padding-top:15px;color:#aaa2b0;font-size:10px;line-height:1.6}
 `;
 
 export default function AuthGate({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [mode, setMode] = useState<"login" | "signup">("login");
-  const [handle, setHandle] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [token, setToken] = useState("");
-  const [masterKey, setMasterKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [createdToken, setCreatedToken] = useState("");
+  const [session,setSession]=useState<Session|null>(null);
+  const [mode,setMode]=useState<"login"|"signup"|"recover">("login");
+  const [companionId,setCompanionId]=useState("");
+  const [name,setName]=useState("");
+  const [phone,setPhone]=useState("");
+  const [password,setPassword]=useState("");
+  const [newPassword,setNewPassword]=useState("");
+  const [recoveryPrivateKey,setRecoveryPrivateKey]=useState<CryptoKey|null>(null);
+  const [recoveryPollSecret,setRecoveryPollSecret]=useState<string>("");
+  const [resetToken,setResetToken]=useState("");
+  const [recovery,setRecovery]=useState<{challenge_id?:string;signature_payload?:string;message?:string}|null>(null);
+  const [devices,setDevices]=useState<Device[]>([]);
+  const [history,setHistory]=useState<any[]>([]);
+  const [showSecurity,setShowSecurity]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const token=()=>localStorage.getItem(TOKEN_KEY)??"";
 
-  useEffect(() => {
-    let active = true;
-    const saved = localStorage.getItem(TOKEN_KEY);
-    if (!saved) return;
-    request<Session>("/api/v1/auth/me", saved)
-      .then((identity) => { if (active) setSession(identity); })
-      .catch(() => { localStorage.removeItem(TOKEN_KEY); if (active) setError("Your saved session expired or was revoked. Sign in again."); });
-    return () => { active = false; };
-  }, []);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault(); setError(""); setCreatedToken(""); setBusy(true);
-    try {
-      if (mode === "signup") {
-        const result = await request<AuthResponse>("/api/v1/auth/principals", masterKey.trim(), {
-          handle: handle.trim(), display_name: displayName.trim(),
-        });
-        localStorage.setItem(TOKEN_KEY, result.access_token);
-        setCreatedToken(result.access_token);
-        setMasterKey("");
-        setSession({ user_id: result.user_id, handle: result.handle, display_name: result.display_name });
-      } else {
-        const candidate = token.trim();
-        if (!candidate) throw new Error("Enter your Companion OS access token. If this is your first visit, create a workspace first.");
-        const identity = await request<Session>("/api/v1/auth/me", candidate);
-        localStorage.setItem(TOKEN_KEY, candidate);
-        setSession(identity);
+  useEffect(()=>{let active=true;const saved=token();if(!saved)return;
+    request<Session>("/api/v1/auth/me","GET",undefined,saved).then(v=>{if(active)setSession(v)}).catch(()=>{localStorage.removeItem(TOKEN_KEY);});
+    return()=>{active=false};
+  },[]);
+  async function submit(e:FormEvent){e.preventDefault();setBusy(true);setError("");setNotice("");
+    try{
+      if(mode==="signup"){
+        const result=await request<IdentityResponse>("/api/v1/identity/register","POST",{name:name.trim(),phone_number:phone.trim(),password});
+        localStorage.setItem(TOKEN_KEY,result.access_token);setSession({user_id:result.user_id,handle:result.companion_id,display_name:result.display_name});
+        setNotice(`Your Companion ID is ${result.companion_id}. Save it securely.`);setPassword("");
+      }else if(mode==="login"){
+        const result=await request<IdentityResponse>("/api/v1/identity/login","POST",{companion_id:companionId.trim(),password});
+        localStorage.setItem(TOKEN_KEY,result.access_token);setSession({user_id:result.user_id,handle:result.companion_id,display_name:result.display_name});setPassword("");
+      }else{
+        const keyPair=await crypto.subtle.generateKey({name:"RSA-OAEP",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["encrypt","decrypt"]) as CryptoKeyPair;
+        const spki=await crypto.subtle.exportKey("spki",keyPair.publicKey);
+        const publicKeyB64=btoa(String.fromCharCode(...new Uint8Array(spki)));
+        const pollSecretBytes=crypto.getRandomValues(new Uint8Array(32));
+        const pollSecret=btoa(String.fromCharCode(...pollSecretBytes)).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+        const result=await request<any>("/api/v1/identity/recovery","POST",{companion_id:companionId.trim(),browser_public_key:publicKeyB64,browser_poll_secret:pollSecret});
+        setRecoveryPrivateKey(keyPair.privateKey);setRecoveryPollSecret(pollSecret);setResetToken("");
+        setRecovery({challenge_id:result.challenge_id,signature_payload:result.signature_payload,message:"Waiting for approval on your trusted Android device."});
+        setNotice("Recovery request created. Keep this browser tab open while your trusted device approves it.");
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Authentication failed. Please try again.");
-    } finally { setBusy(false); }
+    }catch(err){setError(err instanceof Error?err.message:"Request failed");}finally{setBusy(false);}
   }
-
-  async function logout() {
-    const saved = localStorage.getItem(TOKEN_KEY);
-    try { if (saved) await request("/api/v1/auth/logout", saved, {}); } catch { /* Always clear this browser session locally. */ }
-    localStorage.removeItem(TOKEN_KEY); setSession(null); setToken(""); setCreatedToken("");
+  useEffect(()=>{
+    if(!recovery?.challenge_id||!recoveryPrivateKey||resetToken)return;
+    let active=true;
+    const poll=async()=>{try{
+      const result=await request<{algorithm:string;ciphertext:string}>("/api/v1/identity/recovery/"+encodeURIComponent(recovery.challenge_id!)+"/result","POST",{browser_poll_secret:recoveryPollSecret});
+      if(!active)return;
+      const cipher=Uint8Array.from(atob(result.ciphertext),c=>c.charCodeAt(0));
+      const plain=await crypto.subtle.decrypt({name:"RSA-OAEP",label:new TextEncoder().encode("companion-os-password-reset-v1")},recoveryPrivateKey,cipher);
+      if(active){setResetToken(new TextDecoder().decode(plain));setNotice("Trusted device approved. Choose a new password to finish recovery.");}
+    }catch{/* Pending or expired challenge: the UI remains safe and can be restarted. */}};
+    const timer=window.setInterval(()=>void poll(),1800);void poll();
+    return()=>{active=false;window.clearInterval(timer);};
+  },[recovery?.challenge_id,recoveryPrivateKey,recoveryPollSecret,resetToken]);
+  async function finishPasswordReset(){
+    if(newPassword.length<12){setError("Use a password with at least 12 characters.");return;}
+    setBusy(true);setError("");
+    try{await request("/api/v1/identity/password/reset","POST",{reset_token:resetToken,new_password:newPassword});setRecovery(null);setRecoveryPrivateKey(null);setRecoveryPollSecret("");setResetToken("");setNewPassword("");setNotice("Password reset complete. Sign in with your new password.");setMode("login");}
+    catch(e){setError(e instanceof Error?e.message:"Password reset failed.");}finally{setBusy(false);}
   }
-
-  if (AUTH_BYPASS) return <>{children}</>;
-
-  if (session) return <>{children}<button type="button" onClick={logout} title={`Sign out ${session.display_name}`} style={{position:"fixed",right:18,bottom:18,zIndex:9999,border:"1px solid #ffffff35",borderRadius:999,padding:"9px 14px",background:"#242331ee",color:"#e8e2ed",fontSize:11,cursor:"pointer"}}>↪ {session.display_name} · Sign out</button></>;
-
-  return <div className="auth-root"><style>{styles}</style><main className="auth-card">
-    <div className="auth-brand"><div className="auth-mark">✧</div><div><strong>companion.</strong><small>PERSONAL OPERATING SYSTEM</small></div></div>
-    <div className="auth-kicker">Your space. Your progress.</div>
-    <h1>{mode === "login" ? "Welcome back." : "Create your workspace."}</h1>
-    <p className="auth-sub">{mode === "login" ? "Sign in with your Companion OS access token to continue learning, building and creating." : "Provision your personal identity and initialise your private learning workspace."}</p>
-    <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
-      <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => {setMode("login");setError("");}}>Sign in</button>
-      <button type="button" role="tab" aria-selected={mode === "signup"} onClick={() => {setMode("signup");setError("");}}>Create account</button>
-    </div>
-    <form className="auth-form" onSubmit={submit}>
-      {mode === "signup" ? <>
-        <div className="auth-field"><label htmlFor="auth-name">Your name</label><input id="auth-name" autoComplete="name" required maxLength={120} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="e.g. Aman Singh"/></div>
-        <div className="auth-field"><label htmlFor="auth-handle">Username</label><input id="auth-handle" autoComplete="username" required minLength={3} maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9_-]*" value={handle} onChange={e=>setHandle(e.target.value)} placeholder="aman_singh"/></div>
-        <div className="auth-field"><label htmlFor="auth-master">Workspace setup key</label><input id="auth-master" type="password" autoComplete="off" required value={masterKey} onChange={e=>setMasterKey(e.target.value)} placeholder="Render API_TOKEN"/></div>
-        <div className="auth-note">For this pilot, account creation is owner-provisioned using the Render master setup key (API_TOKEN). It is sent only to the API for provisioning and is never saved in this browser. Do not share this key with anyone.</div>
-      </> : <>
-        <div className="auth-field"><label htmlFor="auth-token">Access token</label><input id="auth-token" type="password" autoComplete="current-password" required value={token} onChange={e=>setToken(e.target.value)} placeholder="Paste your personal access token"/></div>
-        <div className="auth-note">First time here? Choose <button type="button" className="auth-inline" onClick={()=>{setMode("signup");setError("");}}>Create account</button>. Your access token is issued when your workspace is created.</div>
-      </>}
-      {error && <div className="auth-error" role="alert">{error}</div>}
-      {createdToken && <div className="auth-success" role="status">Workspace created. Your access token is saved in this browser. Keep a secure backup: <strong>{createdToken}</strong></div>}
-      <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in securely →" : "Create my workspace →"}</button>
-    </form>
-    <div className="auth-foot">Secure principal authentication · Session tokens are validated by your Companion OS API. The setup key is not a daily login credential.</div>
-  </main></div>;
+  async function loadSecurity(){setError("");try{const [d,h]=await Promise.all([request<{devices:Device[]}>("/api/v1/identity/devices","GET",undefined,token()),request<{events:any[]}>("/api/v1/identity/recovery/history","GET",undefined,token())]);setDevices(d.devices);setHistory(h.events);setShowSecurity(true);}catch(e){setError(e instanceof Error?e.message:"Could not load security settings");}}
+  async function rename(deviceId:string){const value=window.prompt("New trusted-device name");if(!value?.trim())return;try{await request("/api/v1/identity/devices/"+encodeURIComponent(deviceId),"PATCH",{name:value.trim()},token());await loadSecurity();}catch(e){setError(e instanceof Error?e.message:"Rename failed");}}
+  async function revoke(deviceId:string){if(!window.confirm("Revoke this trusted device? It will no longer approve recovery."))return;try{await request("/api/v1/identity/devices/"+encodeURIComponent(deviceId),"DELETE",undefined,token());await loadSecurity();}catch(e){setError(e instanceof Error?e.message:"Revoke failed");}}
+  async function logout(){try{await request("/api/v1/auth/logout","POST",{},token());}catch{/* session is cleared locally regardless */}localStorage.removeItem(TOKEN_KEY);setSession(null);setShowSecurity(false);}
+  if(AUTH_BYPASS)return <>{children}</>;
+  if(session)return <>{children}<div style={{position:"fixed",right:18,bottom:18,zIndex:9999,display:"flex",gap:8}}><button className="auth-action" onClick={loadSecurity}>Security</button><button className="auth-action" onClick={logout}>↪ Sign out</button></div>{showSecurity&&<div style={{position:"fixed",inset:0,zIndex:10000,background:"#080710dd",display:"grid",placeItems:"center",padding:16}}><section className="auth-card" style={{maxHeight:"85vh",overflow:"auto"}}><button className="auth-link" onClick={()=>setShowSecurity(false)}>← Close</button><h1>Companion Security</h1><h3>Trusted devices</h3>{devices.length?devices.map(d=><div key={d.device_id} className="auth-note" style={{marginBottom:8}}><strong>{d.name}</strong> · {d.status}<div style={{fontSize:10}}>Last used: {d.last_used_at??"Never"}</div><button className="auth-link" onClick={()=>rename(d.device_id)}>Rename</button>{" · "}<button className="auth-link" onClick={()=>revoke(d.device_id)}>Revoke</button></div>):<p className="auth-note">No trusted devices registered.</p>}<h3>Recovery history</h3>{history.length?history.map((h,i)=><div className="auth-note" key={h.challenge_id??i} style={{marginBottom:6}}>{h.status} · {new Date(h.created_at).toLocaleString()}</div>):<p className="auth-note">No recovery events.</p>}<p className="auth-foot">Pairing from Android is not available until the Android app completes its server connection.</p></section></div>}</>;
+  return <div className="auth-root"><style>{styles}</style><main className="auth-card"><div className="auth-brand"><div className="auth-mark">✧</div><div><strong>companion.</strong><small>PERSONAL OPERATING SYSTEM</small></div></div><div style={{color:"#a9d9ce",fontSize:10,fontWeight:700,letterSpacing:".2em"}}>YOUR SPACE. YOUR PROGRESS.</div><h1>{mode==="login"?"Welcome back.":mode==="signup"?"Create your account.":"Recover your password."}</h1><p className="auth-sub">{mode==="login"?"Sign in using your Companion ID and password.":mode==="signup"?"Your Companion ID is generated automatically. Your phone number is stored as an unverified contact detail.":"Request approval from a previously trusted Android device."}</p>
+  <div className="auth-tabs"><button aria-selected={mode==="login"} onClick={()=>{setMode("login");setError("");setNotice("");}}>Sign in</button><button aria-selected={mode==="signup"} onClick={()=>{setMode("signup");setError("");setNotice("");}}>Create account</button></div>
+  <form className="auth-form" onSubmit={submit}>{mode==="signup"&&<><div className="auth-field"><label htmlFor="auth-name">Full name</label><input id="auth-name" autoComplete="name" required maxLength={120} value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/></div><div className="auth-field"><label htmlFor="auth-phone">Phone number</label><input id="auth-phone" autoComplete="tel" required minLength={7} maxLength={24} value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+91…"/></div></>}
+  {(mode==="login"||mode==="recover")&&<div className="auth-field"><label htmlFor="auth-id">Companion ID</label><input id="auth-id" autoComplete="username" required value={companionId} onChange={e=>setCompanionId(e.target.value)} placeholder="COS-XXXXXXXXXXXX"/></div>}
+  {mode!=="recover"&&<div className="auth-field"><label htmlFor="auth-password">Password</label><input id="auth-password" type="password" autoComplete={mode==="login"?"current-password":"new-password"} required minLength={mode==="signup"?12:1} maxLength={256} value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode==="signup"?"At least 12 characters":"Your password"}/></div>}
+  {error&&<div className="auth-error" role="alert">{error}</div>}{notice&&<div className="auth-success" role="status">{notice}</div>}{recovery?.challenge_id&&<div className="auth-note">Recovery request: <strong>{recovery.challenge_id}</strong><br/>{resetToken?"Approval received securely in this browser.":"Waiting for trusted-device approval. Keep this tab open."}</div>}
+  {mode==="recover"&&resetToken&&<div className="auth-field"><label htmlFor="auth-new-password">New password</label><input id="auth-new-password" type="password" autoComplete="new-password" minLength={12} maxLength={256} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 12 characters"/><button type="button" className="auth-submit" disabled={busy||newPassword.length<12} onClick={finishPasswordReset}>Set new password →</button></div>}
+  <button className="auth-submit" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in securely →":mode==="signup"?"Create my account →":"Request trusted-device recovery →"}</button></form>
+  <div className="auth-foot">{mode==="login"?<>Forgot password? <button className="auth-link" onClick={()=>{setMode("recover");setError("");setNotice("");}}>Recover with trusted device</button></>:<button className="auth-link" onClick={()=>{setMode("login");setError("");setNotice("");}}>Back to sign in</button>}<br/>Phone numbers are not treated as verified identity proof. Passwords are never stored in this browser.</div></main></div>;
 }

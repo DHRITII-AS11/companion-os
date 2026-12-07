@@ -1,0 +1,219 @@
+"""Companion ID/password authentication and cryptographic trusted-device recovery."""
+import base64, hashlib, hmac, secrets, uuid
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+from app.db import get_db
+from app.models import UserIdentity, AccountCredential, TrustedDevice, DevicePairingChallenge, PasswordRecoveryChallenge, PasswordResetGrant
+from app.security import issue_principal_token, require_local_access, consume_shared_rate_limit
+from app.config import settings
+
+router = APIRouter(prefix="/api/v1/identity", tags=["Identity & trusted devices"])
+def now(): return datetime.now(timezone.utc)
+def digest(value: str) -> str: return hashlib.sha256(value.encode()).hexdigest()
+def password_hash(password: str) -> str:
+    salt=secrets.token_bytes(16)
+    result=hashlib.scrypt(password.encode(),salt=salt,n=2**14,r=8,p=1,dklen=64)
+    return "scrypt$16384$8$1$"+base64.urlsafe_b64encode(salt).decode()+"$"+base64.urlsafe_b64encode(result).decode()
+def password_check(password: str, encoded: str) -> bool:
+    try:
+        algorithm,n,r,p,salt,expected=encoded.split("$")
+        if algorithm!="scrypt" or (int(n),int(r),int(p))!=(16384,8,1): return False
+        actual=hashlib.scrypt(password.encode(),salt=base64.urlsafe_b64decode(salt),n=int(n),r=int(r),p=int(p),dklen=64)
+        return hmac.compare_digest(base64.urlsafe_b64encode(actual).decode(),expected)
+    except (ValueError,TypeError): return False
+def issue(identity):
+    return {"user_id":identity.id,"companion_id":identity.handle.upper(),"display_name":identity.display_name,
+            "access_token":issue_principal_token(identity.id,token_version=identity.token_version),
+            "token_type":"bearer","expires_in":settings.principal_token_ttl_seconds}
+def get_owner(db, principal):
+    row=db.get(UserIdentity,principal["user_id"])
+    if row is None or not row.is_active: raise HTTPException(401,"Account is unavailable")
+    return row
+
+class RegisterBody(BaseModel):
+    name: str = Field(min_length=1,max_length=120)
+    phone_number: str = Field(min_length=7,max_length=24)
+    password: str = Field(min_length=12,max_length=256)
+class LoginBody(BaseModel):
+    companion_id: str = Field(min_length=8,max_length=40)
+    password: str = Field(min_length=1,max_length=256)
+class PairStartBody(BaseModel):
+    name: str = Field(min_length=1,max_length=100)
+class PairCompleteBody(BaseModel):
+    pairing_token: str = Field(min_length=32,max_length=128)
+    device_id: str = Field(min_length=8,max_length=64)
+    device_name: str = Field(min_length=1,max_length=100)
+    public_key: str = Field(min_length=80,max_length=2048)
+    proof: str = Field(min_length=40,max_length=512)
+class RecoveryStartBody(BaseModel):
+    companion_id: str = Field(min_length=8,max_length=40)
+    browser_public_key: str = Field(min_length=300,max_length=4096)
+    browser_poll_secret: str = Field(min_length=43,max_length=128)
+class RecoveryApproveBody(BaseModel):
+    challenge_id: str
+    device_id: str
+    signature: str = Field(min_length=40,max_length=512)
+class ResetBody(BaseModel):
+    reset_token: str = Field(min_length=32,max_length=128)
+    new_password: str = Field(min_length=12,max_length=256)
+class RenameBody(BaseModel):
+    name: str = Field(min_length=1,max_length=100)
+
+@router.post("/register",status_code=201)
+def register(body:RegisterBody,db:Session=Depends(get_db)):
+    # Phone is a contact attribute, not verified identity proof.
+    companion_id="COS-"+secrets.token_hex(6).upper()
+    identity=UserIdentity(id=secrets.token_urlsafe(24),handle=companion_id.casefold(),display_name=body.name.strip(),is_active=True)
+    db.add(identity); db.flush()
+    db.add(AccountCredential(owner_id=identity.id,password_hash=password_hash(body.password),phone_number=body.phone_number.strip(),phone_verified=False))
+    try: db.commit()
+    except IntegrityError as exc: db.rollback(); raise HTTPException(409,"Could not allocate Companion ID; retry registration") from exc
+    db.info["principal_id"]=identity.id
+    try:
+        from app.bootstrap import seed_personal_workspace
+        seed_personal_workspace(db,identity.id)
+    finally:
+        db.info.pop("principal_id",None)
+    return issue(identity)
+
+@router.post("/login")
+def login(body:LoginBody,db:Session=Depends(get_db)):
+    identity=db.scalar(select(UserIdentity).where(UserIdentity.handle==body.companion_id.strip().casefold(),UserIdentity.is_active.is_(True)))
+    credential=db.get(AccountCredential,identity.id) if identity else None
+    if credential is None or not password_check(body.password,credential.password_hash):
+        raise HTTPException(401,"Invalid Companion ID or password")
+    return issue(identity)
+
+@router.post("/pairing")
+def pairing_start(body:PairStartBody,request:Request,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal)
+    ip = request.client.host if request.client else "unknown"
+    if not consume_shared_rate_limit("identity-pairing:"+digest(owner.id+":"+ip), 10, 300):
+        raise HTTPException(429,"Too many device-pairing attempts. Try again later.")
+    token=secrets.token_urlsafe(32); row=DevicePairingChallenge(id=secrets.token_urlsafe(24),owner_id=owner.id,token_hash=digest(token),expires_at=now()+timedelta(minutes=3))
+    db.add(row); db.commit()
+    return {"pairing_token":token,"challenge_id":row.id,"expires_at":row.expires_at.isoformat(),"purpose":"companion-device-pairing","device_name":body.name}
+
+@router.post("/pairing/complete",status_code=201)
+def pairing_complete(body:PairCompleteBody,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal); row=db.scalar(select(DevicePairingChallenge).where(DevicePairingChallenge.token_hash==digest(body.pairing_token),DevicePairingChallenge.owner_id==owner.id).with_for_update())
+    if row is None or row.consumed_at is not None or row.expires_at<=now(): raise HTTPException(410,"Pairing challenge expired or already used")
+    try:
+        pub=serialization.load_der_public_key(base64.b64decode(body.public_key,validate=True))
+        if not isinstance(pub,ec.EllipticCurvePublicKey) or not isinstance(pub.curve,ec.SECP256R1): raise ValueError()
+        pub.verify(base64.b64decode(body.proof,validate=True),("companion-os-pair-v1|"+row.id+"|"+owner.id+"|"+body.device_id).encode(),ec.ECDSA(hashes.SHA256()))
+    except Exception: raise HTTPException(400,"Device key proof is invalid")
+    device=TrustedDevice(id=secrets.token_urlsafe(24),owner_id=owner.id,device_id=body.device_id,name=body.device_name.strip(),public_key=body.public_key,status="active")
+    row.consumed_at=now(); db.add(device)
+    try: db.commit()
+    except IntegrityError as exc: db.rollback(); raise HTTPException(409,"This device is already registered") from exc
+    return {"registered":True,"device_id":device.device_id,"trusted_device_id":device.id}
+
+@router.get("/devices")
+def list_devices(db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal)
+    return {"devices":[{"device_id":d.device_id,"name":d.name,"status":d.status,"created_at":d.created_at.isoformat(),"last_used_at":d.last_used_at.isoformat() if d.last_used_at else None} for d in db.scalars(select(TrustedDevice).where(TrustedDevice.owner_id==owner.id).order_by(TrustedDevice.created_at.desc())).all()]}
+
+@router.patch("/devices/{device_id}")
+def rename_device(device_id:str,body:RenameBody,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal); d=db.scalar(select(TrustedDevice).where(TrustedDevice.owner_id==owner.id,TrustedDevice.device_id==device_id,TrustedDevice.status=="active"))
+    if d is None: raise HTTPException(404,"Trusted device not found")
+    d.name=body.name.strip(); db.commit(); return {"updated":True}
+
+@router.delete("/devices/{device_id}")
+def revoke_device(device_id:str,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal); d=db.scalar(select(TrustedDevice).where(TrustedDevice.owner_id==owner.id,TrustedDevice.device_id==device_id,TrustedDevice.status=="active"))
+    if d is None: raise HTTPException(404,"Trusted device not found")
+    d.status="revoked"; d.revoked_at=now(); db.commit(); return {"revoked":True}
+
+@router.post("/recovery")
+def recovery_start(body:RecoveryStartBody,request:Request,db:Session=Depends(get_db)):
+    # Shared database limiter prevents inexpensive recovery enumeration.
+    ip = request.client.host if request.client else "unknown"
+    if not consume_shared_rate_limit("identity-recovery-ip:"+digest(ip), 5, 300):
+        raise HTTPException(429, "Too many recovery attempts. Try again later.")
+    identity=db.scalar(select(UserIdentity).where(UserIdentity.handle==body.companion_id.strip().casefold(),UserIdentity.is_active.is_(True)))
+    if identity is None or db.get(AccountCredential,identity.id) is None:
+        raise HTTPException(202, "If the account is eligible, a trusted-device request has been created.")
+    active=db.scalar(select(TrustedDevice.id).where(TrustedDevice.owner_id==identity.id,TrustedDevice.status=="active").limit(1))
+    if not active:
+        raise HTTPException(202, "If the account is eligible, a trusted-device request has been created.")
+    try:
+        browser_key = serialization.load_der_public_key(base64.b64decode(body.browser_public_key, validate=True))
+        if not isinstance(browser_key, rsa.RSAPublicKey) or browser_key.key_size < 2048:
+            raise ValueError("RSA-2048 or stronger key required")
+    except Exception as exc:
+        raise HTTPException(400, "Browser recovery key is invalid") from exc
+    challenge=PasswordRecoveryChallenge(id=secrets.token_urlsafe(24),owner_id=identity.id,nonce=secrets.token_urlsafe(32),browser_public_key=body.browser_public_key,browser_poll_secret_hash=digest(body.browser_poll_secret),expires_at=now()+timedelta(minutes=3))
+    db.add(challenge); db.commit()
+    return {"accepted":True,"challenge_id":challenge.id,"nonce":challenge.nonce,"expires_at":challenge.expires_at.isoformat(),"signature_payload":f"companion-os-recovery-v1|{challenge.id}|{identity.id}|{challenge.nonce}|{int(challenge.expires_at.timestamp())}"}
+
+@router.get("/recovery/history")
+def recovery_history(db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal)
+    rows=db.scalars(select(PasswordRecoveryChallenge).where(PasswordRecoveryChallenge.owner_id==owner.id).order_by(PasswordRecoveryChallenge.created_at.desc()).limit(50)).all()
+    return {"events":[{"challenge_id":r.id,"status":r.status,"created_at":r.created_at.isoformat(),"expires_at":r.expires_at.isoformat(),"approved_device_id":r.approved_device_id,"consumed":r.consumed_at is not None} for r in rows]}
+
+@router.get("/recovery/pending")
+def recovery_pending(db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal)
+    rows=db.scalars(select(PasswordRecoveryChallenge).where(PasswordRecoveryChallenge.owner_id==owner.id,PasswordRecoveryChallenge.status=="pending",PasswordRecoveryChallenge.expires_at>now()).order_by(PasswordRecoveryChallenge.created_at.desc())).all()
+    return {"challenges":[{"challenge_id":r.id,"nonce":r.nonce,"owner_id":r.owner_id,"expires_at":r.expires_at.isoformat(),"signature_payload":f"companion-os-recovery-v1|{r.id}|{r.owner_id}|{r.nonce}|{int(r.expires_at.timestamp())}"} for r in rows]}
+
+@router.post("/recovery/approve")
+def recovery_approve(body:RecoveryApproveBody,db:Session=Depends(get_db),principal=Depends(require_local_access)):
+    owner=get_owner(db,principal)
+    challenge=db.scalar(select(PasswordRecoveryChallenge).where(PasswordRecoveryChallenge.id==body.challenge_id,PasswordRecoveryChallenge.owner_id==owner.id).with_for_update())
+    device=db.scalar(select(TrustedDevice).where(TrustedDevice.owner_id==owner.id,TrustedDevice.device_id==body.device_id,TrustedDevice.status=="active"))
+    if challenge is None or challenge.status!="pending" or challenge.expires_at<=now() or device is None: raise HTTPException(410,"Recovery challenge expired or device is not trusted")
+    payload=f"companion-os-recovery-v1|{challenge.id}|{owner.id}|{challenge.nonce}|{int(challenge.expires_at.timestamp())}".encode()
+    try:
+        pub=serialization.load_der_public_key(base64.b64decode(device.public_key,validate=True))
+        pub.verify(base64.b64decode(body.signature,validate=True),payload,ec.ECDSA(hashes.SHA256()))
+    except Exception: raise HTTPException(400,"Trusted-device signature is invalid")
+    challenge.status="approved"; challenge.approved_device_id=device.device_id; challenge.consumed_at=now()
+    raw=secrets.token_urlsafe(48); grant=PasswordResetGrant(id=secrets.token_urlsafe(24),owner_id=owner.id,token_hash=digest(raw),expires_at=now()+timedelta(minutes=5))
+    browser_key = serialization.load_der_public_key(base64.b64decode(challenge.browser_public_key, validate=True))
+    ciphertext = browser_key.encrypt(raw.encode(), padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=b"companion-os-password-reset-v1"))
+    challenge.encrypted_reset_authorization = base64.b64encode(ciphertext).decode("ascii")
+    db.add(grant); device.last_used_at=now(); db.commit()
+    return {"approved":True,"handoff":"encrypted-for-requesting-browser","expires_in":300}
+
+@router.post("/password/reset")
+def reset_password(body:ResetBody,db:Session=Depends(get_db)):
+    grant=db.scalar(select(PasswordResetGrant).where(PasswordResetGrant.token_hash==digest(body.reset_token)).with_for_update())
+    if grant is None or grant.consumed_at is not None or grant.expires_at<=now(): raise HTTPException(410,"Reset authorization expired or already used")
+    credential=db.get(AccountCredential,grant.owner_id)
+    if credential is None: raise HTTPException(404,"Account credential not found")
+    grant.consumed_at=now(); credential.password_hash=password_hash(body.new_password)
+    identity=db.get(UserIdentity,grant.owner_id); identity.token_version+=1
+    db.commit()
+    return {"password_reset":True,"sessions_revoked":True}
+
+
+class RecoveryResultBody(BaseModel):
+    browser_poll_secret: str = Field(min_length=43, max_length=128)
+
+
+@router.post("/recovery/{challenge_id}/result")
+def recovery_result(challenge_id: str, body: RecoveryResultBody, db: Session = Depends(get_db)):
+    """Proof-of-possession gated, single-use ciphertext delivery to the initiating browser."""
+    challenge = db.scalar(select(PasswordRecoveryChallenge).where(
+        PasswordRecoveryChallenge.id == challenge_id
+    ).with_for_update())
+    if challenge is None or not challenge.browser_poll_secret_hash or not hmac.compare_digest(
+        challenge.browser_poll_secret_hash, digest(body.browser_poll_secret)
+    ):
+        raise HTTPException(404, "Recovery result is unavailable")
+    if challenge.status != "approved" or challenge.expires_at <= now() or not challenge.encrypted_reset_authorization or challenge.handoff_delivered_at is not None:
+        raise HTTPException(404, "Recovery result is unavailable")
+    ciphertext = challenge.encrypted_reset_authorization
+    challenge.handoff_delivered_at = now()
+    db.commit()
+    return {"algorithm":"RSA-OAEP-256","ciphertext":ciphertext,"expires_in":300}
