@@ -90,7 +90,9 @@ jobs:
           alembic upgrade head
           python scripts/check_schema_drift.py
       - name: Validate operational shell scripts
-        run: bash -n ../scripts/backup-postgres.sh ../scripts/restore-postgres.sh ../scripts/test-postgres-backup-restore.sh
+        run: bash -n ../scripts/backup-postgres.sh ../scripts/restore-postgres.sh ../scripts/prune-postgres-backups.sh ../scripts/test-postgres-backup-restore.sh ../scripts/test-backup-retention.sh
+      - name: Verify backup retention safety
+        run: bash ../scripts/test-backup-retention.sh
       - name: Run PostgreSQL backup and restore recovery drill
         env:
           PGHOST: localhost
