@@ -19,7 +19,7 @@ async function mockApi(page, failingAnalytics = false) {
     else if (path.endsWith("/resources/workspace")) body = [{ id: 2, type: "workspace", title: "Companion OS", status: "active", payload: {} }];
     else if (path.endsWith("/resources/reminder")) body = [{ id: 3, type: "reminder", title: "Review acceptance tests", status: "active", payload: { due_at: "2026-12-06T18:00:00+05:30" } }];
     else if (path.endsWith("/resources/feed_item")) body = [{ id: 4, type: "feed_item", title: "Read API reliability notes", status: "active", payload: { category: "Engineering", estimated_minutes: 15, completed: false } }];
-    else if (path.endsWith("/analytics/growth")) body = { active_days: 3, completed_records: 2, trend: "steady", forecast: { next_7_day_estimate: 5, confidence: "low", warning: "Illustrative test forecast." }, activity: [{ date: "2026-12-05", events: 2 }, { date: "2026-12-06", events: 1 }] };
+    else if (path.endsWith("/analytics/growth")) body = { active_days: 3, completed_records: 2, trend: "steady", activity: [{ date: "2026-12-05", events: 2 }, { date: "2026-12-06", events: 1 }] };
     else if (path.endsWith("/analytics/personal")) body = { consent: { analytics_enabled: true, reason: "enabled" }, evidence: { event_count: 2, active_days: 2, current_streak_days: 1 }, focus: { completed_minutes: 30 }, skill_evidence: [], quality_note: "Test fixture." };
     else if (path.endsWith("/daily-os/consent")) body = { analytics_enabled: false, retention_days: 365 };
     else if (path.endsWith("/daily-os/profile")) body = { display_name: "", experience_level: "beginner", interests: [], preferred_learning_modes: ["practice"], available_minutes_per_day: 90, available_days: [0,1,2,3,4,5,6], constraints: [] };
@@ -337,4 +337,15 @@ test("3D companion gracefully falls back when WebGL is unavailable", async ({ pa
   await expect(page.locator("#main-content")).toBeVisible();
   await expect(page.locator(".app-error-fallback")).toHaveCount(0);
   await expect(page.getByRole("img", { name: /3D companion preview unavailable/ })).toBeVisible();
+});
+
+
+
+test("growth insights show observed activity without unvalidated predictions", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/#/growth");
+  await expect(page.getByText("LONGITUDINAL SIGNALS · LAST 14 DAYS")).toBeVisible();
+  await expect(page.getByText("activity trend")).toBeVisible();
+  await expect(page.getByText(/Predictive growth forecasts are disabled/)).toBeVisible();
+  await expect(page.getByText("7-day estimate")).toHaveCount(0);
 });
