@@ -600,8 +600,10 @@ def razorpay_subscriptions(db:Session=Depends(get_db),_=Depends(require_local_ac
 
 @app.post("/api/v1/payments/razorpay/verify")
 def razorpay_verify(body:RazorpayVerifyRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
-    rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
-    row=next((item for item in rows if item.payload.get("order_id")==body.order_id),None)
+    row=db.scalar(select(Resource).where(
+        Resource.resource_type=="payment",
+        Resource.payload["order_id"].as_string()==body.order_id,
+    ).with_for_update())
     if not row: raise HTTPException(404,"Payment order not found.")
     if not verify_razorpay_signature(body.order_id,body.payment_id,body.signature): raise HTTPException(400,"Payment signature verification failed.")
     if row.payload.get("payment_status")=="paid": return {"verified":True,"status":"paid","idempotent":True}
@@ -703,8 +705,10 @@ async def razorpay_webhook(request:Request,db:Session=Depends(get_db)):
     subscription_id=subscription_entity.get("id")
     payment_row=None
     if order_id:
-        rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
-        payment_row=next((row for row in rows if row.payload.get("order_id")==order_id),None)
+        payment_row=db.scalar(select(Resource).where(
+            Resource.resource_type=="payment",
+            Resource.payload["order_id"].as_string()==order_id,
+        ).with_for_update())
     amount_matches = bool(payment_row and entity.get("amount") == payment_row.payload.get("amount") and entity.get("currency") == "INR")
     if payment_row and event_type in {"payment.captured","order.paid"} and amount_matches:
         payment_row.payload={**payment_row.payload,"payment_id":payment_id or payment_row.payload.get("payment_id"),"payment_status":"paid","webhook_verified":True,"webhook_event_id":event_id,"verified_at":utc_iso()}
@@ -723,8 +727,10 @@ async def razorpay_webhook(request:Request,db:Session=Depends(get_db)):
         payment_row.status="failed"
     subscription_row=None
     if subscription_id:
-        rows=db.scalars(select(Resource).where(Resource.resource_type=="payment_subscription")).all()
-        subscription_row=next((row for row in rows if row.payload.get("subscription_id")==subscription_id),None)
+        subscription_row=db.scalar(select(Resource).where(
+            Resource.resource_type=="payment_subscription",
+            Resource.payload["subscription_id"].as_string()==subscription_id,
+        ).with_for_update())
     subscription_status={"subscription.activated":"active","subscription.charged":"active","subscription.pending":"pending",
         "subscription.halted":"halted","subscription.cancelled":"cancelled","subscription.completed":"completed",
         "subscription.paused":"paused","subscription.resumed":"active"}.get(event_type)
@@ -753,8 +759,10 @@ async def razorpay_webhook(request:Request,db:Session=Depends(get_db)):
     refund_payment_id=refund_entity.get("payment_id")
     refund_row=None
     if refund_payment_id:
-        rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
-        refund_row=next((row for row in rows if row.payload.get("payment_id")==refund_payment_id),None)
+        refund_row=db.scalar(select(Resource).where(
+            Resource.resource_type=="payment",
+            Resource.payload["payment_id"].as_string()==refund_payment_id,
+        ).with_for_update())
     if refund_row and event_type=="refund.processed" and refund_id:
         refund_records=list(refund_row.payload.get("refunds",[]))
         known_refund=next((item for item in refund_records if item.get("refund_id")==refund_id),None)
