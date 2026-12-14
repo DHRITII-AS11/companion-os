@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+import { API_BASE_URL } from "./api";
 const TOKEN_KEY = "companion_api_token";
 const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
 
@@ -8,12 +7,13 @@ type Session = { user_id: string; handle: string; display_name: string; legacy_l
 type AuthResponse = { access_token: string; user_id: string; handle: string; display_name: string };
 
 async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
+  if (!API_BASE_URL) throw new Error("VITE_API_BASE_URL is not configured for this production build. Set it to the HTTPS Companion OS API origin and rebuild.");
   const headers = new Headers({ Accept: "application/json" });
   if (body !== undefined) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -53,6 +53,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    if (!API_BASE_URL) { setError("This deployment is missing VITE_API_BASE_URL. Configure the HTTPS API origin and rebuild; your saved session has been preserved."); return; }
     const saved = localStorage.getItem(TOKEN_KEY);
     if (!saved) return;
     request<Session>("/api/v1/auth/me", saved)
