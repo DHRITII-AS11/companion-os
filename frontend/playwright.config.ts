@@ -13,7 +13,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "cd ../backend && ENVIRONMENT=test DATABASE_URL=sqlite:///./playwright-e2e.db CORS_ORIGINS=http://127.0.0.1:4173,http://localhost:4173 SCHEDULER_ENABLED=false python -m uvicorn app.main:app --host 127.0.0.1 --port 8000",
+      command: "cd ../backend && ENVIRONMENT=test DATABASE_URL=sqlite:///./playwright-e2e.db SCHEDULER_ENABLED=false python -m uvicorn app.main:app --host 127.0.0.1 --port 8000",
       url: "http://127.0.0.1:8000/health",
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
