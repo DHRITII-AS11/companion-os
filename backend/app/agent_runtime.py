@@ -292,6 +292,8 @@ def _cas_plan_checkpoint(db: Session, row: Resource, payload: dict[str, Any], st
     Local tool writes and their audit row share this transaction with the checkpoint,
     so a worker whose lease was recovered cannot commit a late side effect.
     """
+    if status == "running":
+        payload["execution_heartbeat_at"] = _now()
     changed = db.execute(update(Resource).where(
         Resource.id == row.id,
         Resource.resource_type == "agent_plan",
@@ -326,6 +328,7 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
     payload = dict(row.payload)
     payload["last_error"] = None
     payload["execution_started_at"] = _now()
+    payload["execution_heartbeat_at"] = _now()
     payload["updated_at"] = _now()
     claim = db.execute(update(Resource).where(
         Resource.id == plan_id,
@@ -347,6 +350,7 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
         if index is None:
             payload["last_error"] = None
             payload.pop("execution_started_at", None)
+            payload.pop("execution_heartbeat_at", None)
             payload["updated_at"] = _now()
             changed = _cas_plan_checkpoint(db, row, payload, "completed")
             if not changed:
@@ -359,6 +363,7 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
             payload["steps"] = steps
             payload["last_error"] = step["error"]
             payload.pop("execution_started_at", None)
+            payload.pop("execution_heartbeat_at", None)
             payload["updated_at"] = _now()
             if not _cas_plan_checkpoint(db, row, payload, "blocked"):
                 raise HTTPException(409, "Execution lease changed while validating a tool; reload the current plan")
@@ -418,6 +423,7 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
             payload["steps"] = steps
             payload["last_error"] = f"Step {index + 1} failed ({type(exc).__name__}); completed checkpoints were retained."
             payload.pop("execution_started_at", None)
+            payload.pop("execution_heartbeat_at", None)
             payload["updated_at"] = _now()
             if not _cas_plan_checkpoint(db, row, payload, "blocked"):
                 raise HTTPException(409, "Execution lease changed while recording the failure; reload the current plan")
@@ -438,7 +444,7 @@ def recover_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
         raise HTTPException(409, "Explicit confirmation is required to recover an interrupted plan")
     if row.status != "running":
         raise HTTPException(409, "Only a running plan can be recovered")
-    started = row.payload.get("execution_started_at")
+    started = row.payload.get("execution_heartbeat_at") or row.payload.get("execution_started_at")
     try:
         lease_started = datetime.fromisoformat(str(started))
         if lease_started.tzinfo is None:
@@ -455,6 +461,7 @@ def recover_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
         running.update({"status": "failed", "error": "Execution lease expired; inspect possible side effects before retrying.", "failed_at": _now()})
     payload.update({"steps": steps, "last_error": "Execution lease expired. No automatic replay was performed; review the checkpoint before retrying.", "recovered_at": _now(), "updated_at": _now()})
     payload.pop("execution_started_at", None)
+    payload.pop("execution_heartbeat_at", None)
     changed = db.execute(update(Resource).where(
         Resource.id == plan_id, Resource.resource_type == "agent_plan",
         Resource.status == "running",
