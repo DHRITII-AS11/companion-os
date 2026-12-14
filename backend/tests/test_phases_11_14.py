@@ -27,11 +27,20 @@ def test_business_ledger_is_idempotent_and_currency_safe():
             "category": "software", "description": "Hosting",
             "idempotency_key": "hosting-expense-01"})
         assert expense.status_code == 201
+        usd = client.post("/api/v1/business/ledger", json={
+            "entry_type": "expense", "amount_minor": 300, "currency": "USD",
+            "category": "tools", "description": "USD tool charge",
+            "idempotency_key": "usd-tool-charge-" + uuid.uuid4().hex})
+        assert usd.status_code == 201
         summary = client.get("/api/v1/business/summary").json()
-        inr = next(item for item in summary["currencies"] if item["currency"] == "INR")
+        currencies = {item["currency"]: item for item in summary["currencies"]}
+        inr = currencies["INR"]
         assert inr["income_minor"] == 125000
         assert inr["expense_minor"] == 25000
         assert inr["net_minor"] == 100000
+        assert currencies["USD"]["income_minor"] == 0
+        assert currencies["USD"]["expense_minor"] == 300
+        assert currencies["USD"]["net_minor"] == -300
 
 
 def test_invoice_lifecycle_posts_income_once():
