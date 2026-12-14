@@ -291,6 +291,20 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun authenticate(title: String, signature: java.security.Signature, onSigned: (ByteArray) -> Unit) {
+        val authenticators = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+        val availability = androidx.biometric.BiometricManager.from(this).canAuthenticate(authenticators)
+        if (availability != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+            showStatus(when (availability) {
+                androidx.biometric.BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ->
+                    "Enroll a strong biometric in Android settings before pairing or approving recovery."
+                androidx.biometric.BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ->
+                    "This device has no supported strong biometric hardware."
+                androidx.biometric.BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE ->
+                    "Biometric hardware is temporarily unavailable. Try again."
+                else -> "Strong biometric authentication is unavailable on this device."
+            })
+            return
+        }
         val prompt = BiometricPrompt(
             this,
             ContextCompat.getMainExecutor(this),
@@ -311,16 +325,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
         )
-        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        } else {
-            // Android 9–10 cannot combine device credentials with a CryptoObject prompt.
-            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
-        }
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
-            .setSubtitle("Authenticate locally; your private key never leaves this device.")
+            .setSubtitle("Confirm with a strong biometric. Your private key never leaves this device.")
             .setAllowedAuthenticators(authenticators)
             .build()
         prompt.authenticate(info, BiometricPrompt.CryptoObject(signature))
