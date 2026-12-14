@@ -414,7 +414,7 @@ def test_growth_insights_exposes_descriptive_trend_without_predictive_forecast()
 
 def test_daily_os_export_is_scoped_and_respects_consent(monkeypatch):
     from app.config import settings
-    from app.models import UserIdentity
+    from app.models import ActivityConsent, ActivityEvent, UserIdentity
 
     monkeypatch.setattr(settings, "environment", "staging")
     monkeypatch.setattr(settings, "api_token", "")
