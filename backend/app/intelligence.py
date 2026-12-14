@@ -173,7 +173,12 @@ def rank_and_dedupe(items: list[dict], now: datetime | None = None) -> list[dict
 
 
 def fetch_feed(feed: dict) -> list[dict]:
-    response = httpx.get(
+    # Stream the response so a misconfigured allowlisted source cannot allocate an
+    # unbounded body before the size guard is evaluated.
+    chunks: list[bytes] = []
+    total_bytes = 0
+    with httpx.stream(
+        "GET",
         feed["url"],
         headers={
             "User-Agent": "CompanionOS-TechnologyIntelligence/1.0",
@@ -181,13 +186,24 @@ def fetch_feed(feed: dict) -> list[dict]:
         },
         timeout=10,
         follow_redirects=False,
-    )
-    response.raise_for_status()
-    if response.url.host not in feed["hosts"]:
-        raise ValueError("Feed redirected outside its allowlisted host set.")
-    if len(response.content) > MAX_FEED_BYTES:
-        raise ValueError("Feed response exceeds the configured size limit.")
-    root = ET.fromstring(response.content)
+    ) as response:
+        response.raise_for_status()
+        if response.url.host not in feed["hosts"]:
+            raise ValueError("Feed redirected outside its allowlisted host set.")
+        for chunk in response.iter_bytes():
+            if not chunk:
+                continue
+            total_bytes += len(chunk)
+            if total_bytes > MAX_FEED_BYTES:
+                raise ValueError("Feed response exceeds the configured size limit.")
+            chunks.append(chunk)
+    raw = b"".join(chunks)
+    # Public RSS/Atom feeds do not need DTDs or custom entities. Reject them to
+    # avoid entity-expansion attacks before parsing with the standard XML parser.
+    upper_raw = raw.upper()
+    if b"<!DOCTYPE" in upper_raw or b"<!ENTITY" in upper_raw:
+        raise ValueError("Feed DTD and custom entity declarations are not supported.")
+    root = ET.fromstring(raw)
     items = root.findall(".//item")
     if not items:
         ns = {"atom": "http://www.w3.org/2005/Atom"}
