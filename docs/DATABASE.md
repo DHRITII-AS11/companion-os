@@ -101,3 +101,27 @@ The PostgreSQL RLS proof-of-concept is in `backend/tests/test_postgres_rls_evalu
 **Deployment decision: RLS is evaluated, not yet enabled on production application tables.** The current application startup applies Alembic migrations and serves requests through the same `DATABASE_URL`. If that credential owns the tables, PostgreSQL's table-owner RLS bypass makes ordinary `ENABLE ROW LEVEL SECURITY` ineffective; `FORCE ROW LEVEL SECURITY` would also block migration and privileged maintenance operations unless those run under a distinct owner/BYPASSRLS role. Enabling policies without separating those roles would create a misleading security boundary or break startup/maintenance.
 
 Before production rollout, introduce a dedicated non-owner `NOBYPASSRLS` runtime role, a separate migration-owner credential, and an explicit audited maintenance role. The runtime session hook must set `app.principal_id` with transaction-local `set_config(..., true)` before tenant SQL. Only then should RLS be enabled and forced on every private table, with a reviewed policy for shared catalogue reads. CI runs the isolated RLS proof-of-concept against PostgreSQL 16; it does not claim that production RLS is active.
+
+
+## Payment and refund concurrency (DB-07)
+
+Razorpay refunds now use a durable `payment_refund_requests` table. Each request is scoped to an owner and payment resource, has a unique owner/idempotency key, and optionally records a unique provider refund ID. The endpoint requires `idempotency_key`; the frontend generates a UUID per refund action and must reuse the same key for retries.
+
+The refund flow:
+1. Locks the payment resource with `SELECT ... FOR UPDATE`.
+2. Rechecks the idempotency key after acquiring the lock.
+3. Computes available balance after subtracting already processed refunds, outstanding reservations and legacy pending refund entries.
+4. Persists the reservation before making the provider request, preventing concurrent refund requests from overspending the captured amount.
+5. Attaches the provider refund ID and state. Ambiguous provider/network failures remain `unknown` and continue reserving the amount until webhook/manual reconciliation; definitive local/configuration failures release the reservation.
+6. Processes signed refund webhooks under payment-row and refund-request locks. Provider ID, idempotency key, payment ID and amount are reconciled before the ledger and refunded total are updated. Processed refund IDs and ledger uniqueness prevent double posting.
+
+Run API coverage and the real PostgreSQL race tests:
+
+```bash
+cd backend
+python -m pytest -q tests/test_api.py -k refund
+TEST_POSTGRES_PAYMENT_CONCURRENCY_DATABASE_URL='postgresql+psycopg://USER:PASSWORD@HOST:5432/companion_test' \
+  python -m pytest -q tests/test_postgres_payment_concurrency.py
+```
+
+The PostgreSQL tests prove that concurrent 70% refund reservations against a 100% payment cannot both succeed, and concurrent requests sharing one idempotency key create exactly one reservation. The provider sandbox/webhook round-trip remains a separate external acceptance requirement.
