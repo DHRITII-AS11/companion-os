@@ -117,6 +117,8 @@ jobs:
       - name: Install Chromium for browser acceptance tests
         run: npx playwright install --with-deps chromium
       - name: Run browser acceptance and accessibility tests
+        env:
+          VITE_AUTH_BYPASS: "true"
         run: npm run test:e2e
       - name: Build frontend
         run: npm run build
