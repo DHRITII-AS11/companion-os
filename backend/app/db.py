@@ -30,7 +30,7 @@ class PrincipalScopedSession(SQLAlchemySession):
             from app.models import (
                 Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
                 ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                BusinessLedgerEntry, Notification, SecurityAuditEvent,
+                BusinessLedgerEntry, Notification, SecurityAuditEvent, PaymentRefundRequest,
             )
             scoped_entities = {
                 Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
@@ -65,7 +65,7 @@ def _scope_owned_resources(execute_state):
         return
     from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
                             ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                            BusinessLedgerEntry, Notification, SecurityAuditEvent)
+                            BusinessLedgerEntry, Notification, SecurityAuditEvent, PaymentRefundRequest)
     resource_criteria = (
         (lambda row: row.owner_id == principal_id)
         if (execute_state.is_update or execute_state.is_delete)
@@ -84,6 +84,7 @@ def _scope_owned_resources(execute_state):
         with_loader_criteria(BusinessLedgerEntry, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Notification, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(SecurityAuditEvent, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(PaymentRefundRequest, lambda row: row.owner_id == principal_id, include_aliases=True),
     )
 
 @event.listens_for(SessionLocal, "before_flush")
@@ -98,7 +99,7 @@ def _assign_resource_owner(session, _flush_context, _instances):
         if isinstance(row, Resource) and session.info.get("allow_shared_resource_seed") and row.resource_type in SHARED_RESOURCE_TYPES:
             continue
         if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                                                   BusinessLedgerEntry, Notification)) and row.owner_id is None:
+                                                   BusinessLedgerEntry, Notification, PaymentRefundRequest)) and row.owner_id is None:
             row.owner_id = principal_id
     # Child rows without their own owner column must be attached only to a
     # parent owned by the active principal. This protects future routes too.
