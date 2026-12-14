@@ -201,14 +201,21 @@ def test_goal_based_course_generation_can_ground_lessons_in_uploaded_material(mo
         assert all("B-tree" in lesson["source_excerpt"] for lesson in course["lessons"])
 
 
-def test_platform_course_catalog_materializes_shared_lessons_idempotently():
+def test_platform_course_catalog_materializes_shared_lessons_idempotently(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    master = {"Authorization": f"Bearer {'M' * 48}"}
     with TestClient(app) as client:
-        first = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        # Ordinary learner access cannot invoke a global shared-catalogue write.
+        denied = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        assert denied.status_code == 403
+        first = client.post("/api/v1/academy/courses/catalog/seed", headers=master, json={})
         assert first.status_code == 200, first.text
         result = first.json()
         assert len(result["catalog"]) >= 11
         assert result["lessons_seeded"] >= 15
-        second = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        second = client.post("/api/v1/academy/courses/catalog/seed", headers=master, json={})
         assert second.status_code == 200
         assert second.json()["lessons_seeded"] == 0
         courses = client.get("/api/v1/academy/courses")
