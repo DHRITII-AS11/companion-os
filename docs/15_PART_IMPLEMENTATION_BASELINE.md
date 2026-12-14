@@ -52,5 +52,6 @@ The current repository already contains a substantial implementation:
 
 - [x] Created isolated feature branch from `main`.
 - [x] Established baseline from product specification, architecture, platform audit, API and implementation documentation.
-- [ ] Finish exhaustive route/component/model/migration/test inventory.
-- [ ] Start implementation only after identifying the concrete gaps and existing owners.
+- [x] Establish source-backed architectural and persistence inventory in `docs/REPOSITORY_INVENTORY.md`.
+- [ ] Finish runtime OpenAPI route export, full component/migration/test enumeration and raw SQL authorization audit.
+- [ ] Implement and verify the P0 security findings before advancing to feature work.
