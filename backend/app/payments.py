@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.models import BusinessLedgerEntry, PaymentRefundRequest, Resource
 
 
-OUTSTANDING_REFUND_STATES = ("requested", "pending", "unknown")
+OUTSTANDING_REFUND_STATES = ("requested", "pending", "unknown", "review_required")
 
 
 def _payment_for_order(db: Session, owner_id: str, order_id: str, *, lock: bool) -> Resource | None:
