@@ -83,7 +83,8 @@ def test_growth_analytics_and_tutor_feedback_endpoints():
         growth = client.get("/api/v1/analytics/growth")
         assert growth.status_code == 200
         assert growth.json()["window_days"] == 14
-        assert growth.json()["forecast"]["method"].startswith("7-day moving average")
+        assert "forecast" not in growth.json()
+        assert growth.json()["trend"] in {"improving", "declining", "steady"}
         paths = client.get("/api/v1/academy/paths").json()
         tree = client.get(f"/api/v1/academy/paths/{paths[0]['id']}").json()
         skill = next(node for node in tree["nodes"] if node["unlocked"])
