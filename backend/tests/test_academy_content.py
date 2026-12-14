@@ -779,3 +779,20 @@ def test_performance_coach_uses_real_score_change_and_weak_concepts():
     assert "70%" in praise["message"] and "+20 points" in praise["message"]
     assert "80%" in firm["message"] and "-40 points" in firm["message"]
     assert "database indexing" in firm["next_step"]
+
+
+def test_non_reviewer_principal_cannot_access_any_instructor_review_surface(monkeypatch):
+    from app.config import settings
+    # The test client authenticates as the legacy local principal; deliberately
+    # allowlist a different identity to prove the reviewer check is principal-bound.
+    monkeypatch.setattr(settings, "academy_reviewer_ids", "designated-instructor-only")
+    with TestClient(app) as client:
+        assert client.get("/api/v1/academy/evidence/review-queue").status_code == 403
+        assert client.get("/api/v1/academy/evidence/999999/file").status_code == 403
+        response = client.post("/api/v1/academy/evidence/999999/review", json={
+            "judgement": "insufficient_evidence",
+            "dimension_scores": {},
+            "feedback": "This review must be rejected before submission lookup.",
+            "next_steps": [],
+        })
+        assert response.status_code == 403
