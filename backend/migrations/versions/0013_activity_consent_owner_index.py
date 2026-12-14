@@ -6,7 +6,7 @@ Revises: 0012_core_owner_not_null
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0013_activity_consent_owner_index"
+revision = "0013_consent_owner_idx"
 down_revision = "0012_core_owner_not_null"
 branch_labels = None
 depends_on = None
