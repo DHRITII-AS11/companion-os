@@ -1,6 +1,7 @@
 """Dedicated workspace/task and Creator Studio editorial workflows."""
 from __future__ import annotations
 from datetime import datetime, timezone
+from ipaddress import ip_address
 from urllib.parse import urlsplit
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, File, Form, UploadFile
@@ -69,6 +70,26 @@ class ManualPublishRequest(BaseModel):
 class InstagramPublishRequest(BaseModel):
     confirm_publish: bool = False
     image_url: str = Field(min_length=8,max_length=2048)
+
+
+def _validate_public_https_media_url(value: str) -> str:
+    """Require a public HTTPS image URL before asking Meta to fetch remote media."""
+    try:
+        parsed = urlsplit(value.strip())
+        host = (parsed.hostname or "").rstrip(".").casefold()
+    except ValueError as exc:
+        raise HTTPException(422, "Instagram media URL is malformed.") from exc
+    if parsed.scheme != "https" or not host or parsed.username or parsed.password:
+        raise HTTPException(422, "Instagram media must use a public HTTPS URL without embedded credentials.")
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        raise HTTPException(422, "Instagram media URL must use a publicly reachable host.")
+    try:
+        address = ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and not address.is_global:
+        raise HTTPException(422, "Instagram media URL must not target a private or reserved IP address.")
+    return value.strip()
 
 @router.get("/workspaces")
 def workspaces(db: Session = Depends(get_db), _=Depends(require_local_access)):
@@ -199,6 +220,10 @@ def creator_publish_youtube(draft_id: int, file: UploadFile=File(...), title: st
     if row.status!="ready": raise HTTPException(409,"Only reviewed Ready drafts can be published")
     if row.payload.get("platform")!="YouTube": raise HTTPException(422,"Only YouTube drafts can use the video uploader")
     if file.content_type not in {"video/mp4","video/quicktime","video/webm"}: raise HTTPException(415,"Supported video types: MP4, MOV and WebM")
+    if not title.strip() or len(title) > 100 or len(description) > 5000:
+        raise HTTPException(422, "YouTube title must contain 1–100 characters and description at most 5,000 characters.")
+    if privacy_status not in {"private", "unlisted", "public"}:
+        raise HTTPException(422, "YouTube privacy must be private, unlisted or public.")
     file.file.seek(0,2);size=file.file.tell();file.file.seek(0)
     if size>250*1024*1024: raise HTTPException(413,"Video exceeds the 250 MB upload limit")
     header=file.file.read(16);file.file.seek(0)
@@ -216,7 +241,8 @@ def creator_publish_instagram(draft_id: int, body: InstagramPublishRequest, db: 
     if not body.confirm_publish: raise HTTPException(409,"Explicit confirmation is required before publishing to Instagram")
     if row.status!="ready": raise HTTPException(409,"Only reviewed Ready drafts can be published")
     if row.payload.get("platform")!="Instagram": raise HTTPException(422,"Only Instagram drafts can use the image publisher")
-    result=publish_instagram_image(db,str(row.payload.get("body", "")),body.image_url)
+    image_url = _validate_public_https_media_url(body.image_url)
+    result=publish_instagram_image(db,str(row.payload.get("body", "")),image_url)
     row.status="published";row.payload={**row.payload,"editorial_state":"published","publication_state":"published","published_at":now(),"publication_result":result,"updated_at":now()}
     db.commit();db.refresh(row)
     return {"draft":_view(row),"publication":result}

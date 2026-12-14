@@ -97,3 +97,17 @@ PYTHONPATH=. python -m pytest -q tests/test_workstream4_companion_feed.py
 The repository already contained the principal interfaces and end-to-end local workflows for all five concepts. This pass repaired a feed parser defect, added explicit TTS fallback diagnostics, and added focused regression tests and documentation.
 
 **Do not mark release acceptance complete solely from unit tests.** Browser QA, real Blender/FFmpeg/MFA execution, microphone/device compatibility, and real OAuth/provider publishing remain external acceptance gates. No deployment or live external publication was performed.
+
+
+## Stage 4 audit and regression hardening
+
+The follow-up reliability/security pass adds the following repository-level safeguards:
+
+- Instagram publication accepts only public HTTPS media URLs; embedded credentials, localhost/local/internal hosts, and private or reserved IP literals are rejected before a provider request. Malformed URLs return HTTP 422 rather than an unhandled server error.
+- YouTube uploads validate title length, description length and the supported `private` / `unlisted` / `public` privacy values before invoking the provider adapter.
+- GLB export responses no longer disclose the server's absolute Blender artifact path. The API returns a boolean indicating whether the optional blend artifact exists.
+- Technology feed retrieval streams response chunks and enforces the 2 MB cap while reading, rather than downloading an unbounded response and checking its size afterward. DTD and custom entity declarations are rejected before XML parsing.
+- Backend regression tests cover character profile version restoration, principal isolation for character and audio assets, honest browser voice fallback, Creator Studio upload validation, and bounded/DTD-safe feed parsing.
+- Playwright acceptance covers character creation, voice fallback and tutor response, plus the Creator Studio draft → review → ready journey.
+
+These checks improve repository-level assurance; they do not replace the target-machine Blender/FFmpeg/MFA/microphone matrix or live OAuth and provider-account verification described above.

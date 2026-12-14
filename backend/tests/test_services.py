@@ -66,8 +66,11 @@ def test_technology_feed_parser_filters_unapproved_links(monkeypatch):
     class FakeResponse:
         url = httpx.URL(FEEDS[0]["url"])
         content = b"""<rss><channel><item><title>Official Update</title><description>Release notes</description><link>https://github.blog/example</link><pubDate>Fri, 05 Dec 2026 10:00:00 GMT</pubDate></item><item><title>Unsafe Link</title><link>https://evil.example/story</link></item></channel></rss>"""
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def iter_bytes(self): yield self.content
         def raise_for_status(self): pass
-    monkeypatch.setattr("app.intelligence.httpx.get", lambda *a, **k: FakeResponse())
+    monkeypatch.setattr("app.intelligence.httpx.stream", lambda *a, **k: FakeResponse())
     items = fetch_feed(FEEDS[0])
     assert len(items) == 1
     assert items[0]["title"] == "Official Update"
@@ -228,8 +231,11 @@ def test_technology_feed_allowlist_and_response_size_bound(monkeypatch):
     class OversizedResponse:
         url = httpx.URL(FEEDS[0]["url"])
         content = b"x" * (MAX_FEED_BYTES + 1)
+        def __enter__(self): return self
+        def __exit__(self, *_args): return False
+        def iter_bytes(self): yield self.content
         def raise_for_status(self): pass
-    monkeypatch.setattr("app.intelligence.httpx.get", lambda *args, **kwargs: OversizedResponse())
+    monkeypatch.setattr("app.intelligence.httpx.stream", lambda *args, **kwargs: OversizedResponse())
     with pytest.raises(ValueError, match="size limit"):
         fetch_feed(FEEDS[0])
 

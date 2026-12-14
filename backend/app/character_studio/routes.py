@@ -216,7 +216,7 @@ def character_export_glb(character_id: int, db: Session = Depends(get_db), _=Dep
     if not output.is_file(): raise HTTPException(500, "Blender completed without producing a GLB file.")
     return {"character_id": character_id, "status": "exported", "bytes": output.stat().st_size,
             "glb_url": f"/api/v1/character-studio/characters/{character_id}/character.glb",
-            "blend_path": str(output.with_suffix(".blend"))}
+            "blend_artifact_available": output.with_suffix(".blend").is_file()}
 
 @router.get("/characters/{character_id}/character.glb")
 def character_glb(character_id: int, db: Session = Depends(get_db), _=Depends(require_local_access)):
