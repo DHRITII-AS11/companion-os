@@ -2,7 +2,7 @@ name: Daily OS backend CI
 
 on:
   push:
-    branches: [main, import/companion-os-source, feature/workstream-1-ux-completion, feature/trusted-device-recovery-v2]
+    branches: [main, import/companion-os-source, feature/workstream-1-ux-completion, feature/trusted-device-recovery-v2, fix/stage-2-ci-and-migration]
     paths:
       - "backend/**"
       - "frontend/**"
@@ -14,6 +14,8 @@ on:
     paths:
       - "backend/**"
       - "frontend/**"
+      - "android/**"
+      - "android/**"
       - "docs/**"
       - "scripts/**"
       - ".github/workflows/daily-os-ci.yml"
@@ -67,7 +69,7 @@ jobs:
           COMPANION_RUN_LIVE_SANDBOX_TESTS: "1"
         run: python -m pytest -q tests/test_sandbox_live.py
       - name: Install optional scanned-PDF OCR runtime
-        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core && pip install -r requirements-knowledge.txt
+        run: sudo apt-get update -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0" && sudo apt-get install -y tesseract-ocr fonts-dejavu-core && pip install -r requirements-knowledge.txt
       - name: Verify real scanned-PDF OCR
         env:
           COMPANION_RUN_OCR_TESTS: "1"
@@ -117,12 +119,11 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          packages: platform-tools
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
       - name: Assemble Android debug APK
-        run: gradle -p android assembleDebug
+        run: gradle -p android assembleDebug --max-workers=2

@@ -62,7 +62,7 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
         assert "reset_token" not in approved.json()
 
         wrong_proof = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
-                                  json={"browser_poll_secret": "wrong-secret-value-that-is-long-enough"})
+                                  json={"browser_poll_secret": "wrong-secret-value-that-is-long-enough-to-pass-minimum-length"})
         assert wrong_proof.status_code == 404
 
         delivered = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
@@ -115,5 +115,6 @@ def test_recovery_rejects_non_rsa_browser_public_key(monkeypatch):
         response = client.post("/api/v1/identity/recovery", json={
             "companion_id": "COS-INVALIDKEY1",
             "browser_public_key": base64.b64encode(b"not-a-public-key" * 30).decode(),
+            "browser_poll_secret": __import__("secrets").token_urlsafe(32),
         })
         assert response.status_code == 400

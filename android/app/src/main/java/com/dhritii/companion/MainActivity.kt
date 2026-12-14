@@ -4,14 +4,14 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import java.nio.charset.StandardCharsets
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val keyStore by lazy { TrustedDeviceKeyStore() }
     private lateinit var status: TextView
     private val qrScanner = registerForActivityResult(ScanContract()) { result ->

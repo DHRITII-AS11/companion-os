@@ -1,13 +1,13 @@
 """Require proof of possession for browser recovery-result delivery.
 
 Revision ID: 0014_recovery_poll_secret
-Revises: 0013_browser_bound_recovery_handoff
+Revises: 0013_recovery_handoff
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = "0014_recovery_poll_secret"
-down_revision = "0013_browser_bound_recovery_handoff"
+down_revision = "0013_recovery_handoff"
 branch_labels = None
 depends_on = None
 
