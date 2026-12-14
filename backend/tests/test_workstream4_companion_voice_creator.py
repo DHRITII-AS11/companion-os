@@ -157,3 +157,121 @@ def test_instagram_publication_rejects_insecure_or_private_media_urls(monkeypatc
         )
         assert valid.status_code == 200
         assert published == ["https://cdn.example.com/post.jpg"]
+
+
+def test_instagram_rejects_malformed_urls_without_server_error(monkeypatch):
+    import app.productivity as productivity
+
+    with TestClient(app) as client:
+        draft = client.post("/api/v1/productivity/creator/drafts", json={
+            "title": "Malformed URL test",
+            "platform": "Instagram",
+            "body": "A valid caption with enough words for editorial review.",
+        }).json()
+        client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/transition",
+            json={"state": "review"},
+        )
+        client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/transition",
+            json={"state": "ready", "notes": "Caption checked."},
+        )
+        response = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/publish-instagram",
+            json={"confirm_publish": True, "image_url": "https://[invalid-host/post.jpg"},
+        )
+        assert response.status_code == 422
+
+
+def test_youtube_upload_validates_metadata_before_provider_side_effect(monkeypatch):
+    import app.productivity as productivity
+
+    uploads = []
+    monkeypatch.setattr(
+        productivity,
+        "publish_youtube_video",
+        lambda *_args: uploads.append(True) or {"video_id": "test-video"},
+    )
+    with TestClient(app) as client:
+        draft = client.post("/api/v1/productivity/creator/drafts", json={
+            "title": "YouTube metadata validation",
+            "platform": "YouTube",
+            "body": "A reviewed technical video about API reliability and safe retries.",
+        }).json()
+        client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/transition",
+            json={"state": "review"},
+        )
+        client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/transition",
+            json={"state": "ready", "notes": "Title, description and video reviewed."},
+        )
+        video = ("demo.mp4", b"\\x00\\x00\\x00\\x18ftypmp42fake-video", "video/mp4")
+        long_title = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/publish-youtube",
+            data={"title": "x" * 101, "description": "Description", "privacy_status": "private", "confirm_publish": "true"},
+            files={"file": video},
+        )
+        invalid_privacy = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/publish-youtube",
+            data={"title": "Valid title", "description": "Description", "privacy_status": "everyone", "confirm_publish": "true"},
+            files={"file": video},
+        )
+        assert long_title.status_code == 422
+        assert invalid_privacy.status_code == 422
+        assert uploads == []
+
+        valid = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/publish-youtube",
+            data={"title": "Valid title", "description": "Description", "privacy_status": "unlisted", "confirm_publish": "true"},
+            files={"file": video},
+        )
+        assert valid.status_code == 200
+        assert uploads == [True]
+
+
+def test_feed_parser_streams_with_a_hard_size_limit_and_rejects_dtd(monkeypatch):
+    from contextlib import AbstractContextManager
+    from app import intelligence
+
+    class FakeResponse(AbstractContextManager):
+        def __init__(self, chunks, url="https://github.blog/feed/"):
+            import httpx
+            self._chunks = chunks
+            self.url = httpx.URL(url)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def raise_for_status(self):
+            return None
+
+        def iter_bytes(self):
+            yield from self._chunks
+
+    feed = {"name": "GitHub Blog", "url": "https://github.blog/feed/", "hosts": {"github.blog"}}
+    xml = (
+        b"<rss><channel><item><title>Python tooling update</title>"
+        b"<description>New developer tools</description>"
+        b"<link>https://github.blog/posts/python-tools/</link>"
+        b"<pubDate>Mon, 14 Dec 2026 00:00:00 GMT</pubDate>"
+        b"</item></channel></rss>"
+    )
+    monkeypatch.setattr(intelligence.httpx, "stream", lambda *_args, **_kwargs: FakeResponse([xml]))
+    assert len(intelligence.fetch_feed(feed)) == 1
+
+    monkeypatch.setattr(
+        intelligence.httpx,
+        "stream",
+        lambda *_args, **_kwargs: FakeResponse([b"<rss>", b"x" * (intelligence.MAX_FEED_BYTES + 1)]),
+    )
+    with pytest.raises(ValueError, match="size limit"):
+        intelligence.fetch_feed(feed)
+
+    dtd = b'<!DOCTYPE rss [<!ENTITY x "expanded">]><rss><channel /></rss>'
+    monkeypatch.setattr(intelligence.httpx, "stream", lambda *_args, **_kwargs: FakeResponse([dtd]))
+    with pytest.raises(ValueError, match="DTD"):
+        intelligence.fetch_feed(feed)
