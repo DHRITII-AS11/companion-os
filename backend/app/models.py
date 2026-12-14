@@ -212,6 +212,7 @@ class AccountCredential(Base):
     phone_verified: Mapped[bool] = mapped_column(default=False, nullable=False)
     date_of_birth_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     emergency_access_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    recovery_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 class EmergencyRecoveryCase(Base):
