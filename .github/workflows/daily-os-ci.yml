@@ -120,6 +120,8 @@ jobs:
         run: npm run test:e2e
       - name: Build frontend
         run: npm run build
+      - name: Validate Cloudflare Workers deployment bundle
+        run: npx --yes wrangler@4.68.0 deploy --dry-run
 
   android-build:
     runs-on: ubuntu-24.04
