@@ -24,6 +24,13 @@ LATER_MIGRATIONS = {
     "notifications",
     "security_audit_events",
     "rate_limit_buckets",
+    # These authentication tables depend on user_identities (revision 0004)
+    # and are created by the trusted-device recovery migration (revision 0012).
+    "account_credentials",
+    "trusted_devices",
+    "device_pairing_challenges",
+    "password_recovery_challenges",
+    "password_reset_grants",
 }
 
 
