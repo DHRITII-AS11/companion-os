@@ -45,10 +45,10 @@ def get_owner(db, principal):
 class RegisterBody(BaseModel):
     name: str = Field(min_length=1,max_length=120)
     phone_number: str = Field(min_length=7,max_length=24)
-    password: str = Field(min_length=12,max_length=256)
+    password: str = Field(min_length=5,max_length=15)
 class LoginBody(BaseModel):
     companion_id: str = Field(min_length=8,max_length=40)
-    password: str = Field(min_length=1,max_length=256)
+    password: str = Field(min_length=5,max_length=15)
 class PairStartBody(BaseModel):
     name: str = Field(min_length=1,max_length=100)
 class PairCompleteBody(BaseModel):
@@ -67,7 +67,7 @@ class RecoveryApproveBody(BaseModel):
     signature: str = Field(min_length=40,max_length=512)
 class ResetBody(BaseModel):
     reset_token: str = Field(min_length=32,max_length=128)
-    new_password: str = Field(min_length=12,max_length=256)
+    new_password: str = Field(min_length=5,max_length=15)
 class RenameBody(BaseModel):
     name: str = Field(min_length=1,max_length=100)
 
