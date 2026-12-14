@@ -50,10 +50,12 @@ restored="$(PGDATABASE="$restore_db" psql --no-password -At -v ON_ERROR_STOP=1 -
 [[ "$restored" == "7:verified restore payload" ]]
 
 # Corruption must be rejected before pg_restore mutates the target database.
-cp "$backup" "$tmp_dir/corrupt.dump"
-cp "$backup.sha256" "$tmp_dir/corrupt.dump.sha256"
-printf 'tamper' >> "$tmp_dir/corrupt.dump"
-if PGDATABASE="$restore_db" BACKUP_FILE="$tmp_dir/corrupt.dump" CONFIRM_RESTORE="$restore_db" bash "$SCRIPT_DIR/restore-postgres.sh"; then
+mkdir -p "$tmp_dir/corrupt"
+cp "$backup" "$tmp_dir/corrupt/corrupt.dump"
+expected_hash="$(awk '{print $1}' "$backup.sha256")"
+printf '%s  corrupt.dump\\n' "$expected_hash" > "$tmp_dir/corrupt/corrupt.dump.sha256"
+printf 'tamper' >> "$tmp_dir/corrupt/corrupt.dump"
+if PGDATABASE="$restore_db" BACKUP_FILE="$tmp_dir/corrupt/corrupt.dump" CONFIRM_RESTORE="$restore_db" bash "$SCRIPT_DIR/restore-postgres.sh"; then
   echo "Expected checksum validation to reject a modified backup" >&2
   exit 1
 fi
