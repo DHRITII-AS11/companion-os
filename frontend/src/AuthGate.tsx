@@ -76,7 +76,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const result=await request<IdentityResponse>("/api/v1/identity/login","POST",{companion_id:companionId.trim(),password});
         localStorage.setItem(TOKEN_KEY,result.access_token);setSession({user_id:result.user_id,handle:result.companion_id,display_name:result.display_name});setPassword("");
       }else{
-        const keyPair=await crypto.subtle.generateKey({name:"RSA-OAEP",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["encrypt","decrypt"]) as CryptoKeyPair;
+        const keyPair=await crypto.subtle.generateKey({name:"RSA-OAEP",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},false,["encrypt","decrypt"]) as CryptoKeyPair;
         const spki=await crypto.subtle.exportKey("spki",keyPair.publicKey);
         const publicKeyB64=btoa(String.fromCharCode(...new Uint8Array(spki)));
         const pollSecretBytes=crypto.getRandomValues(new Uint8Array(32));
