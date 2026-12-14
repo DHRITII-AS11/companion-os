@@ -39,6 +39,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var status: TextView
     private lateinit var pendingContainer: LinearLayout
     private var accessToken: String? = null
+    private var apiOrigin: String = ""
     private lateinit var deviceId: String
 
     private val qrScanner = registerForActivityResult(ScanContract()) { result ->
@@ -51,6 +52,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("companion_trusted_device", MODE_PRIVATE)
+        apiOrigin = prefs.getString("api_base", "") ?: ""
         deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
             prefs.edit().putString("device_id", it).apply()
         }
@@ -119,15 +121,26 @@ class MainActivity : FragmentActivity() {
         setContentView(scroll)
     }
 
-    private fun apiBase(): String {
-        val value = apiInput.text.toString().trim().trimEnd('/')
-        val parsed = URL(value)
-        require(parsed.protocol.equals("https", ignoreCase = true) && parsed.host.isNotBlank()) {
-            "Configure a valid HTTPS API origin before signing in."
+    private fun validateApiBase(): Boolean {
+        return try {
+            val value = apiInput.text.toString().trim().trimEnd('/')
+            val parsed = URL(value)
+            require(parsed.protocol.equals("https", ignoreCase = true) && parsed.host.isNotBlank()) {
+                "Configure a valid HTTPS API origin before signing in."
+            }
+            apiOrigin = value
+            getSharedPreferences("companion_trusted_device", MODE_PRIVATE)
+                .edit().putString("api_base", value).apply()
+            true
+        } catch (failure: Exception) {
+            showStatus(failure.message ?: "Configure a valid HTTPS API origin.")
+            false
         }
-        getSharedPreferences("companion_trusted_device", MODE_PRIVATE)
-            .edit().putString("api_base", value).apply()
-        return value
+    }
+
+    private fun apiBase(): String {
+        check(apiOrigin.isNotBlank()) { "Configure the HTTPS API origin first." }
+        return apiOrigin
     }
 
     /** Small JSON transport with bounded timeouts; always called on executor thread. */
@@ -173,6 +186,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun signIn() {
+        if (!validateApiBase()) return
         val companionId = companionIdInput.text.toString().trim()
         val password = passwordInput.text.toString()
         if (companionId.isBlank() || password.isBlank()) {
@@ -189,6 +203,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun pairDevice() {
+        if (!validateApiBase()) return
         if (accessToken.isNullOrBlank()) {
             showStatus("Sign in before pairing.")
             return
@@ -225,6 +240,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun refreshRecoveryRequests() {
+        if (!validateApiBase()) return
         if (accessToken.isNullOrBlank()) {
             showStatus("Sign in before checking recovery requests.")
             return
