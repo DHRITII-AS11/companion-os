@@ -1,6 +1,6 @@
 # Workstream 6 — Security, Reliability & Platform Quality
 
-**Implementation branch:** `import/companion-os-source`  
+**Implementation branch:** `fix/stage-6-security-reliability-quality` (stacked on the validated Stage 5 head)  
 **Purpose:** Release-gate hardening for authentication, principal isolation, database integrity, API boundaries, recovery, automated verification, browser workflows and dependency/documentation quality.  
 **Product boundary:** Companion OS remains a local-first personal growth OS. The principal boundary is defensive isolation; this work does not claim a supported public multi-tenant SaaS, RBAC administration product or real-time collaboration service.
 
@@ -98,13 +98,15 @@ External acceptance:
 
 Implemented:
 - Playwright runner is pinned to an exact version.
+- Frontend direct dependencies and development dependencies in `frontend/package.json` are pinned to exact versions matching the committed `frontend/package-lock.json`; floating `latest` and semver ranges were removed.
+- Added stable `npm run test:e2e` and `npm run test:e2e:ui` scripts so local and CI browser acceptance use the same declared commands.
 - Frontend CI resolves direct dependencies to exact versions, generates `package-lock.json`, installs from it with `npm ci`, and commits the generated lock on the source branch after successful browser/build checks.
 - Backend CI builds an exact-version `requirements-lock.txt` in a clean Python 3.11 virtual environment, creates a second clean environment from that lock, and runs backend compilation/tests from the lock-installed environment. The generated lock is committed together with the frontend lock after both test jobs pass.
 - Setup, API, security, architecture, operations, database, data-lifecycle, sandbox and workstream completion boundaries are documented.
 - Documentation explicitly distinguishes code/CI verification from external provider, runtime and production acceptance.
 
 Reproducibility boundary:
-- The backend lock pins exact package versions but does not yet include artifact hashes. The CI validates installation from the exact-version lock; hash-verified supply-chain enforcement is a future hardening layer.
+- The backend lock pins exact package versions but does not yet include artifact hashes. The frontend lock records registry integrity hashes for resolved packages. The CI validates installation from the exact-version lock; hash-verified backend supply-chain enforcement remains a future hardening layer.
 
 ## Required CI commands and gates
 
