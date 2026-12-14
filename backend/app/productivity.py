@@ -252,7 +252,7 @@ def draft_transition(draft_id: int, body: Transition, db: Session = Depends(get_
 
 
 @router.post("/creator/drafts/{draft_id}/publish-linkedin")
-def creator_publish_linkedin(draft_id: int, body: SocialPublishRequest, db: Session=Depends(get_db), _=Depends(require_local_access)):
+def creator_publish_linkedin(draft_id: int, body: SocialPublishRequest, db: Session=Depends(get_db), principal=Depends(require_local_access)):
     row=_row(db,"content_draft",draft_id)
     if not body.confirm_publish: raise HTTPException(409,"Explicit confirmation is required before publishing externally")
     if row.payload.get("platform")!="LinkedIn": raise HTTPException(422,"This publisher currently supports LinkedIn text posts only")
@@ -283,7 +283,7 @@ def creator_mark_manually_published(draft_id: int, body: ManualPublishRequest, d
 
 
 @router.post("/creator/drafts/{draft_id}/publish-youtube")
-def creator_publish_youtube(draft_id: int, file: UploadFile=File(...), title: str=Form(...), description: str=Form(default=""), privacy_status: str=Form(default="private"), confirm_publish: bool=Form(default=False), db: Session=Depends(get_db), _=Depends(require_local_access)):
+def creator_publish_youtube(draft_id: int, file: UploadFile=File(...), title: str=Form(...), description: str=Form(default=""), privacy_status: str=Form(default="private"), confirm_publish: bool=Form(default=False), db: Session=Depends(get_db), principal=Depends(require_local_access)):
     row=_row(db,"content_draft",draft_id)
     if not confirm_publish: raise HTTPException(409,"Explicit confirmation is required before uploading a video")
     if row.payload.get("platform")!="YouTube": raise HTTPException(422,"Only YouTube drafts can use the video uploader")
@@ -309,7 +309,7 @@ def creator_publish_youtube(draft_id: int, file: UploadFile=File(...), title: st
 
 
 @router.post("/creator/drafts/{draft_id}/publish-instagram")
-def creator_publish_instagram(draft_id: int, body: InstagramPublishRequest, db: Session=Depends(get_db), _=Depends(require_local_access)):
+def creator_publish_instagram(draft_id: int, body: InstagramPublishRequest, db: Session=Depends(get_db), principal=Depends(require_local_access)):
     row=_row(db,"content_draft",draft_id)
     if not body.confirm_publish: raise HTTPException(409,"Explicit confirmation is required before publishing to Instagram")
     if row.payload.get("platform")!="Instagram": raise HTTPException(422,"Only Instagram drafts can use the image publisher")
