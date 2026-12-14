@@ -43,3 +43,23 @@ bash scripts/test-postgres-backup-restore.sh
 ```
 
 The drill is part of GitHub Actions against a disposable PostgreSQL service. It proves the repository scripts work with PostgreSQL; operators must still configure protected off-host storage, encryption, access controls, retention and recurring production restore drills. See [Production Operations](PRODUCTION_OPERATIONS.md#postgresql-backup-and-recovery) for the runbook.
+
+
+## Concurrent PostgreSQL transaction verification (DB-03)
+
+The PostgreSQL-only suite in `backend/tests/test_postgres_concurrency.py` uses independent pooled connections and real concurrent transactions. It verifies:
+
+- Atomic `INSERT ... ON CONFLICT DO UPDATE` increments do not lose writes under contention.
+- Concurrent retries for one unique idempotency key produce exactly one inserted row.
+- A competing `UPDATE` waits on a held `SELECT ... FOR UPDATE` row lock and observes the lock holder's committed value.
+- A constraint failure rolls back earlier writes in the same transaction.
+
+Run it against a disposable PostgreSQL database (not SQLite):
+
+```bash
+cd backend
+TEST_POSTGRES_CONCURRENCY_DATABASE_URL='postgresql+psycopg://USER:PASSWORD@HOST:5432/companion_test' \
+  python -m pytest -q -rs tests/test_postgres_concurrency.py
+```
+
+The dedicated CI step runs this suite against PostgreSQL 16 after applying the current Alembic head. The tests create uniquely named temporary tables and drop them afterward. They validate PostgreSQL transaction semantics; they do not substitute for the separate payment/refund and notification-specific concurrency acceptance tests.
