@@ -80,11 +80,13 @@ def test_interrupted_render_recovery_is_scoped_and_can_recover_each_principal():
         db.add_all([
             UserIdentity(id="render-alpha", handle="render-alpha", display_name="Render Alpha"),
             UserIdentity(id="render-beta", handle="render-beta", display_name="Render Beta"),
+            UserIdentity(id="render-gamma", handle="render-gamma", display_name="Render Gamma"),
         ])
         db.commit()
         db.add_all([
-            Resource(owner_id="render-alpha", resource_type="media_job", title="Alpha render", status="running", payload={"project_id": 1}),
-            Resource(owner_id="render-beta", resource_type="media_job", title="Beta render", status="running", payload={"project_id": 2}),
+            Resource(owner_id="render-alpha", resource_type="media_job", title="Alpha render", status="running", payload={"project_id": 1, "started_at": (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat()}),
+            Resource(owner_id="render-beta", resource_type="media_job", title="Beta render", status="running", payload={"project_id": 2, "started_at": (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat()}),
+            Resource(owner_id="render-gamma", resource_type="media_job", title="Active render", status="running", payload={"project_id": 3, "started_at": datetime.now(timezone.utc).isoformat()}),
         ])
         db.commit()
 
@@ -93,6 +95,8 @@ def test_interrupted_render_recovery_is_scoped_and_can_recover_each_principal():
         assert recover_interrupted_render_jobs(db) == 1
         db.info["principal_id"] = "render-beta"
         assert recover_interrupted_render_jobs(db) == 1
+        db.info["principal_id"] = "render-gamma"
+        assert recover_interrupted_render_jobs(db) == 0
 
     with SessionLocal() as db:
         db.info["principal_id"] = "render-alpha"
@@ -101,3 +105,6 @@ def test_interrupted_render_recovery_is_scoped_and_can_recover_each_principal():
         db.info["principal_id"] = "render-beta"
         beta = db.scalar(select(Resource).where(Resource.resource_type == "media_job"))
         assert beta.status == "failed"
+        db.info["principal_id"] = "render-gamma"
+        active = db.scalar(select(Resource).where(Resource.resource_type == "media_job"))
+        assert active.status == "running"
