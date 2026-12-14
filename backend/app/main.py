@@ -591,7 +591,7 @@ def razorpay_orders(db:Session=Depends(get_db),_=Depends(require_local_access)):
         reserved=outstanding+legacy_reserved
         total=int(row.payload.get("amount",0))
         result.append({
-            "id":row.id,"order_id":row.payload.get("order_id"),title":row.title,"status":row.status,
+            "id":row.id,"order_id":row.payload.get("order_id"),"title":row.title,"status":row.status,
             "amount":total,"currency":row.payload.get("currency","INR"),
             "payment_status":row.payload.get("payment_status"),"refunded_amount":refunded,
             "reserved_refund_amount":reserved,"remaining_amount":max(0,total-refunded-reserved),
