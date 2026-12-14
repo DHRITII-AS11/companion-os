@@ -6,6 +6,16 @@ Companion OS brings a personal AI companion, structured learning, software-engin
 
 > **Project status:** Active development. This repository contains implemented application code, but not every feature or external integration is production-ready. Check the capability boundaries and release gates below before relying on a feature.
 
+## Open the web application
+
+**Hosted web app: Not yet publicly available.** The current Cloudflare deployment has not completed successfully, and no verified public frontend URL is recorded in this repository. Do not use the backend API URL as the website address.
+
+- **Deployment and launch instructions:** [Hosted Launch](docs/HOSTED_LAUNCH.md)
+- **Local browser access:** follow [Quick start](#quick-start); after running `npm run dev` in `frontend/`, open the local URL printed by Vite (normally `http://localhost:5173`).
+
+Once the Cloudflare Pages deployment is successful, replace this status with the verified public application URL.
+
+
 [![CI](https://github.com/DHRITII-AS11/companion-os/actions/workflows/daily-os-ci.yml/badge.svg?branch=main)](https://github.com/DHRITII-AS11/companion-os/actions/workflows/daily-os-ci.yml)
 [![Issues](https://img.shields.io/github/issues/DHRITII-AS11/companion-os)](https://github.com/DHRITII-AS11/companion-os/issues)
 [![Pull requests](https://img.shields.io/github/issues-pr/DHRITII-AS11/companion-os)](https://github.com/DHRITII-AS11/companion-os/pulls)
