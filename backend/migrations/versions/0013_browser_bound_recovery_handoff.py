@@ -1,12 +1,12 @@
 """Bind recovery grants to the requesting browser's ephemeral RSA key.
 
-Revision ID: 0013_browser_bound_recovery_handoff
+Revision ID: 0013_recovery_handoff
 Revises: 0012_trusted_device_recovery
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0013_browser_bound_recovery_handoff"
+revision = "0013_recovery_handoff"
 down_revision = "0012_trusted_device_recovery"
 branch_labels = None
 depends_on = None
