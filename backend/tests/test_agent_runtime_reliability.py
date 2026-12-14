@@ -231,3 +231,55 @@ def test_agent_plans_memory_and_workspace_tools_are_principal_scoped(monkeypatch
             Resource.resource_type == "task",
             Resource.payload["workspace_id"].as_integer() == workspace_id,
         ).count() == 0
+
+
+def test_stale_agent_worker_cannot_commit_checkpoint_or_local_side_effect():
+    from app.agent_runtime import _cas_plan_checkpoint
+
+    with SessionLocal() as seed:
+        row = Resource(
+            resource_type="agent_plan",
+            title="Stale worker protection",
+            status="running",
+            payload={
+                "agent_key": "engineer",
+                "steps": [{"step_id": "step-1", "tool": "workspace.create", "status": "running", "attempts": 1}],
+                "execution_started_at": (datetime.now(timezone.utc) - timedelta(minutes=6)).isoformat(),
+            },
+        )
+        seed.add(row)
+        seed.commit()
+        plan_id = row.id
+
+    stale_session = SessionLocal()
+    winner_session = SessionLocal()
+    try:
+        stale_row = stale_session.get(Resource, plan_id)
+        winner_row = winner_session.get(Resource, plan_id)
+        winner_payload = {**winner_row.payload, "last_error": "Recovered by another worker"}
+        winner_row.payload = winner_payload
+        winner_row.status = "blocked"
+        winner_session.commit()
+
+        stale_payload = {
+            **stale_row.payload,
+            "steps": [{
+                **stale_row.payload["steps"][0],
+                "status": "completed",
+                "result": {"id": 999, "type": "workspace"},
+            }],
+        }
+        assert _cas_plan_checkpoint(stale_session, stale_row, stale_payload, "running") is False
+    finally:
+        stale_session.close()
+        winner_session.close()
+
+    with SessionLocal() as verify:
+        current = verify.get(Resource, plan_id)
+        assert current.status == "blocked"
+        assert current.payload["last_error"] == "Recovered by another worker"
+        assert current.payload["steps"][0]["status"] == "running"
+        assert verify.query(Resource).filter(
+            Resource.resource_type == "workspace",
+            Resource.title == "Stale worker side effect",
+        ).count() == 0
