@@ -13,12 +13,19 @@ Base: `/api/v1`
 - `POST /api/v1/academy/generate-lesson?course_title=...&lesson_title=...`
 - `POST /api/v1/daily/generate`
 - `GET /api/v1/analytics` — aggregate workspace counts plus longitudinal growth summary.
-- `GET /api/v1/analytics/growth` — 14-day explicitly dated activity series, trend, active days and transparent 7-day moving-average projection. Sparse data is marked low confidence; this is not an ML forecast.
+- `GET /api/v1/analytics/growth` — 14-day explicitly dated activity series, descriptive trend, active days and completion counts. Predictive projections are intentionally omitted until validated against adequate longitudinal learner evidence.
 - `GET /api/v1/intelligence/technology?refresh=true` — fetch seven allowlisted official developer RSS/Atom feeds, parse bounded items, canonicalize URLs, remove tracking parameters, deduplicate cross-feed articles, rank by publication recency, label freshness and cache results for 30 minutes with stale-cache fallback. Items are not independently fact-verified.
 - `POST /api/v1/engineering/run-python` — Docker-isolated Python challenge execution; see `docs/SANDBOX.md`. Docker absence returns 503 and there is no host fallback.
 - `POST /api/v1/academy/tutor/feedback` — evidence checklist feedback for an unlocked skill; deterministic local feedback, not an LLM or correctness judge.
 
 Supported resource types are declared in `backend/app/catalog.py`. Credential-like fields are rejected from generic JSON payloads. Protected routes resolve an active principal. In development/test, the reserved `local` principal can be used without a bearer token only when `API_TOKEN` is unset. In production, `API_TOKEN` is reserved for principal provisioning and token rotation; protected user routes require a signed principal access token created with `PRINCIPAL_TOKEN_SECRET`.
+
+## Daily OS — privacy and data rights
+
+- `GET /api/v1/daily-os/consent` and `PUT /api/v1/daily-os/consent` — inspect or update explicit behavioural-analytics consent and a 30–3,650 day retention preference.
+- `GET /api/v1/daily-os/export` — export the authenticated learner's profile, goals, consent and up to 100 activity events from the latest 30 days when consent is enabled. Response metadata states the scope and exclusions; this is not a full account export.
+- `DELETE /api/v1/daily-os/activity` — erase the authenticated learner's normalized/legacy activity and derived recommendations, schedules and assessment model; disable consent. User-authored profile and goals are retained.
+- `GET|POST /api/v1/daily-os/activity` — read recent evidence or record a compact event; event writes require explicit consent.
 
 ## Academy — generated learning paths
 
