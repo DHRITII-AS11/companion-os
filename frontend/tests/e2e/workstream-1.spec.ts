@@ -19,7 +19,7 @@ async function mockApi(page, failingAnalytics = false) {
     else if (path.endsWith("/resources/workspace")) body = [{ id: 2, type: "workspace", title: "Companion OS", status: "active", payload: {} }];
     else if (path.endsWith("/resources/reminder")) body = [{ id: 3, type: "reminder", title: "Review acceptance tests", status: "active", payload: { due_at: "2026-12-06T18:00:00+05:30" } }];
     else if (path.endsWith("/resources/feed_item")) body = [{ id: 4, type: "feed_item", title: "Read API reliability notes", status: "active", payload: { category: "Engineering", estimated_minutes: 15, completed: false } }];
-    else if (path.endsWith("/analytics/growth")) body = { active_days: 3, completed_records: 2, trend: "steady", forecast: { next_7_day_estimate: 5, confidence: "low", warning: "Illustrative test forecast." }, activity: [{ date: "2026-12-05", events: 2 }, { date: "2026-12-06", events: 1 }] };
+    else if (path.endsWith("/analytics/growth")) body = { active_days: 3, completed_records: 2, trend: "steady", activity: [{ date: "2026-12-05", events: 2 }, { date: "2026-12-06", events: 1 }] };
     else if (path.endsWith("/analytics/personal")) body = { consent: { analytics_enabled: true, reason: "enabled" }, evidence: { event_count: 2, active_days: 2, current_streak_days: 1 }, focus: { completed_minutes: 30 }, skill_evidence: [], quality_note: "Test fixture." };
     else if (path.endsWith("/daily-os/consent")) body = { analytics_enabled: false, retention_days: 365 };
     else if (path.endsWith("/daily-os/profile")) body = { display_name: "", experience_level: "beginner", interests: [], preferred_learning_modes: ["practice"], available_minutes_per_day: 90, available_days: [0,1,2,3,4,5,6], constraints: [] };
@@ -337,4 +337,126 @@ test("3D companion gracefully falls back when WebGL is unavailable", async ({ pa
   await expect(page.locator("#main-content")).toBeVisible();
   await expect(page.locator(".app-error-fallback")).toHaveCount(0);
   await expect(page.getByRole("img", { name: /3D companion preview unavailable/ })).toBeVisible();
+});
+
+
+
+test("growth insights show observed activity without unvalidated predictions", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/#/growth");
+  await expect(page.getByText("LONGITUDINAL SIGNALS · LAST 14 DAYS")).toBeVisible();
+  await expect(page.getByText("activity trend")).toBeVisible();
+  await expect(page.getByText(/Predictive growth forecasts are disabled/)).toBeVisible();
+  await expect(page.getByText("7-day estimate")).toHaveCount(0);
+});
+
+
+
+test("Daily OS exposes retention, scoped export and confirmed erasure controls", async ({ page }) => {
+  let retentionPayload;
+  let deleteCalls = 0;
+  let analyticsEnabled = false;
+  let retentionDays = 365;
+  await mockApi(page);
+  await page.route("**/api/v1/daily-os/consent", async (route) => {
+    if (route.request().method() === "PUT") {
+      retentionPayload = route.request().postDataJSON();
+      analyticsEnabled = retentionPayload.analytics_enabled;
+      retentionDays = retentionPayload.retention_days;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...retentionPayload, explicit_consent_required: true }) });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ analytics_enabled: analyticsEnabled, retention_days: retentionDays, explicit_consent_required: true }) });
+  });
+  await page.route("**/api/v1/daily-os/export", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      export_type: "daily_os_learner_data", scope: ["learner profile", "learner-authored goals"],
+      profile: { display_name: "Test Learner" }, goals: [], consent: { analytics_enabled: false },
+      activity: [], activity_included: false, limitations: ["Scoped export, not a full account export."],
+    }) });
+  });
+  await page.route("**/api/v1/daily-os/activity", async (route) => {
+    if (route.request().method() === "DELETE") {
+      deleteCalls += 1;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ deleted: true, collection_enabled: false }) });
+      return;
+    }
+    await route.fallback();
+  });
+  page.on("dialog", dialog => dialog.accept());
+  await page.goto("/#/daily-os");
+  await expect(page.getByRole("heading", { name: "Behavioural evidence controls" })).toBeVisible();
+  await expect(page.getByText("DISABLED", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Enable collection" }).click();
+  await expect(page.getByText("OPTED IN", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Disable collection" }).click();
+  await expect(page.getByText("DISABLED", { exact: true })).toBeVisible();
+  await page.getByLabel("Behavioural data retention period").selectOption("90");
+  await page.getByRole("button", { name: "Save retention preference" }).click();
+  await expect(page.getByText("Behavioural evidence retention preference saved.")).toBeVisible();
+  expect(retentionPayload.retention_days).toBe(90);
+  await page.getByRole("button", { name: "Export learner data (JSON)" }).click();
+  await expect(page.getByText("Scoped learner-data export prepared.")).toBeVisible();
+  await page.getByRole("button", { name: "Erase behavioural activity" }).click();
+  await expect(page.getByText("Behavioural activity and derived data erased. Analytics consent is now disabled.")).toBeVisible();
+  expect(deleteCalls).toBe(1);
+});
+
+
+
+test("Billing UI creates ledger entries and advances invoice lifecycle", async ({ page }) => {
+  let ledger = [];
+  let invoices = [];
+  await mockApi(page);
+  await page.route("**/api/v1/payments/razorpay/subscriptions", async route => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/v1/payments/razorpay/orders", async route => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/v1/business/**", async route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    const method = route.request().method();
+    if (path.endsWith("/business/summary")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ currencies: [], subscriptions: { active_count: 0, tracked_count: 0 }, disclaimer: "Internal management ledger." }) });
+    } else if (path.endsWith("/business/usage")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ usage: {} }) });
+    } else if (path.endsWith("/business/ledger") && method === "POST") {
+      const payload = route.request().postDataJSON();
+      ledger = [{ id: 1, ...payload, source: "manual", occurred_at: new Date().toISOString() }, ...ledger];
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: 1, ...payload, source: "manual", occurred_at: new Date().toISOString() }) });
+    } else if (path.endsWith("/business/ledger")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ledger) });
+    } else if (path.endsWith("/business/invoices") && method === "POST") {
+      const payload = route.request().postDataJSON();
+      const invoice = { id: 91, invoice_number: "INV-TEST-000091", client_name: payload.client_name, currency: payload.currency, items: payload.items, amount_minor: payload.items[0].unit_amount_minor, status: "draft" };
+      invoices = [invoice, ...invoices];
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(invoice) });
+    } else if (path.match(/\/business\/invoices\/\d+\/transition$/)) {
+      const payload = route.request().postDataJSON();
+      invoices = invoices.map(invoice => invoice.id === 91 ? { ...invoice, status: payload.status } : invoice);
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: 91, status: payload.status, idempotent: false }) });
+    } else if (path.endsWith("/business/invoices")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(invoices) });
+    } else {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    }
+  });
+  await page.goto("/#/billing");
+  await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
+  await page.getByPlaceholder("Amount in INR").nth(0).fill("1250");
+  await page.getByRole("textbox", { name: "Description", exact: true }).fill("Stage 5 test revenue");
+  await page.getByRole("button", { name: "Save ledger entry" }).click();
+  await expect(page.getByText("Stage 5 test revenue")).toBeVisible();
+  expect(ledger[0].amount_minor).toBe(125000);
+  await page.getByPlaceholder("Client name").fill("Acceptance Client");
+  await page.getByPlaceholder("Line item description").fill("Implementation milestone");
+  await page.getByPlaceholder("Amount in INR").nth(1).fill("500");
+  await page.getByRole("button", { name: "Create draft invoice" }).click();
+  await expect(page.getByText("INV-TEST-000091")).toBeVisible();
+  await page.getByRole("button", { name: "Issue" }).click();
+  await page.getByRole("button", { name: "Mark paid" }).click();
+  await expect(page.getByText(/Acceptance Client · ₹500\.00 · paid/)).toBeVisible();
+  expect(invoices[0].status).toBe("paid");
 });

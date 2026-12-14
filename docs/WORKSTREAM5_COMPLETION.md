@@ -82,13 +82,23 @@ Implemented:
 - Consent changes are audited with policy version and retention period.
 - Collection is blocked after revocation; retention cleanup is owner-scoped.
 - Activity erasure deletes normalized and legacy behavioural events plus derived recommendations, schedules and trained learner models, then disables collection.
-- Daily OS now exposes retention-period selection, a visible learner-data JSON export, and a destructive activity-erasure action with confirmation.
-- Export is intentionally scoped and labelled: current learner profile, goals, consent and the activity evidence currently loaded in the 30-day activity view. It is not represented as a full database/account export.
+- Daily OS exposes an explicit consent toggle, retention-period selection (30–3,650 days), a principal-scoped learner-data JSON export, and a destructive activity-erasure action with confirmation.
+- `GET /api/v1/daily-os/export` returns the authenticated learner's profile, goals, consent and up to 100 activity events from the latest 30 days when consent is enabled; the response states its scope and exclusions. It is not a full account export.
+- Export is intentionally scoped and labelled: current learner profile, goals, consent and up to 100 activity events from the latest 30 days. It is not represented as a full database/account export.
 - Chat transcripts, source code and lesson content are excluded from behavioural evidence collection.
 
 Verification:
 - Default-off consent, opt-in/out history, collection blocking, deletion idempotency, derived-record deletion, retention cutoffs and owner boundaries are covered by `backend/tests/test_daily_os_privacy.py`.
 - UI controls are part of the Daily OS surface and use the existing consent and erasure APIs.
+
+## Stage 5 reliability hardening
+
+The Stage 5 repair branch adds two database-level safeguards to existing workflows:
+
+- Manual ledger idempotency keys now represent one immutable request. Replaying the same payload returns the original entry; reusing the key with a different amount, currency, type, category, description or explicitly supplied occurrence time returns HTTP 409. This prevents a client retry or key collision from being silently reported as a successful replay of different financial data.
+- Scheduled notification delivery now uses a conditional database update (scheduled → delivered) scoped to the notification owner and due time. Concurrent scheduler instances that selected the same stale candidate cannot both claim it or increment its delivery-attempt counter.
+
+Regression tests cover conflicting ledger-key reuse, two stale scheduler workers competing for one due notification, and cross-principal isolation for business ledger entries, invoices, notifications and consented analytics. A browser acceptance test also exercises consent opt-in/out, retention updates, JSON export and confirmed erasure; the billing browser test covers ledger entry creation and invoice draft → issued → paid. These tests verify repository-level ownership and atomicity contracts; they do not replace a live multi-instance deployment drill or Razorpay test-account lifecycle verification.
 
 ## Regression and build commands
 
@@ -108,6 +118,6 @@ The GitHub Actions run for the final Workstream 5 commit must pass the complete 
 
 ## Acceptance boundary and completion decision
 
-The six application concepts are connected to persisted workflows, API validation, principal ownership, UI controls and automated regression coverage. The privacy pass closes the previously missing user-facing retention/export/erasure controls.
+The six application concepts are connected to persisted workflows, API validation, principal ownership, UI controls and automated regression coverage. The privacy pass closes the previously missing user-facing retention/export/erasure controls. Predictive growth forecasts are disabled in the analytics API and UI until longitudinal validation supports them; descriptive activity history and evidence-backed skill summaries remain available.
 
 Do not infer that a passing CI run completes live provider, billing or production acceptance. Still required before deployment: Razorpay test-mode lifecycle verification; real OAuth provider tests; browser accessibility/responsive checks; scheduler restart/retry validation on the target topology; PostgreSQL production backup/restore drill; monitoring/alerting; and independent security/privacy review.

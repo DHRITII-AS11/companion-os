@@ -258,6 +258,49 @@ def set_activity_consent(body: ActivityConsentInput, db: Session = Depends(get_d
     }
 
 
+@router.get("/export")
+def export_learner_data(db: Session = Depends(get_db), principal=Depends(require_local_access)):
+    """Export the authenticated learner's profile, goals, consent and recent activity view."""
+    owner_id = principal["user_id"]
+    consent = _consent(db, owner_id)
+    profile = _profile(db, owner_id)
+    goals = db.scalars(
+        select(Resource)
+        .where(Resource.resource_type == "learner_goal", Resource.owner_id == owner_id)
+        .order_by(Resource.created_at.asc())
+    ).all()
+    activity = _activity_events(
+        db, utc_now() - timedelta(days=30), limit=100, owner_id=owner_id
+    )
+    return {
+        "export_type": "daily_os_learner_data",
+        "generated_at": iso_now(),
+        "scope": [
+            "learner profile",
+            "learner-authored goals",
+            "analytics consent and retention preference",
+            "up to 100 activity events from the most recent 30 days, when consent is enabled",
+        ],
+        "profile": _view(profile) if profile else {
+            "configured": False, "experience_level": "beginner",
+            "available_minutes_per_day": 90,
+        },
+        "goals": [_view(goal) for goal in goals],
+        "consent": {
+            "analytics_enabled": bool(consent and consent.analytics_enabled),
+            "retention_days": consent.retention_days if consent else 365,
+            "policy_version": consent.policy_version if consent else "1",
+        },
+        "activity": activity,
+        "activity_included": bool(consent and consent.analytics_enabled),
+        "limitations": [
+            "This is a scoped learner-data export, not a full account or database export.",
+            "Chat transcripts, credentials, source code, lesson content and model training rows are excluded.",
+            "Activity is limited to the latest 30 days and at most 100 events.",
+        ],
+    }
+
+
 @router.delete("/activity")
 def delete_activity_data(db: Session = Depends(get_db), principal=Depends(require_local_access)):
     """Permanently remove only this principal's behavioural evidence and derivatives."""

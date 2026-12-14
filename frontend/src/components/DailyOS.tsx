@@ -6,6 +6,7 @@ type DailyOSProps = { onError: (message: string) => void; onNotice: (message: st
 const emptyProfile = { display_name: "", experience_level: "beginner", interests: "", preferred_learning_modes: ["practice"], available_minutes_per_day: 90, available_days: [0,1,2,3,4,5,6], constraints: [] as string[] };
 export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps) {
   const [consent, setConsent] = useState<any>({ analytics_enabled: false, retention_days: 365 });
+  const [privacyBusy, setPrivacyBusy] = useState(false);
   const [profile, setProfile] = useState<any>(emptyProfile);
   const [goals, setGoals] = useState<any[]>([]);
   const [state, setState] = useState<any>(null);
@@ -53,6 +54,46 @@ export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps)
       else await refresh();
       onNotice(enabled ? "Behavioural evidence collection enabled." : "Behavioural evidence collection disabled.");
     } catch (e: any) { onError(e.message); }
+  };
+  const saveRetention = async () => {
+    setPrivacyBusy(true);
+    try {
+      const result = await api.put<any>("/api/v1/daily-os/consent", {
+        analytics_enabled: Boolean(consent.analytics_enabled),
+        retention_days: Number(consent.retention_days || 365),
+        policy_version: consent.policy_version || "daily-os-v1",
+      });
+      setConsent(result);
+      onNotice("Behavioural evidence retention preference saved.");
+    } catch (e: any) { onError(e.message); }
+    finally { setPrivacyBusy(false); }
+  };
+  const exportLearnerData = async () => {
+    setPrivacyBusy(true);
+    try {
+      const data = await api.get<any>("/api/v1/daily-os/export");
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "companion-os-learner-data.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      onNotice("Scoped learner-data export prepared.");
+    } catch (e: any) { onError(e.message); }
+    finally { setPrivacyBusy(false); }
+  };
+  const eraseBehaviouralData = async () => {
+    if (!window.confirm("Permanently erase this learner's behavioural activity, derived recommendations, schedules and assessment model? Your profile and goals will remain. This cannot be undone.")) return;
+    setPrivacyBusy(true);
+    try {
+      await api.delete("/api/v1/daily-os/activity");
+      await refresh();
+      onNotice("Behavioural activity and derived data erased. Analytics consent is now disabled.");
+    } catch (e: any) { onError(e.message); }
+    finally { setPrivacyBusy(false); }
   };
   const saveProfile = async () => {
     try {
@@ -148,6 +189,20 @@ export default function DailyOS({ onError, onNotice, onNavigate }: DailyOSProps)
       <section className="surface-card daily-os-panel"><div className="section-row"><div><div className="eyebrow">ACTIVITY TRAIL</div><h3>Recent evidence</h3></div><b>{activity.length}</b></div>
         {activity.slice(0,8).map(event=><article className="hub-row" key={event.id}><b>{event.action?.replaceAll("_"," ")}</b><p>{event.source} · {event.activity_type} · {event.outcome}</p><small>{event.skill_tags?.join(" · ")} · {event.occurred_at ? new Date(event.occurred_at).toLocaleString() : ""}</small></article>)}
         {!activity.length&&<p className="muted">No activity events are available. Check the consent setting.</p>}
+      </section>
+      <section className="surface-card daily-os-panel">
+        <div className="section-row"><div><div className="eyebrow">PRIVACY & DATA RIGHTS</div><h3>Behavioural evidence controls</h3></div><span className="state">{consent.analytics_enabled ? "CONSENT ON" : "CONSENT OFF"}</span></div>
+        <p className="muted">Collection is off unless you explicitly enable it. Revoking consent stops new behavioural evidence collection; erasure permanently deletes existing activity and derived planning data.</p>
+        <label className="field-label" htmlFor="daily-os-retention">Retain behavioural evidence for</label>
+        <select id="daily-os-retention" aria-label="Behavioural data retention period" value={consent.retention_days || 365} onChange={e=>setConsent((current:any)=>({...current,retention_days:Number(e.target.value)}))}>
+          {[30,90,180,365,730,1095,1825,3650].map(days=><option key={days} value={days}>{days} days</option>)}
+        </select>
+        <div className="daily-os-feedback">
+          <button className="secondary-button" onClick={saveRetention} disabled={privacyBusy}>Save retention preference</button>
+          <button className="secondary-button" onClick={exportLearnerData} disabled={privacyBusy}>Export learner data (JSON)</button>
+          <button className="text-button danger-text" onClick={eraseBehaviouralData} disabled={privacyBusy}>Erase behavioural activity</button>
+        </div>
+        <p className="micro-note">Export includes the learner profile, goals, consent and up to 100 activity events from the latest 30 days when consent is enabled. It is not a full account export. Erasure preserves your profile and goals.</p>
       </section>
       <section className="surface-card daily-os-panel"><div className="section-row"><div><div className="eyebrow">QUALITY FEEDBACK LOOP</div><h3>Recommendation evaluation</h3></div><button className="secondary-button" onClick={evaluate}>Evaluate</button></div>
         {evaluation ? <><div className="daily-os-eval-rate">{evaluation.helpful_rate == null ? "—" : `${Math.round(evaluation.helpful_rate*100)}%`}<small>helpful feedback rate</small></div><p className="muted">{evaluation.feedback_count} feedback records across {evaluation.recommendations_evaluated} recommendations.</p></> : <p className="muted">Explicit feedback helps evaluate recommendation relevance; it is not treated as proof of learning gain.</p>}

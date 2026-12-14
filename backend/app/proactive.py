@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db import get_db
@@ -111,6 +111,32 @@ def notification_summary(db: Session = Depends(get_db), principal=Depends(requir
     return {"unread": unread, "scheduled": scheduled, "total": len(rows)}
 
 
+def _claim_scheduled_notification(db: Session, notification_id: int, owner_id: str, current: datetime) -> bool:
+    """Atomically claim one due notification so concurrent schedulers cannot deliver it twice.
+
+    The status predicate is the compare-and-swap guard. A worker that selected a
+    stale due row loses the claim once another worker has changed it from
+    scheduled to delivered.
+    """
+    result = db.execute(
+        update(Notification)
+        .where(
+            Notification.id == notification_id,
+            Notification.owner_id == owner_id,
+            Notification.status == "scheduled",
+            Notification.scheduled_at <= current,
+        )
+        .values(
+            status="delivered",
+            delivered_at=current,
+            attempts=Notification.attempts + 1,
+            last_error=None,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
+
+
 def process_due_notifications(db: Session, owner_id: str, now_at: datetime | None = None) -> dict:
     """Materialize due reminders and deliver scheduled in-app notifications idempotently."""
     current = (now_at or now()).astimezone(timezone.utc)
@@ -171,12 +197,15 @@ def process_due_notifications(db: Session, owner_id: str, now_at: datetime | Non
                     db.flush()
             except IntegrityError:
                 pass
-    due = db.scalars(select(Notification).where(
-        Notification.status == "scheduled", Notification.scheduled_at <= current)).all()
-    for notification in due:
-        notification.status = "delivered"
-        notification.delivered_at = current
-        notification.attempts += 1
-        notification.last_error = None
-        delivered += 1
+    # Select candidate IDs, then claim each with a conditional UPDATE. Two
+    # scheduler processes may observe the same due ID, but only one can change
+    # its state from scheduled to delivered and increment its attempt counter.
+    due_ids = db.scalars(select(Notification.id).where(
+        Notification.owner_id == owner_id,
+        Notification.status == "scheduled",
+        Notification.scheduled_at <= current,
+    )).all()
+    for notification_id in due_ids:
+        if _claim_scheduled_notification(db, notification_id, owner_id, current):
+            delivered += 1
     return {"reminders_materialized": created, "scheduled_delivered": delivered}

@@ -35,6 +35,10 @@ The scheduler runs the cleanup once per UTC calendar day per running process. No
 
 The cleanup function can also be invoked directly by maintenance code. It commits its own deletion transaction and returns normalized/legacy deletion counts. The scheduler's daily gate is process-local; after a restart, cleanup may run again that day. Repeated cleanup is idempotent.
 
+## Export
+
+`GET /api/v1/daily-os/export` returns the authenticated principal's learner profile, learner-authored goals, current consent/retention preference and up to 100 normalized/legacy activity events from the most recent 30 days when consent is enabled. When consent is disabled, the export includes an empty activity list. The response includes scope and limitation metadata. It excludes chat transcripts, credentials, source code, lesson content and model training rows; it is not a full account/database export.
+
 ## Deletion
 
 `DELETE /api/v1/daily-os/activity` deletes only the authenticated principal's normalized activity events, legacy activity-event resources, persisted Daily OS recommendations and adaptive schedules, then disables that principal's consent and appends a consent-history entry. Repeating the request is safe. Deletion is committed in one database transaction; callers should treat a failed response as unsuccessful and retry after resolving the database error.

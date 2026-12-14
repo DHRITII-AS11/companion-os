@@ -48,10 +48,10 @@ At commit `2933d16f321458fed09ca9d815f8a6efc8bce56c`:
 ### P4 — Business, proactive and analytics workflows
 
 - [ ] Test billing end-to-end in Razorpay test mode: order, signature verification, captured payment, webhook replay, subscription activation/renewal/cancellation, refund and ledger reconciliation.
-- [ ] Test invoice transitions and currency-safe summaries; keep the ledger explicitly separate from statutory accounting/tax compliance.
+- [x] Verify invoice draft → issued → paid/void transition guards, exactly-once income posting and currency-separated integer-minor-unit summaries in backend regression tests; keep the ledger explicitly separate from statutory accounting/tax compliance.
 - [ ] Verify scheduler restart/retry behavior and duplicate prevention across multiple application instances. In-app notification delivery is the implemented baseline; external push/email/SMS are optional adapters, not assumed.
-- [ ] Validate analytics consent, erasure, retention and export behavior from the user interface, not only the API.
-- [ ] Keep predictive growth claims disabled until validated against adequate longitudinal evidence.
+- [x] Add browser acceptance coverage for explicit consent opt-in/out, retention preference updates, scoped JSON export and confirmed behavioural-data erasure; backend tests cover retention cleanup and owner boundaries.
+- [x] Keep predictive growth claims disabled until validated against adequate longitudinal evidence; the growth API and UI now expose descriptive activity only.
 
 ### P5 — Release-quality engineering
 
