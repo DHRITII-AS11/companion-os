@@ -349,3 +349,46 @@ test("growth insights show observed activity without unvalidated predictions", a
   await expect(page.getByText(/Predictive growth forecasts are disabled/)).toBeVisible();
   await expect(page.getByText("7-day estimate")).toHaveCount(0);
 });
+
+
+
+test("Daily OS exposes retention, scoped export and confirmed erasure controls", async ({ page }) => {
+  let retentionPayload;
+  let deleteCalls = 0;
+  await mockApi(page);
+  await page.route("**/api/v1/daily-os/consent", async (route) => {
+    if (route.request().method() === "PUT") {
+      retentionPayload = route.request().postDataJSON();
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...retentionPayload, explicit_consent_required: true }) });
+      return;
+    }
+    await route.fallback();
+  });
+  await page.route("**/api/v1/daily-os/export", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+      export_type: "daily_os_learner_data", scope: ["learner profile", "learner-authored goals"],
+      profile: { display_name: "Test Learner" }, goals: [], consent: { analytics_enabled: false },
+      activity: [], activity_included: false, limitations: ["Scoped export, not a full account export."],
+    }) });
+  });
+  await page.route("**/api/v1/daily-os/activity", async (route) => {
+    if (route.request().method() === "DELETE") {
+      deleteCalls += 1;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ deleted: true, collection_enabled: false }) });
+      return;
+    }
+    await route.fallback();
+  });
+  page.on("dialog", dialog => dialog.accept());
+  await page.goto("/#/daily-os");
+  await expect(page.getByRole("heading", { name: "Behavioural evidence controls" })).toBeVisible();
+  await page.getByLabel("Behavioural data retention period").selectOption("90");
+  await page.getByRole("button", { name: "Save retention preference" }).click();
+  await expect(page.getByText("Behavioural evidence retention preference saved.")).toBeVisible();
+  expect(retentionPayload.retention_days).toBe(90);
+  await page.getByRole("button", { name: "Export learner data (JSON)" }).click();
+  await expect(page.getByText("Scoped learner-data export prepared.")).toBeVisible();
+  await page.getByRole("button", { name: "Erase behavioural activity" }).click();
+  await expect(page.getByText("Behavioural activity and derived data erased. Analytics consent is now disabled.")).toBeVisible();
+  expect(deleteCalls).toBe(1);
+});
