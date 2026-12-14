@@ -68,6 +68,52 @@ def provision_principal(body: PrincipalProvisionInput, authorization: str | None
             "access_token": token, "token_type": "bearer", "expires_in": settings.principal_token_ttl_seconds}
 
 
+
+class PrincipalStatusInput(BaseModel):
+    is_active: bool
+
+
+def _require_master_credential(authorization: str | None) -> None:
+    if not settings.api_token or len(settings.api_token) < 32:
+        raise HTTPException(status_code=503, detail="Secure master API_TOKEN is not configured")
+    if len(settings.principal_token_secret) < 32 or hmac.compare_digest(settings.api_token, settings.principal_token_secret):
+        raise HTTPException(status_code=503, detail="Master and principal-token secrets must be strong and distinct")
+    if not authorization or not authorization.startswith("Bearer ") or not hmac.compare_digest(
+        authorization[7:], settings.api_token
+    ):
+        raise HTTPException(status_code=403, detail="Master provisioning credential required")
+
+
+@router.get("/principals")
+def list_principals(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """List non-secret account metadata for the trusted platform operator."""
+    _require_master_credential(authorization)
+    rows = db.scalars(select(UserIdentity).order_by(UserIdentity.created_at.asc())).all()
+    return [{"user_id": row.id, "handle": row.handle, "display_name": row.display_name,
+             "is_active": row.is_active, "token_version": row.token_version,
+             "created_at": row.created_at.isoformat()} for row in rows]
+
+
+@router.patch("/principals/{handle}/status")
+def set_principal_status(handle: str, body: PrincipalStatusInput,
+                         authorization: str | None = Header(default=None),
+                         db: Session = Depends(get_db)):
+    """Activate/deactivate a principal and revoke all previously issued sessions."""
+    _require_master_credential(authorization)
+    normalized = handle.casefold()
+    if normalized == "local":
+        raise HTTPException(status_code=409, detail="The reserved legacy local identity cannot be disabled here")
+    identity = db.scalar(select(UserIdentity).where(UserIdentity.handle == normalized))
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Principal not found")
+    if identity.is_active != body.is_active:
+        identity.is_active = body.is_active
+        identity.token_version += 1
+        db.commit()
+        db.refresh(identity)
+    return {"user_id": identity.id, "handle": identity.handle, "is_active": identity.is_active,
+            "token_version": identity.token_version, "sessions_revoked": True}
+
 @router.get("/me")
 def current_principal(principal=Depends(require_local_access)):
     """Return the authenticated principal's non-secret session identity."""
