@@ -3,7 +3,7 @@ import base64, hashlib, hmac, secrets, uuid
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from cryptography.hazmat.primitives import hashes, serialization
@@ -123,7 +123,18 @@ def pairing_complete(body:PairCompleteBody,db:Session=Depends(get_db),principal=
         pub.verify(base64.b64decode(body.proof,validate=True),("companion-os-pair-v1|"+row.id+"|"+owner.id+"|"+body.device_id).encode(),ec.ECDSA(hashes.SHA256()))
     except Exception: raise HTTPException(400,"Device key proof is invalid")
     device=TrustedDevice(id=secrets.token_urlsafe(24),owner_id=owner.id,device_id=body.device_id,name=body.device_name.strip(),public_key=body.public_key,status="active")
-    row.consumed_at=now(); db.add(device)
+    # Consume the challenge with a conditional write. SELECT FOR UPDATE is not
+    # enforced by SQLite, so the state predicate is the cross-dialect replay guard.
+    claimed = db.execute(update(DevicePairingChallenge).where(
+        DevicePairingChallenge.id == row.id,
+        DevicePairingChallenge.owner_id == owner.id,
+        DevicePairingChallenge.consumed_at.is_(None),
+        DevicePairingChallenge.expires_at > now(),
+    ).values(consumed_at=now()))
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(410,"Pairing challenge expired or already used")
+    db.add(device)
     try: db.commit()
     except IntegrityError as exc: db.rollback(); raise HTTPException(409,"This device is already registered") from exc
     return {"registered":True,"device_id":device.device_id,"trusted_device_id":device.id}
@@ -190,22 +201,60 @@ def recovery_approve(body:RecoveryApproveBody,db:Session=Depends(get_db),princip
         pub=serialization.load_der_public_key(base64.b64decode(device.public_key,validate=True))
         pub.verify(base64.b64decode(body.signature,validate=True),payload,ec.ECDSA(hashes.SHA256()))
     except Exception: raise HTTPException(400,"Trusted-device signature is invalid")
-    challenge.status="approved"; challenge.approved_device_id=device.device_id; challenge.consumed_at=now()
-    raw=secrets.token_urlsafe(48); grant=PasswordResetGrant(id=secrets.token_urlsafe(24),owner_id=owner.id,token_hash=digest(raw),expires_at=now()+timedelta(minutes=5))
+    raw=secrets.token_urlsafe(48)
+    grant=PasswordResetGrant(id=secrets.token_urlsafe(24),owner_id=owner.id,token_hash=digest(raw),expires_at=now()+timedelta(minutes=5))
     browser_key = serialization.load_der_public_key(base64.b64decode(challenge.browser_public_key, validate=True))
-    ciphertext = browser_key.encrypt(raw.encode(), padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=b"companion-os-password-reset-v1"))
-    challenge.encrypted_reset_authorization = base64.b64encode(ciphertext).decode("ascii")
-    db.add(grant); device.last_used_at=now(); db.commit()
+    ciphertext = base64.b64encode(browser_key.encrypt(
+        raw.encode(),
+        padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=b"companion-os-password-reset-v1"),
+    )).decode("ascii")
+    # Atomically transition pending -> approved. This prevents concurrent replay
+    # approvals from minting multiple valid reset grants on SQLite or PostgreSQL.
+    claimed = db.execute(update(PasswordRecoveryChallenge).where(
+        PasswordRecoveryChallenge.id == challenge.id,
+        PasswordRecoveryChallenge.owner_id == owner.id,
+        PasswordRecoveryChallenge.status == "pending",
+        PasswordRecoveryChallenge.consumed_at.is_(None),
+        PasswordRecoveryChallenge.expires_at > now(),
+    ).values(status="approved", approved_device_id=device.device_id,
+             consumed_at=now(), encrypted_reset_authorization=ciphertext))
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(410,"Recovery challenge has already been approved or expired")
+    db.add(grant)
+    device.last_used_at=now()
+    db.commit()
     return {"approved":True,"handoff":"encrypted-for-requesting-browser","expires_in":300}
 
 @router.post("/password/reset")
 def reset_password(body:ResetBody,db:Session=Depends(get_db)):
-    grant=db.scalar(select(PasswordResetGrant).where(PasswordResetGrant.token_hash==digest(body.reset_token)).with_for_update())
-    if grant is None or grant.consumed_at is not None or is_expired(grant.expires_at): raise HTTPException(410,"Reset authorization expired or already used")
+    grant=db.scalar(select(PasswordResetGrant).where(PasswordResetGrant.token_hash==digest(body.reset_token)))
+    if grant is None or grant.consumed_at is not None or is_expired(grant.expires_at):
+        raise HTTPException(410,"Reset authorization expired or already used")
+    # Claim the one-time grant using a conditional UPDATE; row locks alone do
+    # not protect this transition on SQLite.
+    claimed = db.execute(update(PasswordResetGrant).where(
+        PasswordResetGrant.id == grant.id,
+        PasswordResetGrant.consumed_at.is_(None),
+        PasswordResetGrant.expires_at > now(),
+    ).values(consumed_at=now()))
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(410,"Reset authorization expired or already used")
+    identity=db.scalar(select(UserIdentity).where(UserIdentity.id==grant.owner_id).with_for_update())
     credential=db.get(AccountCredential,grant.owner_id)
-    if credential is None: raise HTTPException(404,"Account credential not found")
-    grant.consumed_at=now(); credential.password_hash=password_hash(body.new_password)
-    identity=db.get(UserIdentity,grant.owner_id); identity.token_version+=1
+    if credential is None or identity is None:
+        db.rollback()
+        raise HTTPException(404,"Account credential not found")
+    credential.password_hash=password_hash(body.new_password)
+    identity.token_version+=1
+    # A successful reset invalidates any other outstanding reset grants for
+    # this account, not only the grant used in this request.
+    db.execute(update(PasswordResetGrant).where(
+        PasswordResetGrant.owner_id == grant.owner_id,
+        PasswordResetGrant.id != grant.id,
+        PasswordResetGrant.consumed_at.is_(None),
+    ).values(consumed_at=now()))
     db.commit()
     return {"password_reset":True,"sessions_revoked":True}
 
@@ -227,6 +276,18 @@ def recovery_result(challenge_id: str, body: RecoveryResultBody, db: Session = D
     if challenge.status != "approved" or is_expired(challenge.expires_at) or not challenge.encrypted_reset_authorization or challenge.handoff_delivered_at is not None:
         raise HTTPException(404, "Recovery result is unavailable")
     ciphertext = challenge.encrypted_reset_authorization
-    challenge.handoff_delivered_at = now()
+    # Atomic single-use handoff: concurrent browser polls cannot both receive
+    # the encrypted reset authorization, even where SELECT FOR UPDATE is a no-op.
+    claimed = db.execute(update(PasswordRecoveryChallenge).where(
+        PasswordRecoveryChallenge.id == challenge_id,
+        PasswordRecoveryChallenge.browser_poll_secret_hash == digest(body.browser_poll_secret),
+        PasswordRecoveryChallenge.status == "approved",
+        PasswordRecoveryChallenge.expires_at > now(),
+        PasswordRecoveryChallenge.encrypted_reset_authorization.is_not(None),
+        PasswordRecoveryChallenge.handoff_delivered_at.is_(None),
+    ).values(handoff_delivered_at=now()))
+    if claimed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(404, "Recovery result is unavailable")
     db.commit()
     return {"algorithm":"RSA-OAEP-256","ciphertext":ciphertext,"expires_in":300}
