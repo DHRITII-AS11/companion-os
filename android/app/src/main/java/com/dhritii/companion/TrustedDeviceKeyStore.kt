@@ -3,7 +3,9 @@ package com.dhritii.companion
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.security.keystore.KeyInfo
 import android.util.Base64
+import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.Signature
@@ -32,6 +34,14 @@ class TrustedDeviceKeyStore(private val alias: String = DEFAULT_ALIAS) {
             generator.generateKeyPair()
         }
         val certificate = store.getCertificate(alias) ?: error("Device key certificate unavailable")
+        val privateKey = store.getKey(alias, null) as? java.security.PrivateKey
+            ?: error("Device private key unavailable")
+        val keyInfo = KeyFactory.getInstance(privateKey.algorithm, ANDROID_KEY_STORE)
+            .getKeySpec(privateKey, KeyInfo::class.java)
+        if (!keyInfo.isInsideSecureHardware) {
+            store.deleteEntry(alias)
+            error("This device cannot protect trusted-device keys in secure hardware. Pairing is disabled.")
+        }
         return Base64.encodeToString(certificate.publicKey.encoded, Base64.NO_WRAP)
     }
 
@@ -50,6 +60,6 @@ class TrustedDeviceKeyStore(private val alias: String = DEFAULT_ALIAS) {
 
     companion object {
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
-        private const val DEFAULT_ALIAS = "dhritii.trusted-device.p256.v1"
+        private const val DEFAULT_ALIAS = "dhritii.trusted-device.p256.v2"
     }
 }
