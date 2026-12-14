@@ -90,7 +90,20 @@ jobs:
           alembic upgrade head
           python scripts/check_schema_drift.py
       - name: Validate operational shell scripts
-        run: bash -n ../scripts/backup-postgres.sh ../scripts/restore-postgres.sh
+        run: bash -n ../scripts/backup-postgres.sh ../scripts/restore-postgres.sh ../scripts/test-postgres-backup-restore.sh
+      - name: Run PostgreSQL backup and restore recovery drill
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: companion
+          PGADMIN_DATABASE: postgres
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          printf 'localhost:5432:*:companion:companion\\n' > "$RUNNER_TEMP/companion-pgpass"
+          chmod 600 "$RUNNER_TEMP/companion-pgpass"
+          export PGPASSFILE="$RUNNER_TEMP/companion-pgpass"
+          bash ../scripts/test-postgres-backup-restore.sh
       - name: Pull isolated sandbox runtime images
         run: docker pull python:3.12-alpine && docker pull gcc:13.5.0-bookworm && docker pull node:22-alpine
       - name: Verify live Docker sandbox isolation
