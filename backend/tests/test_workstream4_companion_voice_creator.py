@@ -1,4 +1,5 @@
 """Stage 4 regression coverage for Companion, voice, avatar assets and Creator Studio."""
+import pytest
 from fastapi.testclient import TestClient
 
 from app.config import settings
@@ -206,7 +207,7 @@ def test_youtube_upload_validates_metadata_before_provider_side_effect(monkeypat
             f"/api/v1/productivity/creator/drafts/{draft['id']}/transition",
             json={"state": "ready", "notes": "Title, description and video reviewed."},
         )
-        video = ("demo.mp4", b"\\x00\\x00\\x00\\x18ftypmp42fake-video", "video/mp4")
+        video = ("demo.mp4", bytes([0, 0, 0, 24]) + b"ftypmp42fake-video", "video/mp4")
         long_title = client.post(
             f"/api/v1/productivity/creator/drafts/{draft['id']}/publish-youtube",
             data={"title": "x" * 101, "description": "Description", "privacy_status": "private", "confirm_publish": "true"},
