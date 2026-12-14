@@ -45,6 +45,7 @@ from app.intelligence_hub import router as intelligence_hub_router
 from app.daily_os_intelligence import router as daily_os_intelligence_router, emit_activity_event
 from app.daily_os_ml import router as daily_os_ml_router
 from app.auth_routes import router as auth_router
+from app.trusted_device_routes import router as trusted_device_router
 from app.business_intelligence import router as business_router
 from app.personal_analytics import router as personal_analytics_router
 from app.proactive import router as proactive_router
@@ -157,6 +158,7 @@ app.include_router(intelligence_hub_router)
 app.include_router(daily_os_intelligence_router)
 app.include_router(daily_os_ml_router)
 app.include_router(auth_router)
+app.include_router(trusted_device_router)
 app.include_router(business_router)
 app.include_router(personal_analytics_router)
 app.include_router(proactive_router)
