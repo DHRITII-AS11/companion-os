@@ -88,3 +88,8 @@ Master-only cross-principal audit visibility is now available at `GET /api/v1/se
 A further request-path audit found that `POST /api/v1/academy/courses/catalog/seed` previously required only an ordinary principal session while setting the session-level `allow_shared_resource_seed` capability. Although the operation only materialized the known starter catalogue, this allowed any authenticated learner to trigger global shared-catalogue writes. The route now requires the strong master credential through the same validator used by platform account administration. The narrowly scoped session capability is always removed in a `finally` block, including when catalogue materialization raises. Regression coverage verifies ordinary learner access is denied and master-authorized seeding remains idempotent.
 
 This closes the request authorization gap for this specific shared-catalogue operation; it does not close the broader raw SQL/system-session audit or the remaining P0 acceptance journeys.
+
+
+## Intelligence Hub persistence and context isolation
+
+Intelligence Hub persistence now applies recursive credential-key rejection to all new Resource writes in its shared helper and to in-place graph-node, graph-edge and memory-metadata updates. Regression coverage rejects provider API keys/client secrets in graph metadata and project-artifact metadata. A two-principal API test verifies that the unified context endpoint returns only the caller's memories, project resources, conversations and workflows. This adds coverage for the composed Intelligence surface; it does not establish that every P0 ecosystem acceptance journey is complete.
