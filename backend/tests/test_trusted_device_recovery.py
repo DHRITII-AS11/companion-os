@@ -3,6 +3,8 @@ import base64
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+import pytest
+from pydantic import ValidationError
 from fastapi.testclient import TestClient
 
 from app.config import settings
@@ -10,7 +12,7 @@ from app.db import SessionLocal
 from app.main import app
 from app.models import AccountCredential, TrustedDevice, UserIdentity
 from app.security import issue_principal_token
-from app.trusted_device_routes import password_hash
+from app.trusted_device_routes import RegisterBody, LoginBody, ResetBody, password_hash, password_check
 
 
 def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monkeypatch):
@@ -152,3 +154,22 @@ def test_identity_login_rate_limit_is_enforced_before_account_lookup(monkeypatch
             "password": "incorrect-password",
         })
     assert response.status_code == 429
+
+
+@pytest.mark.parametrize("password", ["abcde", "123456789012345"])
+def test_identity_password_policy_accepts_five_to_fifteen_characters(password):
+    RegisterBody(name="Test User", phone_number="+911234567890", password=password)
+    LoginBody(companion_id="COS-ABCDEF123456", password=password)
+    ResetBody(reset_token="R" * 40, new_password=password)
+    encoded = password_hash(password)
+    assert password_check(password, encoded)
+
+
+@pytest.mark.parametrize("password", ["abcd", "1234567890123456"])
+def test_identity_password_policy_rejects_outside_five_to_fifteen_characters(password):
+    with pytest.raises(ValidationError):
+        RegisterBody(name="Test User", phone_number="+911234567890", password=password)
+    with pytest.raises(ValidationError):
+        LoginBody(companion_id="COS-ABCDEF123456", password=password)
+    with pytest.raises(ValidationError):
+        ResetBody(reset_token="R" * 40, new_password=password)
