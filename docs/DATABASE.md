@@ -86,3 +86,18 @@ python -m pytest -q tests/test_nullable_ownership.py tests/test_schema_migration
 ```
 
 CI runs the audit against SQLite and PostgreSQL. Any unreviewed nullable owner column, unapproved ownerless resource type, missing database check constraint or incorrect security-audit foreign-key action fails the gate.
+
+
+## PostgreSQL row-level security evaluation (DB-06)
+
+The PostgreSQL RLS proof-of-concept is in `backend/tests/test_postgres_rls_evaluation.py`. It creates an isolated table and a separate `NOBYPASSRLS`, non-owner role, then proves:
+
+- Tenant reads see only the active principal's rows plus explicitly shared catalogue rows.
+- Cross-principal updates/deletes affect zero rows.
+- Insert and update policies reject foreign ownership and tenant attempts to create ownerless shared rows.
+- Missing principal context fails closed for private rows while shared catalogue reads remain available.
+- Policies read a transaction-local `app.principal_id` setting, avoiding principal leakage through pooled connections.
+
+**Deployment decision: RLS is evaluated, not yet enabled on production application tables.** The current application startup applies Alembic migrations and serves requests through the same `DATABASE_URL`. If that credential owns the tables, PostgreSQL's table-owner RLS bypass makes ordinary `ENABLE ROW LEVEL SECURITY` ineffective; `FORCE ROW LEVEL SECURITY` would also block migration and privileged maintenance operations unless those run under a distinct owner/BYPASSRLS role. Enabling policies without separating those roles would create a misleading security boundary or break startup/maintenance.
+
+Before production rollout, introduce a dedicated non-owner `NOBYPASSRLS` runtime role, a separate migration-owner credential, and an explicit audited maintenance role. The runtime session hook must set `app.principal_id` with transaction-local `set_config(..., true)` before tenant SQL. Only then should RLS be enabled and forced on every private table, with a reviewed policy for shared catalogue reads. CI runs the isolated RLS proof-of-concept against PostgreSQL 16; it does not claim that production RLS is active.
