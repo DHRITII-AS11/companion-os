@@ -274,7 +274,14 @@ def update_plan_step(plan_id: int, step_id: str, body: AgentPlanStepPatch, db: S
         raise HTTPException(403, "Tool is no longer permitted for this specialist")
     step.update({"arguments": body.arguments, "status": "proposed", "error": None})
     payload.update({"steps": steps, "last_error": None, "updated_at": _now()})
-    row.payload = payload; row.status = "proposed"; db.commit(); db.refresh(row)
+    changed = db.execute(update(Resource).where(
+        Resource.id == plan_id, Resource.resource_type == "agent_plan",
+        Resource.status.in_(["proposed", "blocked"])
+    ).values(payload=payload, status="proposed").execution_options(synchronize_session=False))
+    if changed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Plan state changed while the checkpoint was being edited; reload and retry")
+    db.commit(); db.expire(row); db.refresh(row)
     return _plan_view(row)
 
 
@@ -381,9 +388,14 @@ def recover_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
         running.update({"status": "failed", "error": "Execution lease expired; inspect possible side effects before retrying.", "failed_at": _now()})
     payload.update({"steps": steps, "last_error": "Execution lease expired. No automatic replay was performed; review the checkpoint before retrying.", "recovered_at": _now(), "updated_at": _now()})
     payload.pop("execution_started_at", None)
-    row.payload = payload
-    row.status = "blocked"
-    db.commit(); db.refresh(row)
+    changed = db.execute(update(Resource).where(
+        Resource.id == plan_id, Resource.resource_type == "agent_plan",
+        Resource.status == "running"
+    ).values(payload=payload, status="blocked").execution_options(synchronize_session=False))
+    if changed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Plan state changed during recovery; reload its current checkpoint")
+    db.commit(); db.expire(row); db.refresh(row)
     return _plan_view(row)
 
 
@@ -394,7 +406,15 @@ def cancel_plan(plan_id: int, db: Session = Depends(get_db), _=Depends(require_l
         raise HTTPException(404, "Agent plan not found")
     if row.status not in {"proposed", "blocked"}:
         raise HTTPException(409, "Only proposed or blocked plans can be cancelled")
-    row.status = "cancelled"; row.payload = {**row.payload, "updated_at": _now()}; db.commit(); db.refresh(row)
+    payload = {**row.payload, "updated_at": _now()}
+    changed = db.execute(update(Resource).where(
+        Resource.id == plan_id, Resource.resource_type == "agent_plan",
+        Resource.status.in_(["proposed", "blocked"])
+    ).values(status="cancelled", payload=payload).execution_options(synchronize_session=False))
+    if changed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Plan state changed before cancellation; reload its current state")
+    db.commit(); db.expire(row); db.refresh(row)
     return _plan_view(row)
 
 
