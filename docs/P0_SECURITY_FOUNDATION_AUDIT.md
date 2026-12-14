@@ -22,7 +22,7 @@
 | SEC-P0-01 | High | ORM filters do not protect arbitrary raw SQL, Core table statements, direct engine connections or code that opens a system session without an explicit principal. Existing reviewed raw SQL examples include readiness probes and aggregate health checks; a repository-wide exhaustive scan is still required. | Static scan plus route-by-route review of all SQL/Core/engine access; tests proving tenant context for every private data path. |
 | SEC-P0-02 | High | Several internal `SessionLocal()` paths deliberately bypass request dependencies. They appear to be reviewer, scheduler, media worker, rate limiter, startup seed and test-only paths. | Each call site must have an explicit trust-boundary classification and negative tests; no generic unscoped internal helper should be exposed to feature code. |
 | SEC-P0-03 | Medium | Provisioning previously committed the identity before Academy/workspace bootstrap. | Closed in feature branch: atomic provisioning and rollback regression test passed in GitHub Actions run 49302208806. |
-| SEC-P0-04 | Medium | Current in-process scheduler is not a distributed worker/lease system. Multiple app instances can process due notifications concurrently. | Preserve single-instance production constraint or add database-backed claiming/leases and concurrency tests before horizontal scaling. |
+| SEC-P0-04 | Medium | Concurrent scheduler instances and rolling startup could duplicate notification delivery or incorrectly recover active media renders. | Notification delivery already uses conditional database compare-and-swap claims and a stale-worker regression test. Media recovery now uses a six-hour persisted start-time lease and leaves recent/malformed jobs untouched; added a regression test for a still-active render. Remaining long-running distributed jobs still need an external durable worker/lease service before horizontal scale-out. |
 | SEC-P0-05 | Medium | Generic owner assignment and ORM filters do not guarantee a new domain model is automatically included in the scoped entity registry. | Registry guard passed in GitHub Actions run 49302208806. Keep the guard mandatory for future model changes. |
 | SEC-P0-06 | Medium | Reviewer access uses a static ID allowlist. This is an explicit authorization boundary, but it has no role lifecycle/administrative audit workflow. | Document operational rotation and test empty/malformed allowlists; introduce managed roles only if product scope requires it. |
 
@@ -53,7 +53,7 @@ No application feature code was found using a dynamic raw SQL string or arbitrar
 
 ## P0 completion blockers
 
-- SEC-P0-01, SEC-P0-02, SEC-P0-04 and SEC-P0-06 remain open or require further operational closure.
+- SEC-P0-01, SEC-P0-02 and SEC-P0-06 remain open or require further operational closure. SEC-P0-04 has been hardened for the current single-user, in-app notification/media scope; a general distributed worker platform remains deferred.
 - SEC-P0-03 is closed in the feature branch; SEC-P0-05 is verified by CI.
 - The raw SQL/Core/engine inventory is a targeted source-level review, not a formal exhaustive static-analysis proof.
 - GitHub Actions run `49302208806` completed successfully for both backend and frontend jobs. Backend compile, Docker sandbox isolation, scanned-PDF OCR, backend tests, SQLite migration suite and PostgreSQL migration integration all passed; frontend UX contract, browser acceptance/accessibility tests and production build all passed.
@@ -69,3 +69,8 @@ Do not report P0 complete until all blockers are closed with repeatable evidence
 - GitHub Actions run: `49302208806` — backend and frontend jobs both completed with `success`.
 - Additional reviewer negative-path regression covers review queue, evidence file download and review submission for a principal not present in the reviewer allowlist.
 - The run validates the feature-branch CI suite; it does not establish production deployment, external provider credentials, distributed scheduler safety, independent penetration testing or P0 ecosystem completion.
+
+
+## Media-worker recovery hardening
+
+A startup recovery path previously marked every running media job failed, which could interrupt a render still active on another application instance during a rolling deployment. Recovery now requires a valid persisted `started_at` older than six hours; recent jobs and legacy jobs without a valid timestamp are left untouched for manual inspection. Regression coverage now checks stale jobs are recovered per principal while a recent active job remains running. The in-app notification scheduler independently uses conditional database claims, with stale-worker concurrency coverage in `backend/tests/test_phases_11_14.py`.
