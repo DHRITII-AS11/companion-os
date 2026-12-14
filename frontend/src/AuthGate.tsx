@@ -11,7 +11,7 @@ class AuthRequestError extends Error {
 }
 
 async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
-  if (!API_BASE_URL) throw new Error(API_BASE_URL_ERROR);
+  if (import.meta.env.PROD && !API_BASE_URL) throw new Error(API_BASE_URL_ERROR);
   const headers = new Headers({ Accept: "application/json" });
   if (body !== undefined) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -57,7 +57,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    if (!API_BASE_URL) { setError(`${API_BASE_URL_ERROR} Your saved session has been preserved.`); return; }
+    if (import.meta.env.PROD && !API_BASE_URL) { setError(`${API_BASE_URL_ERROR} Your saved session has been preserved.`); return; }
     const saved = localStorage.getItem(TOKEN_KEY);
     if (!saved) return;
     request<Session>("/api/v1/auth/me", saved)
