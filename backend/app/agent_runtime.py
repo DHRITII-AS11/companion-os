@@ -286,6 +286,27 @@ def update_plan_step(plan_id: int, step_id: str, body: AgentPlanStepPatch, db: S
     return _plan_view(row)
 
 
+def _cas_plan_checkpoint(db: Session, row: Resource, payload: dict[str, Any], status: str) -> bool:
+    """Commit one checkpoint only if this worker still owns the current plan version.
+
+    Local tool writes and their audit row share this transaction with the checkpoint,
+    so a worker whose lease was recovered cannot commit a late side effect.
+    """
+    changed = db.execute(update(Resource).where(
+        Resource.id == row.id,
+        Resource.resource_type == "agent_plan",
+        Resource.status == "running",
+        Resource.updated_at == row.updated_at,
+    ).values(status=status, payload=payload).execution_options(synchronize_session=False))
+    if changed.rowcount != 1:
+        db.rollback()
+        return False
+    db.commit()
+    db.expire(row)
+    db.refresh(row)
+    return True
+
+
 @router.post("/plans/{plan_id}/execute")
 def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get_db), _=Depends(require_local_access)):
     row = db.get(Resource, plan_id)
@@ -301,16 +322,16 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
         raise HTTPException(409, "This plan already has an active execution; use recovery only after its lease expires")
     if row.status not in {"proposed", "blocked"}:
         raise HTTPException(409, f"Plan cannot execute from state: {row.status}")
+
     payload = dict(row.payload)
-    steps = list(payload.get("steps", []))
     payload["last_error"] = None
     payload["execution_started_at"] = _now()
     payload["updated_at"] = _now()
-    # Compare-and-swap claim: concurrent requests cannot both start the same plan.
     claim = db.execute(update(Resource).where(
-        Resource.id == plan_id, Resource.resource_type == "agent_plan",
+        Resource.id == plan_id,
+        Resource.resource_type == "agent_plan",
         Resource.status.in_(["proposed", "blocked"]),
-        Resource.updated_at == row.updated_at
+        Resource.updated_at == row.updated_at,
     ).values(status="running", payload=payload).execution_options(synchronize_session=False))
     if claim.rowcount != 1:
         db.rollback()
@@ -318,45 +339,89 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
     db.commit()
     db.expire(row)
     db.refresh(row)
-    payload = dict(row.payload)
-    steps = list(payload.get("steps", []))
-    index = 0
-    while index < len(steps):
+
+    while True:
+        payload = dict(row.payload)
+        steps = list(payload.get("steps", []))
+        index = next((i for i, item in enumerate(steps) if item.get("status") != "completed"), None)
+        if index is None:
+            payload["last_error"] = None
+            payload.pop("execution_started_at", None)
+            payload["updated_at"] = _now()
+            changed = _cas_plan_checkpoint(db, row, payload, "completed")
+            if not changed:
+                raise HTTPException(409, "Execution lease changed before finalization; reload the current plan")
+            return _plan_view(row)
+
         step = steps[index]
-        if step.get("status") == "completed":
-            index += 1
-            continue
         if step.get("tool") not in TOOL_PERMISSIONS.get(payload.get("agent_key"), set()):
             step.update({"status": "failed", "error": "Tool permission changed after proposal."})
-            payload["last_error"] = step["error"]; payload["steps"] = steps; payload.pop("execution_started_at", None); row.payload = payload; row.status = "blocked"; db.commit()
+            payload["steps"] = steps
+            payload["last_error"] = step["error"]
+            payload.pop("execution_started_at", None)
+            payload["updated_at"] = _now()
+            if not _cas_plan_checkpoint(db, row, payload, "blocked"):
+                raise HTTPException(409, "Execution lease changed while validating a tool; reload the current plan")
             return _plan_view(row)
-        step["status"] = "running"; step["attempts"] = int(step.get("attempts", 0)) + 1
-        payload["steps"] = steps; payload["updated_at"] = _now(); row.payload = payload; db.commit()
+
+        step["status"] = "running"
+        step["attempts"] = int(step.get("attempts", 0)) + 1
+        payload["steps"] = steps
+        payload["updated_at"] = _now()
+        if not _cas_plan_checkpoint(db, row, payload, "running"):
+            raise HTTPException(409, "Execution lease changed before this step started; reload the current plan")
+
         try:
             result = _execute(db, step["tool"], step.get("arguments", {}))
-            audit = Resource(resource_type="agent_tool_execution", title=f"{payload['agent_key']}: {step['tool']}", status="completed",
-                             payload={"agent_key": payload["agent_key"], "tool": step["tool"],
-                                      "permission": "read" if step["tool"] in READ_TOOLS else "write",
-                                      "result_id": result.get("id"), "plan_id": row.id, "step_id": step["step_id"], "executed_at": _now()})
-            db.add(audit); db.flush()
-            step.update({"status": "completed", "result": result, "audit_id": audit.id, "completed_at": _now(), "error": None})
-            payload["steps"] = steps; payload["updated_at"] = _now(); row.payload = payload; db.commit()
-            index += 1
+            audit = Resource(
+                resource_type="agent_tool_execution",
+                title=f"{payload['agent_key']}: {step['tool']}",
+                status="completed",
+                payload={
+                    "agent_key": payload["agent_key"],
+                    "tool": step["tool"],
+                    "permission": "read" if step["tool"] in READ_TOOLS else "write",
+                    "result_id": result.get("id"),
+                    "plan_id": row.id,
+                    "step_id": step["step_id"],
+                    "executed_at": _now(),
+                },
+            )
+            db.add(audit)
+            db.flush()
+            step.update({
+                "status": "completed",
+                "result": result,
+                "audit_id": audit.id,
+                "completed_at": _now(),
+                "error": None,
+            })
+            payload["steps"] = steps
+            payload["updated_at"] = _now()
+            if not _cas_plan_checkpoint(db, row, payload, "running"):
+                # Roll back the local tool write and audit together with the stale checkpoint.
+                raise HTTPException(409, "Execution lease changed while committing a step; its local write was rolled back")
+        except HTTPException:
+            db.rollback()
+            raise
         except Exception as exc:
             db.rollback()
             row = db.get(Resource, plan_id)
-            payload = dict(row.payload); steps = list(payload.get("steps", [])); step = steps[index]
-            step.update({"status": "failed", "error": type(exc).__name__, "failed_at": _now()})
-            payload["steps"] = steps; payload["last_error"] = f"Step {index + 1} failed ({type(exc).__name__}); completed checkpoints were retained."
-            payload.pop("execution_started_at", None); payload["updated_at"] = _now(); row.payload = payload; row.status = "blocked"; db.commit()
+            if not row or row.status != "running":
+                raise HTTPException(409, "Execution lease changed after a step error; reload the current plan")
+            payload = dict(row.payload)
+            steps = list(payload.get("steps", []))
+            failed_step = next((item for item in steps if item.get("step_id") == step["step_id"]), None)
+            if failed_step is None:
+                raise HTTPException(409, "The failed checkpoint no longer exists; reload the current plan")
+            failed_step.update({"status": "failed", "error": type(exc).__name__, "failed_at": _now()})
+            payload["steps"] = steps
+            payload["last_error"] = f"Step {index + 1} failed ({type(exc).__name__}); completed checkpoints were retained."
+            payload.pop("execution_started_at", None)
+            payload["updated_at"] = _now()
+            if not _cas_plan_checkpoint(db, row, payload, "blocked"):
+                raise HTTPException(409, "Execution lease changed while recording the failure; reload the current plan")
             return _plan_view(row)
-        payload = dict(row.payload)
-        steps = list(payload.get("steps", []))
-    payload = dict(row.payload); payload["last_error"] = None; payload.pop("execution_started_at", None); payload["updated_at"] = _now()
-    row.payload = payload
-    row.status = "completed" if all(step.get("status") == "completed" for step in payload.get("steps", [])) else "blocked"
-    db.commit(); db.refresh(row)
-    return _plan_view(row)
 
 
 @router.post("/plans/{plan_id}/recover")
