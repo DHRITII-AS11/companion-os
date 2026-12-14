@@ -18,7 +18,7 @@ command -v pg_restore >/dev/null 2>&1 || { echo "pg_restore is required" >&2; ex
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required" >&2; exit 1; }
 test -s "$BACKUP_FILE"
 checksum="${BACKUP_FILE}.sha256"
-[[ -s "$checksum" ]] || { echo "Checksum sidecar is required; create backups with scripts/backup-postgres.sh" >&2; exit 1; }
+[[ -s "$checksum" ]] || { echo "checksum sidecar is required; create backups with scripts/backup-postgres.sh" >&2; exit 1; }
 (cd "$(dirname "$BACKUP_FILE")" && sha256sum --check "$(basename "$checksum")")
 pg_restore --list "$BACKUP_FILE" >/dev/null
 
