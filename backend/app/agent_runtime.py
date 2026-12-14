@@ -276,7 +276,8 @@ def update_plan_step(plan_id: int, step_id: str, body: AgentPlanStepPatch, db: S
     payload.update({"steps": steps, "last_error": None, "updated_at": _now()})
     changed = db.execute(update(Resource).where(
         Resource.id == plan_id, Resource.resource_type == "agent_plan",
-        Resource.status.in_(["proposed", "blocked"])
+        Resource.status.in_(["proposed", "blocked"]),
+        Resource.updated_at == row.updated_at
     ).values(payload=payload, status="proposed").execution_options(synchronize_session=False))
     if changed.rowcount != 1:
         db.rollback()
@@ -308,7 +309,8 @@ def execute_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
     # Compare-and-swap claim: concurrent requests cannot both start the same plan.
     claim = db.execute(update(Resource).where(
         Resource.id == plan_id, Resource.resource_type == "agent_plan",
-        Resource.status.in_(["proposed", "blocked"])
+        Resource.status.in_(["proposed", "blocked"]),
+        Resource.updated_at == row.updated_at
     ).values(status="running", payload=payload).execution_options(synchronize_session=False))
     if claim.rowcount != 1:
         db.rollback()
@@ -390,7 +392,8 @@ def recover_plan(plan_id: int, body: AgentPlanExecute, db: Session = Depends(get
     payload.pop("execution_started_at", None)
     changed = db.execute(update(Resource).where(
         Resource.id == plan_id, Resource.resource_type == "agent_plan",
-        Resource.status == "running"
+        Resource.status == "running",
+        Resource.updated_at == row.updated_at
     ).values(payload=payload, status="blocked").execution_options(synchronize_session=False))
     if changed.rowcount != 1:
         db.rollback()
@@ -409,7 +412,8 @@ def cancel_plan(plan_id: int, db: Session = Depends(get_db), _=Depends(require_l
     payload = {**row.payload, "updated_at": _now()}
     changed = db.execute(update(Resource).where(
         Resource.id == plan_id, Resource.resource_type == "agent_plan",
-        Resource.status.in_(["proposed", "blocked"])
+        Resource.status.in_(["proposed", "blocked"]),
+        Resource.updated_at == row.updated_at
     ).values(status="cancelled", payload=payload).execution_options(synchronize_session=False))
     if changed.rowcount != 1:
         db.rollback()
