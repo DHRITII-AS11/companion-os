@@ -1,4 +1,5 @@
-const API = (import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+export const API_BASE_URL = (configuredApiBase || (import.meta.env.DEV ? "http://127.0.0.1:8000" : "")).replace(/\/$/, "");
 const REQUEST_TIMEOUT_MS = 25_000;
 
 export class ApiError extends Error {
@@ -25,6 +26,7 @@ function errorMessage(detail: unknown, status: number): string {
 
 /** Central transport for JSON, multipart and binary API operations. */
 async function response(path: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
+  if (!API_BASE_URL) throw new Error("VITE_API_BASE_URL is not configured for this production build. Set it to the HTTPS Companion OS API origin and rebuild.");
   const token = localStorage.getItem("companion_api_token");
   const controller = new AbortController();
   const safeTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : REQUEST_TIMEOUT_MS;
@@ -48,7 +50,7 @@ async function response(path: string, init: RequestInit = {}, timeoutMs = REQUES
   }
 
   try {
-    const result = await fetch(`${API}${path.startsWith("/") ? path : `/${path}`}`, {
+    const result = await fetch(`${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`, {
       ...init, headers, signal: controller.signal,
     });
     if (!result.ok) {
