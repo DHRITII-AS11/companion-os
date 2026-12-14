@@ -261,6 +261,13 @@ def test_stale_agent_worker_cannot_commit_checkpoint_or_local_side_effect():
         winner_row.status = "blocked"
         winner_session.commit()
 
+        stale_session.add(Resource(
+            resource_type="workspace",
+            title="Stale worker side effect",
+            status="active",
+            payload={"description": "Must roll back with the stale checkpoint."},
+        ))
+        stale_session.flush()
         stale_payload = {
             **stale_row.payload,
             "steps": [{
