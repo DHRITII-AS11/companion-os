@@ -246,8 +246,12 @@ def test_database_rejects_orphan_owner_rows_for_every_private_table(migration_da
         "INSERT INTO notifications (owner_id, event_key, category, title, message, status, scheduled_at, created_at, updated_at) VALUES ('missing-principal', 'orphan-event', 'reminder', 'orphan', 'orphan', 'scheduled', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
         "INSERT INTO security_audit_events (owner_id, request_id, method, route, status_code, client_fingerprint, created_at) VALUES ('missing-principal', 'orphan-request', 'GET', '/test', 200, 'fingerprint', CURRENT_TIMESTAMP)",
     ]
-    for statement in invalid_inserts:
-        with pytest.raises(IntegrityError):
-            with engine.begin() as connection:
-                connection.execute(text(statement))
+    with engine.connect() as connection:
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            connection.commit()
+        for statement in invalid_inserts:
+            with pytest.raises(IntegrityError):
+                with connection.begin():
+                    connection.execute(text(statement))
 
