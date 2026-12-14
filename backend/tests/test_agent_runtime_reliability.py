@@ -238,6 +238,7 @@ def test_agent_plans_memory_and_workspace_tools_are_principal_scoped(monkeypatch
 
 
 def test_stale_agent_worker_cannot_commit_checkpoint_or_local_side_effect():
+    from sqlalchemy import update
     from app.agent_runtime import _cas_plan_checkpoint
 
     with SessionLocal() as seed:
@@ -256,14 +257,19 @@ def test_stale_agent_worker_cannot_commit_checkpoint_or_local_side_effect():
         plan_id = row.id
 
     stale_session = SessionLocal()
-    winner_session = SessionLocal()
+    stale_session.expire_on_commit = False
     try:
         stale_row = stale_session.get(Resource, plan_id)
-        winner_row = winner_session.get(Resource, plan_id)
-        winner_payload = {**winner_row.payload, "last_error": "Recovered by another worker"}
-        winner_row.payload = winner_payload
-        winner_row.status = "blocked"
-        winner_session.commit()
+        stale_updated_at = stale_row.updated_at
+        winner_payload = {**stale_row.payload, "last_error": "Recovered by another worker"}
+        stale_session.execute(
+            update(Resource)
+            .where(Resource.id == plan_id)
+            .values(status="blocked", payload=winner_payload)
+            .execution_options(synchronize_session=False)
+        )
+        stale_session.commit()
+        stale_row.updated_at = stale_updated_at
 
         stale_session.add(Resource(
             resource_type="workspace",
@@ -283,7 +289,6 @@ def test_stale_agent_worker_cannot_commit_checkpoint_or_local_side_effect():
         assert _cas_plan_checkpoint(stale_session, stale_row, stale_payload, "running") is False
     finally:
         stale_session.close()
-        winner_session.close()
 
     with SessionLocal() as verify:
         current = verify.get(Resource, plan_id)
