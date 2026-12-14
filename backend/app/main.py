@@ -1023,32 +1023,37 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
                 ))
 
     elif refund_row and event_type == "refund.failed" and refund_id:
-        if refund_request is not None and refund_request.status != "processed":
-            refund_request.provider_refund_id = refund_request.provider_refund_id or refund_id
-            refund_request.provider_status = "failed"
-            refund_request.status = "failed"
-        refund_records = list(refund_row.payload.get("refunds", []))
-        found = False
-        for index, item in enumerate(refund_records):
-            if item.get("refund_id") == refund_id or (
-                refund_request is not None and item.get("idempotency_key") == refund_request.idempotency_key
-            ):
-                refund_records[index] = {**item, "refund_id": refund_id, "status": "failed"}
-                found = True
-                break
-        if not found:
-            refund_records.append({
-                "refund_id": refund_id,
-                "idempotency_key": refund_request.idempotency_key if refund_request else None,
-                "amount": int(refund_entity.get("amount", 0) or 0),
-                "status": "failed",
-            })
-        refund_row.payload = {
-            **refund_row.payload,
-            "refunds": refund_records,
-            "last_refund_status": "failed",
-            "last_refund_id": refund_id,
-        }
+        already_processed = (
+            (refund_request is not None and refund_request.status == "processed")
+            or refund_id in refund_row.payload.get("processed_refund_ids", [])
+        )
+        if not already_processed:
+            if refund_request is not None:
+                refund_request.provider_refund_id = refund_request.provider_refund_id or refund_id
+                refund_request.provider_status = "failed"
+                refund_request.status = "failed"
+            refund_records = list(refund_row.payload.get("refunds", []))
+            found = False
+            for index, item in enumerate(refund_records):
+                if item.get("refund_id") == refund_id or (
+                    refund_request is not None and item.get("idempotency_key") == refund_request.idempotency_key
+                ):
+                    refund_records[index] = {**item, "refund_id": refund_id, "status": "failed"}
+                    found = True
+                    break
+            if not found:
+                refund_records.append({
+                    "refund_id": refund_id,
+                    "idempotency_key": refund_request.idempotency_key if refund_request else None,
+                    "amount": int(refund_entity.get("amount", 0) or 0),
+                    "status": "failed",
+                })
+            refund_row.payload = {
+                **refund_row.payload,
+                "refunds": refund_records,
+                "last_refund_status": "failed",
+                "last_refund_id": refund_id,
+            }
 
     db.add(PaymentWebhookEvent(
         event_id=event_id,
