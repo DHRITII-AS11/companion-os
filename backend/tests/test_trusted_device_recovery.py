@@ -254,3 +254,47 @@ def test_emergency_recovery_reviewer_requires_dedicated_secret(monkeypatch):
     with TestClient(app) as client:
         response = client.get("/api/v1/identity/emergency-recovery/reviewer/cases")
     assert response.status_code == 403
+
+
+def test_single_use_recovery_code_resets_password_and_rotates_both_codes(monkeypatch):
+    from app import trusted_device_routes
+    import secrets
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "T" * 48)
+    owner_id = "recovery-code-owner"
+    old_code = "COS-RC-" + secrets.token_urlsafe(24)
+    old_emergency = "EAC-" + secrets.token_urlsafe(24)
+    with SessionLocal() as db:
+        db.add(UserIdentity(id=owner_id, handle="cos-recoverycode1", display_name="Recovery Code Owner"))
+        db.flush()
+        db.add(AccountCredential(
+            owner_id=owner_id, password_hash=password_hash("OldPass1"),
+            phone_number="+911234567890", phone_verified=False,
+            recovery_code_hash=trusted_device_routes.digest(old_code),
+            emergency_access_code_hash=trusted_device_routes.digest(old_emergency),
+        ))
+        db.commit()
+
+    with TestClient(app) as client:
+        reset = client.post("/api/v1/identity/recovery/code/reset", json={
+            "companion_id": "COS-RECOVERYCODE1", "recovery_code": old_code,
+            "new_password": "NewPass2",
+        })
+        assert reset.status_code == 200, reset.text
+        payload = reset.json()
+        assert payload["sessions_revoked"] is True
+        assert payload["recovery_code"] != old_code
+        assert payload["emergency_access_code"] != old_emergency
+
+        replay = client.post("/api/v1/identity/recovery/code/reset", json={
+            "companion_id": "COS-RECOVERYCODE1", "recovery_code": old_code,
+            "new_password": "OtherPass3",
+        })
+        assert replay.status_code == 401
+
+        login = client.post("/api/v1/identity/login", json={
+            "companion_id": "COS-RECOVERYCODE1", "password": "NewPass2",
+        })
+        assert login.status_code == 200
