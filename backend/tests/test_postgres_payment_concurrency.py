@@ -142,3 +142,72 @@ def test_concurrent_same_idempotency_key_creates_one_reservation(pg_refund_sessi
             assert requests[0].amount_minor == 2500
     finally:
         _cleanup(session_factory, owner_id, payment_resource_id)
+
+
+def test_concurrent_capture_webhooks_post_one_ledger_entry(pg_refund_session_factory, monkeypatch):
+    import asyncio
+    import hashlib
+    import hmac
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+    from sqlalchemy import func
+    from app.config import settings
+    from app.models import BusinessLedgerEntry, PaymentWebhookEvent
+    import app.main as main_module
+
+    session_factory = pg_refund_session_factory
+    owner_id, order_id, payment_resource_id = _seed_payment(session_factory)
+    payment_id = "pay_" + order_id[len("order_"):]
+    monkeypatch.setattr(settings, "razorpay_webhook_secret", "db07-webhook-secret")
+
+    def invoke(event_id: str):
+        body = json.dumps({
+            "event": "payment.captured",
+            "payload": {"payment": {"entity": {
+                "id": payment_id, "order_id": order_id, "status": "captured",
+                "amount": 10000, "currency": "INR",
+            }}},
+        }).encode()
+        signature = hmac.new(b"db07-webhook-secret", body, hashlib.sha256).hexdigest()
+
+        class FakeRequest:
+            headers = {
+                "X-Razorpay-Signature": signature,
+                "X-Razorpay-Event-Id": event_id,
+            }
+
+            async def body(self):
+                return body
+
+        with session_factory() as db:
+            db.info["principal_id"] = owner_id
+            return asyncio.run(main_module.razorpay_webhook(FakeRequest(), db))
+
+    event_a = "evt_db07_a_" + uuid.uuid4().hex[:12]
+    event_b = "evt_db07_b_" + uuid.uuid4().hex[:12]
+    duplicate_event = "evt_db07_same_" + uuid.uuid4().hex[:12]
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            distinct_results = list(executor.map(invoke, (event_a, event_b)))
+        assert all(result["accepted"] for result in distinct_results)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            duplicate_results = list(executor.map(invoke, (duplicate_event, duplicate_event)))
+        assert sum(bool(result["idempotent"]) for result in duplicate_results) == 1
+
+        with session_factory() as db:
+            ledger_count = db.scalar(select(func.count()).select_from(BusinessLedgerEntry).where(
+                BusinessLedgerEntry.owner_id == owner_id,
+                BusinessLedgerEntry.source == "razorpay",
+                BusinessLedgerEntry.external_ref == payment_id,
+            ))
+            event_count = db.scalar(select(func.count()).select_from(PaymentWebhookEvent).where(
+                PaymentWebhookEvent.payment_id == payment_id,
+            ))
+        assert ledger_count == 1
+        assert event_count == 3
+    finally:
+        with session_factory() as db:
+            db.execute(delete(BusinessLedgerEntry).where(BusinessLedgerEntry.owner_id == owner_id))
+            db.execute(delete(PaymentWebhookEvent).where(PaymentWebhookEvent.payment_id == payment_id))
+            db.commit()
+        _cleanup(session_factory, owner_id, payment_resource_id)
