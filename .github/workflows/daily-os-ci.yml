@@ -108,6 +108,11 @@ jobs:
           DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
           TEST_POSTGRES_CONCURRENCY_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
         run: python -m pytest -q -rs tests/test_postgres_concurrency.py
+      - name: Run PostgreSQL RLS policy evaluation
+        env:
+          DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+          TEST_POSTGRES_RLS_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+        run: python -m pytest -q -rs tests/test_postgres_rls_evaluation.py
       - name: Validate operational shell scripts
         run: bash -n ../scripts/backup-postgres.sh ../scripts/restore-postgres.sh ../scripts/prune-postgres-backups.sh ../scripts/test-postgres-backup-restore.sh ../scripts/test-backup-retention.sh
       - name: Verify backup retention safety
