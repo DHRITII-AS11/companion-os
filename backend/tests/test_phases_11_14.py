@@ -400,3 +400,64 @@ def test_growth_insights_exposes_descriptive_trend_without_predictive_forecast()
         assert payload["trend"] in {"improving", "declining", "steady"}
         assert len(payload["activity"]) == 14
         assert "forecast" not in payload
+
+
+
+def test_daily_os_export_is_scoped_and_respects_consent(monkeypatch):
+    from app.config import settings
+    from app.models import UserIdentity
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "E" * 48)
+    suffix = uuid.uuid4().hex[:12]
+    alpha_id, beta_id = "export-alpha-" + suffix, "export-beta-" + suffix
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id=alpha_id, handle=alpha_id, display_name="Export Alpha"),
+            UserIdentity(id=beta_id, handle=beta_id, display_name="Export Beta"),
+        ])
+        db.commit()
+        db.add_all([
+            Resource(owner_id=alpha_id, resource_type="learner_profile", title="Alpha profile",
+                status="active", payload={"configured": True, "display_name": "Export Alpha"}),
+            Resource(owner_id=alpha_id, resource_type="learner_goal", title="Alpha goal",
+                status="active", payload={"priority": "high"}),
+            Resource(owner_id=beta_id, resource_type="learner_profile", title="Beta profile",
+                status="active", payload={"configured": True, "display_name": "Export Beta"}),
+            ActivityConsent(owner_id=alpha_id, analytics_enabled=True, retention_days=90, policy_version="test"),
+            ActivityConsent(owner_id=beta_id, analytics_enabled=True, retention_days=90, policy_version="test"),
+            ActivityEvent(owner_id=alpha_id, source="academy", activity_type="lesson",
+                action="alpha-export-event", outcome="completed", skill_tags=["alpha"],
+                occurred_at=now, idempotency_key="alpha-export-" + suffix),
+            ActivityEvent(owner_id=beta_id, source="academy", activity_type="lesson",
+                action="beta-export-event", outcome="completed", skill_tags=["beta"],
+                occurred_at=now, idempotency_key="beta-export-" + suffix),
+        ])
+        db.commit()
+
+    from app.security import issue_principal_token
+    alpha_token, beta_token = issue_principal_token(alpha_id), issue_principal_token(beta_id)
+    with TestClient(app) as client:
+        alpha = client.get("/api/v1/daily-os/export",
+            headers={"Authorization": "Bearer " + alpha_token})
+        beta = client.get("/api/v1/daily-os/export",
+            headers={"Authorization": "Bearer " + beta_token})
+        assert alpha.status_code == beta.status_code == 200
+        assert alpha.json()["profile"]["display_name"] == "Export Alpha"
+        assert [goal["title"] for goal in alpha.json()["goals"]] == ["Alpha goal"]
+        assert [event["action"] for event in alpha.json()["activity"]] == ["alpha-export-event"]
+        assert [event["action"] for event in beta.json()["activity"]] == ["beta-export-event"]
+        assert alpha.json()["activity_included"] is True
+        assert "full account" in alpha.json()["limitations"][0]
+
+        revoked = client.put("/api/v1/daily-os/consent",
+            headers={"Authorization": "Bearer " + alpha_token},
+            json={"analytics_enabled": False, "retention_days": 90, "policy_version": "test"})
+        assert revoked.status_code == 200
+        disabled_export = client.get("/api/v1/daily-os/export",
+            headers={"Authorization": "Bearer " + alpha_token}).json()
+        assert disabled_export["activity"] == []
+        assert disabled_export["activity_included"] is False
+        assert disabled_export["goals"][0]["title"] == "Alpha goal"
