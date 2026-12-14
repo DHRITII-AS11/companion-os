@@ -34,7 +34,7 @@ test -s "$backup" && test -s "$backup.sha256"
 [[ "$(stat -c '%a' "$backup.sha256")" == "600" ]]
 
 # Existing backups are never silently overwritten.
-if PGDATABASE="$source_db" BACKUP_FILE="$backup" bash scripts/backup-postgres.sh; then
+if PGDATABASE="$source_db" BACKUP_FILE="$backup" bash "$SCRIPT_DIR/backup-postgres.sh"; then
   echo "Expected backup collision to fail" >&2
   exit 1
 fi
@@ -45,7 +45,7 @@ if PGDATABASE="$restore_db" BACKUP_FILE="$backup" CONFIRM_RESTORE=YES bash "$SCR
   exit 1
 fi
 
-PGDATABASE="$restore_db" BACKUP_FILE="$backup" CONFIRM_RESTORE="$restore_db" bash scripts/restore-postgres.sh
+PGDATABASE="$restore_db" BACKUP_FILE="$backup" CONFIRM_RESTORE="$restore_db" bash "$SCRIPT_DIR/restore-postgres.sh"
 restored="$(PGDATABASE="$restore_db" psql --no-password -At -v ON_ERROR_STOP=1 -c "SELECT id || ':' || payload FROM backup_roundtrip")"
 [[ "$restored" == "7:verified restore payload" ]]
 
@@ -53,7 +53,7 @@ restored="$(PGDATABASE="$restore_db" psql --no-password -At -v ON_ERROR_STOP=1 -
 cp "$backup" "$tmp_dir/corrupt.dump"
 cp "$backup.sha256" "$tmp_dir/corrupt.dump.sha256"
 printf 'tamper' >> "$tmp_dir/corrupt.dump"
-if PGDATABASE="$restore_db" BACKUP_FILE="$tmp_dir/corrupt.dump" CONFIRM_RESTORE="$restore_db" bash scripts/restore-postgres.sh; then
+if PGDATABASE="$restore_db" BACKUP_FILE="$tmp_dir/corrupt.dump" CONFIRM_RESTORE="$restore_db" bash "$SCRIPT_DIR/restore-postgres.sh"; then
   echo "Expected checksum validation to reject a modified backup" >&2
   exit 1
 fi
