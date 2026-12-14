@@ -1,11 +1,10 @@
-const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
-const apiBaseCandidate = configuredApiBase || (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim() || "";
 function isHttpsApiBase(value: string): boolean {
   try { const parsed = new URL(value); return parsed.protocol === "https:" && Boolean(parsed.host); }
   catch { return false; }
 }
-export const API_BASE_URL = apiBaseCandidate && (!import.meta.env.PROD || isHttpsApiBase(apiBaseCandidate))
-  ? apiBaseCandidate.replace(/\/$/, "")
+export const API_BASE_URL = configuredApiBase && (!import.meta.env.PROD || isHttpsApiBase(configuredApiBase))
+  ? configuredApiBase.replace(/\/$/, "")
   : "";
 export const API_BASE_URL_ERROR = "VITE_API_BASE_URL must be configured as an absolute HTTPS API origin for production builds. Set it and rebuild.";
 const REQUEST_TIMEOUT_MS = 25_000;
@@ -34,7 +33,7 @@ function errorMessage(detail: unknown, status: number): string {
 
 /** Central transport for JSON, multipart and binary API operations. */
 async function response(path: string, init: RequestInit = {}, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
-  if (!API_BASE_URL) throw new Error(API_BASE_URL_ERROR);
+  if (import.meta.env.PROD && !API_BASE_URL) throw new Error(API_BASE_URL_ERROR);
   const token = localStorage.getItem("companion_api_token");
   const controller = new AbortController();
   const safeTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : REQUEST_TIMEOUT_MS;
