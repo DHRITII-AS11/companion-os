@@ -59,7 +59,6 @@ def cylinder_between(name, start, end, radius, mat, vertices=16):
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     obj.data.materials.append(mat)
     bevel = obj.modifiers.new("Soft edges", "BEVEL"); bevel.width = radius * 0.22; bevel.segments = 3
-    obj.modifiers.new("Weighted normals", "WEIGHTED_NORMAL")
     return obj
 
 
@@ -268,7 +267,7 @@ def animate_idle(rig, mouth):
     left_arm = rig.pose.bones.get("upper_arm.L")
     right_arm = rig.pose.bones.get("upper_arm.R")
     for frame, angle in ((1, 0.0), (20, 0.035), (40, 0.0)):
-        rig.frame_set(frame)
+        bpy.context.scene.frame_set(frame)
         head.rotation_mode = "XYZ"; head.rotation_euler[1] = angle; head.keyframe_insert(data_path="rotation_euler", frame=frame)
         left_arm.rotation_mode = "XYZ"; left_arm.rotation_euler[1] = math.sin(frame / 40 * math.pi * 2) * .035; left_arm.keyframe_insert(data_path="rotation_euler", frame=frame)
         right_arm.rotation_mode = "XYZ"; right_arm.rotation_euler[1] = -math.sin(frame / 40 * math.pi * 2) * .035; right_arm.keyframe_insert(data_path="rotation_euler", frame=frame)
