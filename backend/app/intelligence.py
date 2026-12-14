@@ -15,7 +15,7 @@ from app.models import Resource
 
 
 FEEDS = [
-    {"name": "GitHub Blog", "url": "https://github.blog/feed/", "hosts": {"github.blog", "github.com"}},
+    {"name": "GitHub Blog", "url": "https://blog.github.com/feed/", "hosts": {"blog.github.com", "github.blog", "github.com"}},
     {"name": "Python Insider", "url": "https://blog.python.org/feeds/posts/default?alt=rss", "hosts": {"blog.python.org", "python.org"}},
     {"name": "Mozilla Hacks", "url": "https://hacks.mozilla.org/feed/", "hosts": {"hacks.mozilla.org"}},
     {"name": "Microsoft DevBlogs", "url": "https://devblogs.microsoft.com/feed/", "hosts": {"devblogs.microsoft.com"}},
