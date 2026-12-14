@@ -116,3 +116,28 @@ def test_principal_provisioning_rolls_back_identity_when_academy_seed_fails(monk
     with SessionLocal() as db:
         assert db.scalar(select(UserIdentity).where(UserIdentity.handle == "atomic-provision-failure")) is None
         assert db.scalars(select(Resource).where(Resource.owner_id == "atomic-failed-principal-id")).all() == []
+
+
+def test_master_principal_administration_lists_accounts_and_revokes_disabled_sessions(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    master = {"Authorization": f"Bearer {'M' * 48}"}
+    with TestClient(app) as admin:
+        created = admin.post("/api/v1/auth/principals", headers=master, json={
+            "handle": "admin-managed-learner", "display_name": "Managed Learner",
+        })
+        assert created.status_code == 201
+        token = created.json()["access_token"]
+        listed = admin.get("/api/v1/auth/principals", headers=master)
+        assert listed.status_code == 200
+        account = next(row for row in listed.json() if row["handle"] == "admin-managed-learner")
+        assert account["is_active"] is True
+        disabled = admin.patch("/api/v1/auth/principals/admin-managed-learner/status",
+                               headers=master, json={"is_active": False})
+        assert disabled.status_code == 200 and disabled.json()["sessions_revoked"] is True
+        assert admin.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+        enabled = admin.patch("/api/v1/auth/principals/admin-managed-learner/status",
+                              headers=master, json={"is_active": True})
+        assert enabled.status_code == 200 and enabled.json()["token_version"] > account["token_version"]
+        protected = admin.patch("/api/v1/auth/principals/local/status", headers=master, json={"is_active": False})
+        assert protected.status_code == 409
