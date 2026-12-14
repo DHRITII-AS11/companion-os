@@ -1,14 +1,21 @@
 """Persistent resources, conversations, memories and workflow execution records."""
 from datetime import datetime, timezone
-from sqlalchemy import BigInteger, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from app.db import Base
+from app.db import Base, SHARED_RESOURCE_TYPES
 
 def utc_now(): return datetime.now(timezone.utc)
 
 class Resource(Base):
     __tablename__ = "resources"
-    __table_args__ = (Index("ix_resource_type_updated", "resource_type", "updated_at"), Index("ix_resources_owner_type", "owner_id", "resource_type"))
+    __table_args__ = (
+        Index("ix_resource_type_updated", "resource_type", "updated_at"),
+        Index("ix_resources_owner_type", "owner_id", "resource_type"),
+        CheckConstraint(
+            "owner_id IS NOT NULL OR resource_type IN (" + ", ".join(f"'{kind}'" for kind in SHARED_RESOURCE_TYPES) + ")",
+            name="ck_resources_null_owner_shared_type",
+        ),
+    )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     owner_id: Mapped[str | None] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT", name="fk_resources_owner_identity"), nullable=True, index=True)
     resource_type: Mapped[str] = mapped_column(String(48), index=True)
