@@ -67,7 +67,7 @@ def test_fresh_database_upgrade_and_downgrade_round_trip(migration_database):
                 "SELECT tablename FROM pg_tables WHERE schemaname='public'"
             )).scalars()
         )
-    assert {"daily_activity_events", "daily_activity_consent", "daily_activity_consent_history", "user_identities", "business_ledger_entries", "notifications", "security_audit_events", "rate_limit_buckets"} <= tables
+    assert {"daily_activity_events", "daily_activity_consent", "daily_activity_consent_history", "user_identities", "business_ledger_entries", "notifications", "security_audit_events", "rate_limit_buckets", "payment_refund_requests"} <= tables
     with engine.connect() as connection:
         if connection.dialect.name == "sqlite":
             identity_columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(user_identities)").all()}
@@ -224,7 +224,7 @@ def test_all_private_owner_tables_have_identity_foreign_keys_and_idempotency_con
         "resources", "conversations", "memories", "workflows",
         "daily_activity_events", "daily_activity_consent",
         "daily_activity_consent_history", "business_ledger_entries",
-        "notifications", "security_audit_events",
+        "notifications", "security_audit_events", "payment_refund_requests",
     }
     with engine.connect() as connection:
         inspector = __import__("sqlalchemy").inspect(connection)
@@ -247,11 +247,12 @@ def test_all_private_owner_tables_have_identity_foreign_keys_and_idempotency_con
                 tuple(constraint.get("column_names") or ())
                 for constraint in inspector.get_unique_constraints(table)
             }
-            for table in ("daily_activity_events", "business_ledger_entries", "notifications")
+            for table in ("daily_activity_events", "business_ledger_entries", "notifications", "payment_refund_requests")
         }
         assert ("owner_id", "idempotency_key") in unique_constraints["daily_activity_events"]
         assert ("owner_id", "source", "external_ref") in unique_constraints["business_ledger_entries"]
         assert ("owner_id", "event_key") in unique_constraints["notifications"]
+        assert ("owner_id", "idempotency_key") in unique_constraints["payment_refund_requests"]
 
 def test_database_rejects_orphan_owner_rows_for_every_private_table(migration_database):
     from sqlalchemy.exc import IntegrityError
