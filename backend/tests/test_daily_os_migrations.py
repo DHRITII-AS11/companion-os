@@ -194,3 +194,38 @@ def test_user_ownership_migration_backfills_legacy_rows_to_local_and_adds_constr
             "WHERE table_name='daily_activity_events' AND constraint_type='FOREIGN KEY'"
         )).scalars().all()
         assert event_fks
+
+def test_all_private_owner_tables_have_identity_foreign_keys_and_idempotency_constraints(migration_database):
+    """The database, not only request middleware, must reject orphan tenant records."""
+    config, engine = migration_database
+    command.upgrade(config, "head")
+    expected = {
+        "resources", "conversations", "memories", "workflows",
+        "daily_activity_events", "daily_activity_consent",
+        "daily_activity_consent_history", "business_ledger_entries",
+        "notifications", "security_audit_events",
+    }
+    with engine.connect() as connection:
+        inspector = __import__("sqlalchemy").inspect(connection)
+        for table in expected:
+            owner_fk = next((
+                fk for fk in inspector.get_foreign_keys(table)
+                if fk.get("constrained_columns") == ["owner_id"]
+                and fk.get("referred_table") == "user_identities"
+                and fk.get("referred_columns") == ["id"]
+            ), None)
+            assert owner_fk is not None, f"{table}.owner_id must reference user_identities.id"
+            expected_delete = "SET NULL" if table == "security_audit_events" else "RESTRICT"
+            assert (owner_fk.get("options") or {}).get("ondelete", "").upper() == expected_delete
+
+        unique_constraints = {
+            table: {
+                tuple(constraint.get("column_names") or ())
+                for constraint in inspector.get_unique_constraints(table)
+            }
+            for table in ("daily_activity_events", "business_ledger_entries", "notifications")
+        }
+        assert ("owner_id", "idempotency_key") in unique_constraints["daily_activity_events"]
+        assert ("owner_id", "source", "external_ref") in unique_constraints["business_ledger_entries"]
+        assert ("owner_id", "event_key") in unique_constraints["notifications"]
+
