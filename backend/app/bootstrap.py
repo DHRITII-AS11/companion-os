@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.models import Resource
 
 
-def seed_personal_workspace(db: Session, owner_id: str) -> Resource:
+def seed_personal_workspace(db: Session, owner_id: str, *, commit: bool = True) -> Resource:
     """Ensure each principal has a private workspace; adopt only legacy local data."""
     row = db.scalar(
         select(Resource)
@@ -36,5 +36,6 @@ def seed_personal_workspace(db: Session, owner_id: str) -> Resource:
             payload={"template": "engineering", "sections": ["Today", "Learning", "Projects", "Career", "Creator"]},
         )
         db.add(row)
-    db.commit()
+    if commit:
+        db.commit()
     return row
