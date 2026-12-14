@@ -388,3 +388,15 @@ def test_stage5_business_analytics_and_notifications_are_principal_scoped(monkey
         assert beta_analytics["evidence"]["event_count"] == 1
         assert alpha_analytics["skill_evidence"][0]["skill"] == "alpha-skill"
         assert beta_analytics["skill_evidence"][0]["skill"] == "beta-skill"
+
+
+
+def test_growth_insights_exposes_descriptive_trend_without_predictive_forecast():
+    with TestClient(app) as client:
+        response = client.get("/api/v1/analytics/growth")
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["window_days"] == 14
+        assert payload["trend"] in {"improving", "declining", "steady"}
+        assert len(payload["activity"]) == 14
+        assert "forecast" not in payload
