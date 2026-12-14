@@ -217,7 +217,7 @@ def recovery_approve(body:RecoveryApproveBody,db:Session=Depends(get_db),princip
         PasswordRecoveryChallenge.consumed_at.is_(None),
         PasswordRecoveryChallenge.expires_at > now(),
     ).values(status="approved", approved_device_id=device.device_id,
-             consumed_at=now(), encrypted_reset_authorization=ciphertext))
+             consumed_at=now(), encrypted_reset_authorization=ciphertext).execution_options(synchronize_session=False))
     if claimed.rowcount != 1:
         db.rollback()
         raise HTTPException(410,"Recovery challenge has already been approved or expired")
@@ -237,7 +237,7 @@ def reset_password(body:ResetBody,db:Session=Depends(get_db)):
         PasswordResetGrant.id == grant.id,
         PasswordResetGrant.consumed_at.is_(None),
         PasswordResetGrant.expires_at > now(),
-    ).values(consumed_at=now()))
+    ).values(consumed_at=now()).execution_options(synchronize_session=False))
     if claimed.rowcount != 1:
         db.rollback()
         raise HTTPException(410,"Reset authorization expired or already used")
