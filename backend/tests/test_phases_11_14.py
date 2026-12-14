@@ -307,6 +307,7 @@ def test_scheduler_delivery_claim_is_safe_against_stale_workers():
 
 
 def test_stage5_business_analytics_and_notifications_are_principal_scoped(monkeypatch):
+    from sqlalchemy import select
     from app.config import settings
     from app.models import ActivityConsent, UserIdentity
 
