@@ -17,6 +17,10 @@ def _seed_two_tenants():
         db.add_all([
             UserIdentity(id="sql-alpha", handle="sql-alpha", display_name="SQL Alpha"),
             UserIdentity(id="sql-beta", handle="sql-beta", display_name="SQL Beta"),
+        ])
+        db.commit()
+    with SessionLocal() as db:
+        db.add_all([
             Resource(owner_id="sql-alpha", resource_type="private_note", title="alpha row", payload={}),
             Resource(owner_id="sql-beta", resource_type="private_note", title="beta row", payload={}),
         ])
