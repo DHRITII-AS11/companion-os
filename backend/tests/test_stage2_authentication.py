@@ -442,3 +442,41 @@ def test_child_inserts_cannot_reference_another_principals_parent():
         with pytest.raises(PermissionError, match="active principal's workflows"):
             db.commit()
         db.rollback()
+
+
+def test_intelligence_context_isolated_across_principals(monkeypatch):
+    from app.models import Conversation, Resource, Workflow
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    _seed_principals()
+    with SessionLocal() as db:
+        db.add_all([
+            Resource(owner_id="stage-alpha", resource_type="project", title="Alpha private project", payload={}),
+            Resource(owner_id="stage-beta", resource_type="project", title="Beta private project", payload={}),
+            Conversation(owner_id="stage-alpha", title="Alpha private conversation"),
+            Conversation(owner_id="stage-beta", title="Beta private conversation"),
+            Workflow(owner_id="stage-alpha", title="Alpha private workflow", objective="Alpha only"),
+            Workflow(owner_id="stage-beta", title="Beta private workflow", objective="Beta only"),
+        ])
+        db.commit()
+
+    alpha = {"Authorization": f"Bearer {issue_principal_token('stage-alpha')}"}
+    beta = {"Authorization": f"Bearer {issue_principal_token('stage-beta')}"}
+    with TestClient(app) as client:
+        alpha_context = client.get("/api/v1/intelligence/context", headers=alpha)
+        beta_context = client.get("/api/v1/intelligence/context", headers=beta)
+        assert alpha_context.status_code == beta_context.status_code == 200
+        for context, own, foreign in [
+            (alpha_context.json(), "Alpha", "Beta"),
+            (beta_context.json(), "Beta", "Alpha"),
+        ]:
+            assert any(item["content"] == f"{own}-only memory" for item in context["memories"])
+            assert all(item["content"] != f"{foreign}-only memory" for item in context["memories"])
+            assert any(item["title"] == f"{own} private project" for item in context["work_items"])
+            assert all(item["title"] != f"{foreign} private project" for item in context["work_items"])
+            assert any(item["title"] == f"{own} private conversation" for item in context["recent_conversations"])
+            assert all(item["title"] != f"{foreign} private conversation" for item in context["recent_conversations"])
+            assert any(item["title"] == f"{own} private workflow" for item in context["recent_workflows"])
+            assert all(item["title"] != f"{foreign} private workflow" for item in context["recent_workflows"])
