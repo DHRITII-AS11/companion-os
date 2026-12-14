@@ -208,6 +208,9 @@ def test_all_private_owner_tables_have_identity_foreign_keys_and_idempotency_con
     with engine.connect() as connection:
         inspector = __import__("sqlalchemy").inspect(connection)
         for table in expected:
+            owner_column = next(column for column in inspector.get_columns(table) if column["name"] == "owner_id")
+            if table in {"conversations", "memories", "workflows"}:
+                assert owner_column["nullable"] is False, f"{table}.owner_id must be NOT NULL"
             owner_fk = next((
                 fk for fk in inspector.get_foreign_keys(table)
                 if fk.get("constrained_columns") == ["owner_id"]
@@ -235,6 +238,9 @@ def test_database_rejects_orphan_owner_rows_for_every_private_table(migration_da
     config, engine = migration_database
     command.upgrade(config, "head")
     invalid_inserts = [
+        "INSERT INTO conversations (owner_id, title, created_at, updated_at) VALUES (NULL, 'ownerless', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO memories (owner_id, category, content, importance, tags, created_at) VALUES (NULL, 'note', 'ownerless', 3, '[]', CURRENT_TIMESTAMP)",
+        "INSERT INTO workflows (owner_id, title, objective, status, plan, result, created_at) VALUES (NULL, 'ownerless', 'test', 'queued', '[]', '{}', CURRENT_TIMESTAMP)",
         "INSERT INTO resources (owner_id, resource_type, title, status, payload, created_at, updated_at) VALUES ('missing-principal', 'private_note', 'orphan', 'active', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
         "INSERT INTO conversations (owner_id, title, created_at, updated_at) VALUES ('missing-principal', 'orphan', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
         "INSERT INTO memories (owner_id, category, content, importance, tags, created_at) VALUES ('missing-principal', 'note', 'orphan', 3, '[]', CURRENT_TIMESTAMP)",
