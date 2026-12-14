@@ -92,8 +92,10 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
     }
 
     class Visitor(ast.NodeVisitor):
-        def __init__(self, path):
+        def __init__(self, path, text_aliases, sqlalchemy_module_aliases):
             self.path = path
+            self.text_aliases = text_aliases
+            self.sqlalchemy_module_aliases = sqlalchemy_module_aliases
             self.function = None
 
         def visit_FunctionDef(self, node):
@@ -111,8 +113,15 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
         def visit_Call(self, node):
             func = node.func
             relative = str(self.path.relative_to(APP_ROOT))
-            if isinstance(func, ast.Name) and func.id == "text":
-                violations.append(f"{relative}:{node.lineno}: sqlalchemy.text()")
+            if isinstance(func, ast.Name) and func.id in self.text_aliases:
+                violations.append(f"{relative}:{node.lineno}: sqlalchemy.text() via {func.id}")
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "text"
+                and isinstance(func.value, ast.Name)
+                and func.value.id in self.sqlalchemy_module_aliases
+            ):
+                violations.append(f"{relative}:{node.lineno}: sqlalchemy module text()")
             if isinstance(func, ast.Attribute) and func.attr == "exec_driver_sql":
                 if relative != "security_ops.py" or self.function != "readiness_status":
                     violations.append(f"{relative}:{node.lineno}: unapproved exec_driver_sql")
@@ -128,6 +137,20 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
             self.generic_visit(node)
 
     for path in APP_ROOT.rglob("*.py"):
-        Visitor(path).visit(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        text_aliases = {"text"}
+        sqlalchemy_module_aliases = {"sqlalchemy"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module in {
+                "sqlalchemy", "sqlalchemy.sql", "sqlalchemy.sql.expression"
+            }:
+                text_aliases.update(
+                    alias.asname or alias.name for alias in node.names if alias.name == "text"
+                )
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "sqlalchemy":
+                        sqlalchemy_module_aliases.add(alias.asname or "sqlalchemy")
+        Visitor(path, text_aliases, sqlalchemy_module_aliases).visit(tree)
 
     assert not violations, "Unreviewed database escape hatch(s): " + "; ".join(violations)
