@@ -307,13 +307,17 @@ class MainActivity : FragmentActivity() {
                 }
             }
         )
+        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            // Android 9–10 cannot combine device credentials with a CryptoObject prompt.
+            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+        }
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle("Authenticate locally; your private key never leaves this device.")
-            .setAllowedAuthenticators(
-                androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            )
+            .setAllowedAuthenticators(authenticators)
             .build()
         prompt.authenticate(info, BiometricPrompt.CryptoObject(signature))
     }
