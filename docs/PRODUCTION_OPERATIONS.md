@@ -13,23 +13,64 @@
 - `GET /ready` checks database connectivity and exact Alembic head alignment. Route traffic only when it returns HTTP 200.
 - The production rate limiter uses the database so counters are shared across application workers. If the database is unavailable, protected requests fail closed with HTTP 503.
 
-## PostgreSQL backup
+## PostgreSQL backup and recovery
 
-The scripts in `scripts/` use the standard PostgreSQL client utilities and require `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, and a protected `PGPASSFILE` (or another secure libpq authentication method). Never put a database password in the script or command line.
+The scripts in `scripts/` use the standard PostgreSQL client utilities. Provide `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE`, plus a protected `PGPASSFILE` (or another secure libpq authentication method). Do not put database passwords in scripts, command-line arguments, repository files or logs.
 
 Create a custom-format backup:
 
 ```sh
-bash scripts/backup-postgres.sh
+BACKUP_FILE=/secure/backup/location/companion-os.dump bash scripts/backup-postgres.sh
 ```
 
-Restore is destructive to matching objects and requires an explicit confirmation:
+The backup script:
+- writes to a temporary file and atomically publishes the dump and SHA-256 sidecar only after `pg_dump` succeeds;
+- refuses to overwrite an existing dump or checksum unless `BACKUP_OVERWRITE=YES` is explicitly set;
+- uses restrictive file permissions (`0600`) and a private umask;
+- emits a checksum that restore verifies before touching the target database.
+
+Restore is destructive to matching objects. Set `PGDATABASE` to the exact isolated target database name and repeat that exact name in `CONFIRM_RESTORE`:
 
 ```sh
-CONFIRM_RESTORE=YES BACKUP_FILE=/secure/path/companion-os.dump bash scripts/restore-postgres.sh
+PGDATABASE=companion_restore_drill \\\
+CONFIRM_RESTORE=companion_restore_drill \\\
+BACKUP_FILE=/secure/backup/location/companion-os.dump \\\
+bash scripts/restore-postgres.sh
 ```
 
-Store backups outside the application host, encrypt them at rest, restrict access, define retention and test restoration on an isolated database. A backup file existing is not proof that it is restorable.
+The restore script rejects PostgreSQL template/maintenance databases, requires a valid checksum sidecar and readable custom-format archive, and uses `pg_restore --single-transaction` so a failed restore does not leave a partially applied set of objects.
+
+### Required recovery drill
+
+Run the automated real-PostgreSQL round-trip test from the repository root against a disposable PostgreSQL instance:
+
+```sh
+bash scripts/test-postgres-backup-restore.sh
+```
+
+It creates uniquely named temporary source/target databases and verifies backup permissions, overwrite protection, explicit restore confirmation, data round-trip, checksum-tamper rejection and preservation of target data after a rejected restore. It drops only the databases it created. CI runs this drill against its PostgreSQL service.
+
+Keep production backups off-host, encrypted at rest, access-controlled and governed by a documented retention policy. Schedule and retain periodic restore drills in the actual deployment environment. CI verifies the scripts and recovery behavior against disposable PostgreSQL; it does not verify that a production backup destination, encryption key, retention schedule or hosted database credentials are correctly configured.
+
+
+### Backup retention
+
+The pruning script operates only on `companion-os-*.dump` files directly inside a dedicated, non-symlink backup directory. It is a dry run by default:
+
+```sh
+BACKUP_DIR=/secure/backup/location BACKUP_RETENTION_DAYS=30 \\\
+bash scripts/prune-postgres-backups.sh
+```
+
+Review the listed candidates, then explicitly authorize deletion of expired dump/checksum pairs:
+
+```sh
+BACKUP_DIR=/secure/backup/location BACKUP_RETENTION_DAYS=30 \\\
+APPLY_PRUNE=YES CONFIRM_PRUNE=DELETE_OLDER_THAN_30_DAYS \\\
+bash scripts/prune-postgres-backups.sh
+```
+
+The script accepts retention periods from 1 to 3650 days and preserves newer files. Run it from a trusted scheduler only after configuring and testing the backup destination; keep retention aligned with the service's recovery-point and legal requirements.
 
 ## Incident response
 

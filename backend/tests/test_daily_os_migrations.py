@@ -16,6 +16,21 @@ from app.config import settings
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
 
+def _permit_legacy_ownerless_resource_rows(connection):
+    """Model a pre-DB-05 database while exercising historical backfill migrations."""
+    if connection.dialect.name == "sqlite":
+        connection.exec_driver_sql("PRAGMA ignore_check_constraints=ON")
+    else:
+        connection.exec_driver_sql(
+            "ALTER TABLE resources DROP CONSTRAINT IF EXISTS ck_resources_null_owner_shared_type"
+        )
+
+
+def _restore_legacy_resource_checks(connection):
+    if connection.dialect.name == "sqlite":
+        connection.exec_driver_sql("PRAGMA ignore_check_constraints=OFF")
+
+
 @pytest.fixture
 def migration_database(tmp_path, monkeypatch):
     url = os.getenv("TEST_MIGRATION_DATABASE_URL")
@@ -52,7 +67,7 @@ def test_fresh_database_upgrade_and_downgrade_round_trip(migration_database):
                 "SELECT tablename FROM pg_tables WHERE schemaname='public'"
             )).scalars()
         )
-    assert {"daily_activity_events", "daily_activity_consent", "daily_activity_consent_history", "user_identities", "business_ledger_entries", "notifications", "security_audit_events", "rate_limit_buckets"} <= tables
+    assert {"daily_activity_events", "daily_activity_consent", "daily_activity_consent_history", "user_identities", "business_ledger_entries", "notifications", "security_audit_events", "rate_limit_buckets", "payment_refund_requests"} <= tables
     with engine.connect() as connection:
         if connection.dialect.name == "sqlite":
             identity_columns = {row[1] for row in connection.exec_driver_sql("PRAGMA table_info(user_identities)").all()}
@@ -67,6 +82,7 @@ def test_populated_legacy_database_backfills_events_once(migration_database):
     config, engine = migration_database
     command.upgrade(config, "0001_initial_schema")
     with engine.begin() as connection:
+        _permit_legacy_ownerless_resource_rows(connection)
         connection.execute(text(
             "INSERT INTO resources (resource_type, title, status, payload, created_at, updated_at) "
             "VALUES (:kind, :title, :status, :payload, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
@@ -78,6 +94,7 @@ def test_populated_legacy_database_backfills_events_once(migration_database):
                        '"outcome":"completed","skill_tags":["python"],'
                        '"occurred_at":"2026-01-01T12:00:00+00:00"}',
         })
+        _restore_legacy_resource_checks(connection)
     command.upgrade(config, "head")
     with engine.connect() as connection:
         count = connection.execute(text("SELECT COUNT(*) FROM daily_activity_events")).scalar_one()
@@ -101,6 +118,7 @@ def test_partial_normalized_store_still_backfills_every_legacy_row(migration_dat
     # Simulate an adopted normalized table from before principal ownership existed.
     id_type = "SERIAL" if engine.dialect.name == "postgresql" else "INTEGER"
     with engine.begin() as connection:
+        _permit_legacy_ownerless_resource_rows(connection)
         connection.exec_driver_sql(
             "CREATE TABLE daily_activity_events ("
             f"id {id_type} PRIMARY KEY, source VARCHAR(48) NOT NULL, "
@@ -131,6 +149,7 @@ def test_partial_normalized_store_still_backfills_every_legacy_row(migration_dat
                        '"occurred_at":"2026-01-01T12:00:00+00:00"}',
         })
 
+        _restore_legacy_resource_checks(connection)
     command.upgrade(config, "head")
     with engine.connect() as connection:
         rows = connection.execute(text(
@@ -156,6 +175,7 @@ def test_user_ownership_migration_backfills_legacy_rows_to_local_and_adds_constr
     config, engine = migration_database
     command.upgrade(config, "0004_user_identity_registry")
     with engine.begin() as connection:
+        _permit_legacy_ownerless_resource_rows(connection)
         connection.execute(text(
             "INSERT INTO resources (resource_type, title, status, payload, created_at, updated_at) "
             "VALUES ('learner_profile', 'legacy profile', 'active', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
@@ -173,6 +193,7 @@ def test_user_ownership_migration_backfills_legacy_rows_to_local_and_adds_constr
             "(source, activity_type, action, outcome, skill_tags, difficulty, idempotency_key, occurred_at, recorded_at, schema_version) "
             "VALUES ('quiz', 'quiz', 'legacy-owner', 'passed', '[]', 'unknown', 'legacy-key', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)"
         ))
+        _restore_legacy_resource_checks(connection)
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert connection.execute(text(
@@ -194,3 +215,72 @@ def test_user_ownership_migration_backfills_legacy_rows_to_local_and_adds_constr
             "WHERE table_name='daily_activity_events' AND constraint_type='FOREIGN KEY'"
         )).scalars().all()
         assert event_fks
+
+def test_all_private_owner_tables_have_identity_foreign_keys_and_idempotency_constraints(migration_database):
+    """The database, not only request middleware, must reject orphan tenant records."""
+    config, engine = migration_database
+    command.upgrade(config, "head")
+    expected = {
+        "resources", "conversations", "memories", "workflows",
+        "daily_activity_events", "daily_activity_consent",
+        "daily_activity_consent_history", "business_ledger_entries",
+        "notifications", "security_audit_events", "payment_refund_requests",
+    }
+    with engine.connect() as connection:
+        inspector = __import__("sqlalchemy").inspect(connection)
+        for table in expected:
+            owner_column = next(column for column in inspector.get_columns(table) if column["name"] == "owner_id")
+            if table in {"conversations", "memories", "workflows"}:
+                assert owner_column["nullable"] is False, f"{table}.owner_id must be NOT NULL"
+            owner_fk = next((
+                fk for fk in inspector.get_foreign_keys(table)
+                if fk.get("constrained_columns") == ["owner_id"]
+                and fk.get("referred_table") == "user_identities"
+                and fk.get("referred_columns") == ["id"]
+            ), None)
+            assert owner_fk is not None, f"{table}.owner_id must reference user_identities.id"
+            expected_delete = "SET NULL" if table == "security_audit_events" else "RESTRICT"
+            assert (owner_fk.get("options") or {}).get("ondelete", "").upper() == expected_delete
+
+        unique_constraints = {
+            table: {
+                tuple(constraint.get("column_names") or ())
+                for constraint in inspector.get_unique_constraints(table)
+            }
+            for table in ("daily_activity_events", "business_ledger_entries", "notifications", "payment_refund_requests")
+        }
+        assert ("owner_id", "idempotency_key") in unique_constraints["daily_activity_events"]
+        assert ("owner_id", "source", "external_ref") in unique_constraints["business_ledger_entries"]
+        assert ("owner_id", "event_key") in unique_constraints["notifications"]
+        assert ("owner_id", "idempotency_key") in unique_constraints["payment_refund_requests"]
+
+def test_database_rejects_orphan_owner_rows_for_every_private_table(migration_database):
+    from sqlalchemy.exc import IntegrityError
+
+    config, engine = migration_database
+    command.upgrade(config, "head")
+    invalid_inserts = [
+        "INSERT INTO conversations (owner_id, title, created_at, updated_at) VALUES (NULL, 'ownerless', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO memories (owner_id, category, content, importance, tags, created_at) VALUES (NULL, 'note', 'ownerless', 3, '[]', CURRENT_TIMESTAMP)",
+        "INSERT INTO workflows (owner_id, title, objective, status, plan, result, created_at) VALUES (NULL, 'ownerless', 'test', 'queued', '[]', '{}', CURRENT_TIMESTAMP)",
+        "INSERT INTO resources (owner_id, resource_type, title, status, payload, created_at, updated_at) VALUES ('missing-principal', 'private_note', 'orphan', 'active', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO conversations (owner_id, title, created_at, updated_at) VALUES ('missing-principal', 'orphan', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO memories (owner_id, category, content, importance, tags, created_at) VALUES ('missing-principal', 'note', 'orphan', 3, '[]', CURRENT_TIMESTAMP)",
+        "INSERT INTO workflows (owner_id, title, objective, status, plan, result, created_at) VALUES ('missing-principal', 'orphan', 'test', 'queued', '[]', '{}', CURRENT_TIMESTAMP)",
+        "INSERT INTO daily_activity_events (owner_id, source, activity_type, action, outcome, skill_tags, difficulty, occurred_at, recorded_at, schema_version) VALUES ('missing-principal', 'test', 'test', 'orphan', 'failed', '[]', 'unknown', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)",
+        "INSERT INTO daily_activity_consent (id, owner_id, analytics_enabled, retention_days, policy_version, updated_at) VALUES (91, 'missing-principal', FALSE, 90, 'test', CURRENT_TIMESTAMP)",
+        "INSERT INTO daily_activity_consent_history (owner_id, analytics_enabled, retention_days, policy_version, changed_at) VALUES ('missing-principal', FALSE, 90, 'test', CURRENT_TIMESTAMP)",
+        "INSERT INTO business_ledger_entries (owner_id, entry_type, amount_minor, currency, category, description, source, occurred_at, created_at) VALUES ('missing-principal', 'income', 100, 'INR', 'test', 'orphan', 'test', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO notifications (owner_id, event_key, category, title, message, status, scheduled_at, created_at, updated_at) VALUES ('missing-principal', 'orphan-event', 'reminder', 'orphan', 'orphan', 'scheduled', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO security_audit_events (owner_id, request_id, method, route, status_code, client_fingerprint, created_at) VALUES ('missing-principal', 'orphan-request', 'GET', '/test', 200, 'fingerprint', CURRENT_TIMESTAMP)",
+        "INSERT INTO payment_refund_requests (owner_id, payment_resource_id, payment_id, idempotency_key, amount_minor, status, created_at, updated_at) VALUES ('missing-principal', 1, 'pay_orphan', 'orphan-refund-request-0001', 100, 'requested', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+    ]
+    with engine.connect() as connection:
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+            connection.commit()
+        for statement in invalid_inserts:
+            with pytest.raises(IntegrityError):
+                with connection.begin():
+                    connection.execute(text(statement))
+

@@ -1,5 +1,6 @@
 """Persistent, tenant-scoped proactive notifications and scheduled in-app reminders."""
 from datetime import datetime, timedelta, timezone
+import hashlib
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
@@ -53,7 +54,10 @@ def list_notifications(unread_only: bool = False, limit: int = Query(default=100
 def schedule_notification(body: NotificationSchedule, db: Session = Depends(get_db),
                           principal=Depends(require_local_access)):
     owner_id = principal["user_id"]
-    event_key = f"api:{body.idempotency_key}"
+    # Idempotency keys are scoped to the authenticated owner. A globally unique
+    # client key must never let one principal collide with or probe another's row.
+    owner_namespace = hashlib.sha256(owner_id.encode("utf-8")).hexdigest()[:24]
+    event_key = f"api:{owner_namespace}:{body.idempotency_key}"
     row = db.scalar(select(Notification).where(Notification.event_key == event_key))
     if row:
         return {**view(row), "idempotent": True}

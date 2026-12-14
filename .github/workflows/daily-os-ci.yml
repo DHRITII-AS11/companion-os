@@ -47,12 +47,24 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact tested revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA" || {
+            echo "::error::Checked out $ACTUAL_SHA but expected exact source head $EXPECTED_SHA"
+            exit 1
+          }
+          echo "Verified exact source revision: $ACTUAL_SHA"
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
@@ -62,14 +74,80 @@ jobs:
         run: python -m pip install --upgrade pip && pip install -r requirements-lock.txt
       - name: Compile backend
         run: python -m compileall -q app
+      - name: Run SQL and session security audit
+        env:
+          DATABASE_URL: sqlite:///./ci_test.db
+          SCHEDULER_ENABLED: "false"
+        run: python -m pytest -q tests/test_session_sql_security.py tests/test_resource_principal_isolation.py
+      - name: Run SQLite Alembic migration and schema-drift suite
+        env:
+          DATABASE_URL: sqlite:///./ci_test.db
+          SCHEDULER_ENABLED: "false"
+        run: python -m pytest -q -rs tests/test_daily_os_migrations.py tests/test_schema_drift.py
+      - name: Run nullable ownership audit (SQLite)
+        env:
+          DATABASE_URL: sqlite:///./ci_test.db
+          SCHEDULER_ENABLED: "false"
+        run: |
+          python -m pytest -q -rs tests/test_nullable_ownership.py tests/test_schema_migrations.py
+          alembic upgrade head
+          python scripts/check_nullable_ownership.py
+      - name: Run PostgreSQL migration and schema-drift integration suite
+        env:
+          DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+          TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+          SCHEDULER_ENABLED: "false"
+        run: |
+          python -m pytest -q -rs tests/test_daily_os_migrations.py tests/test_schema_drift.py
+          python -c "from sqlalchemy import create_engine; e=create_engine('$DATABASE_URL'); c=e.connect(); c.exec_driver_sql('DROP SCHEMA public CASCADE'); c.exec_driver_sql('CREATE SCHEMA public'); c.commit(); c.close(); e.dispose()"
+          alembic upgrade head
+          python scripts/check_schema_drift.py
+          python scripts/check_nullable_ownership.py
+      - name: Run real PostgreSQL transaction concurrency tests
+        env:
+          DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+          TEST_POSTGRES_CONCURRENCY_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+        run: python -m pytest -q -rs tests/test_postgres_concurrency.py
+      - name: Run PostgreSQL RLS policy evaluation
+        env:
+          DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+          TEST_POSTGRES_RLS_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+        run: python -m pytest -q -rs tests/test_postgres_rls_evaluation.py
+      - name: Run PostgreSQL payment and refund concurrency tests
+        env:
+          DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+          TEST_POSTGRES_PAYMENT_CONCURRENCY_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+        run: python -m pytest -q -rs tests/test_postgres_payment_concurrency.py
       - name: Validate operational shell scripts
-        run: bash -n ../scripts/backup-postgres.sh ../scripts/restore-postgres.sh
+        run: bash -n ../scripts/backup-postgres.sh ../scripts/restore-postgres.sh ../scripts/prune-postgres-backups.sh ../scripts/test-postgres-backup-restore.sh ../scripts/test-backup-retention.sh
+      - name: Verify backup retention safety
+        run: bash ../scripts/test-backup-retention.sh
+      - name: Run PostgreSQL backup and restore recovery drill
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: companion
+          PGADMIN_DATABASE: postgres
+        run: |
+          python -m pytest -q tests/test_postgres_backup_scripts.py
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          printf 'localhost:5432:*:companion:companion\n' > "$RUNNER_TEMP/companion-pgpass"
+          chmod 600 "$RUNNER_TEMP/companion-pgpass"
+          export PGPASSFILE="$RUNNER_TEMP/companion-pgpass"
+          bash ../scripts/test-postgres-backup-restore.sh
       - name: Pull isolated sandbox runtime images
         run: docker pull python:3.12-alpine && docker pull gcc:13.5.0-bookworm && docker pull node:22-alpine
       - name: Verify live Docker sandbox isolation
         env:
           COMPANION_RUN_LIVE_SANDBOX_TESTS: "1"
         run: python -m pytest -q tests/test_sandbox_live.py
+      - name: Install Blender and FFmpeg runtime
+        run: sudo apt-get update && sudo apt-get install -y blender ffmpeg python3-numpy
+      - name: Verify real Blender rig export and FFmpeg encoding
+        env:
+          COMPANION_RUN_CHARACTER_RUNTIME_TESTS: "1"
+        run: python -m pytest -q tests/test_character_runtime_live.py
       - name: Install optional scanned-PDF OCR runtime
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core
       - name: Verify real scanned-PDF OCR
@@ -81,13 +159,6 @@ jobs:
           DATABASE_URL: sqlite:///./ci_test.db
           SCHEDULER_ENABLED: "false"
         run: python -m pytest -q -rs
-      - name: Run PostgreSQL migration integration suite
-        env:
-          DATABASE_URL: sqlite:///./ci_test.db
-          TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
-          SCHEDULER_ENABLED: "false"
-        run: python -m pytest -q -rs tests/test_daily_os_migrations.py
-
   frontend-build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -96,6 +167,18 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact tested revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA" || {
+            echo "::error::Checked out $ACTUAL_SHA but expected exact source head $EXPECTED_SHA"
+            exit 1
+          }
+          echo "Verified exact source revision: $ACTUAL_SHA"
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"

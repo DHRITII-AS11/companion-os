@@ -30,12 +30,12 @@ class PrincipalScopedSession(SQLAlchemySession):
             from app.models import (
                 Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
                 ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                BusinessLedgerEntry, Notification, SecurityAuditEvent,
+                BusinessLedgerEntry, Notification, SecurityAuditEvent, PaymentRefundRequest,
             )
             scoped_entities = {
                 Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
                 ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                BusinessLedgerEntry, Notification, SecurityAuditEvent,
+                BusinessLedgerEntry, Notification, SecurityAuditEvent, PaymentRefundRequest,
             }
             if entity in scoped_entities:
                 # Force a SELECT so do_orm_execute's principal criteria are applied;
@@ -51,14 +51,21 @@ SessionLocal = sessionmaker(bind=engine, class_=PrincipalScopedSession, autoflus
 SHARED_RESOURCE_TYPES = ("course", "lesson", "feed_item", "challenge", "intel_item", "integration", "knowledge_document")
 @event.listens_for(SessionLocal, "do_orm_execute")
 def _scope_owned_resources(execute_state):
+    principal_id = execute_state.session.info.get("principal_id")
+    if principal_id and not execute_state.is_orm_statement:
+        # Session.execute(text(...)) and Core Table statements bypass ORM loader
+        # criteria. They are forbidden in a tenant context; use mapped ORM
+        # entities so ownership predicates are injected and tested centrally.
+        raise PermissionError(
+            "Textual SQL and SQLAlchemy Core statements are disabled in principal-scoped sessions; use ORM-mapped statements."
+        )
     if not (execute_state.is_select or execute_state.is_update or execute_state.is_delete):
         return
-    principal_id = execute_state.session.info.get("principal_id")
     if not principal_id:
         return
     from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
                             ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                            BusinessLedgerEntry, Notification, SecurityAuditEvent)
+                            BusinessLedgerEntry, Notification, SecurityAuditEvent, PaymentRefundRequest)
     resource_criteria = (
         (lambda row: row.owner_id == principal_id)
         if (execute_state.is_update or execute_state.is_delete)
@@ -77,6 +84,7 @@ def _scope_owned_resources(execute_state):
         with_loader_criteria(BusinessLedgerEntry, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(Notification, lambda row: row.owner_id == principal_id, include_aliases=True),
         with_loader_criteria(SecurityAuditEvent, lambda row: row.owner_id == principal_id, include_aliases=True),
+        with_loader_criteria(PaymentRefundRequest, lambda row: row.owner_id == principal_id, include_aliases=True),
     )
 
 @event.listens_for(SessionLocal, "before_flush")
@@ -86,12 +94,12 @@ def _assign_resource_owner(session, _flush_context, _instances):
         return
     from app.models import (Resource, Conversation, Message, Memory, Workflow, WorkflowStep,
                             ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                            BusinessLedgerEntry, Notification)
+                            BusinessLedgerEntry, Notification, PaymentRefundRequest)
     for row in session.new:
         if isinstance(row, Resource) and session.info.get("allow_shared_resource_seed") and row.resource_type in SHARED_RESOURCE_TYPES:
             continue
         if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                                                   BusinessLedgerEntry, Notification)) and row.owner_id is None:
+                                                   BusinessLedgerEntry, Notification, PaymentRefundRequest)) and row.owner_id is None:
             row.owner_id = principal_id
     # Child rows without their own owner column must be attached only to a
     # parent owned by the active principal. This protects future routes too.

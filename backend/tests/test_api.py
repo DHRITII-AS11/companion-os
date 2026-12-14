@@ -270,19 +270,35 @@ def test_refund_requires_confirmation_and_webhook_reconciles_partial_refund(monk
     order_id = "order_refund_" + suffix
     payment_id = "pay_refund_" + suffix
     monkeypatch.setattr(settings, "razorpay_webhook_secret", "refund-hook-secret")
-    monkeypatch.setattr(main_module, "create_razorpay_refund", lambda pid, amount: {"id":"rfnd_"+suffix,"payment_id":pid,"amount":amount,"status":"pending"})
+    refund_provider_calls = []
+    def fake_refund_provider(pid, amount, key):
+        refund_provider_calls.append((pid, amount, key))
+        return {"id":"rfnd_"+suffix,"payment_id":pid,"amount":amount,"status":"pending"}
+    monkeypatch.setattr(main_module, "create_razorpay_refund", fake_refund_provider)
     with SessionLocal() as db:
         db.add(Resource(owner_id="local", resource_type="payment", title="Refund test", status="completed", payload={"provider":"razorpay","order_id":order_id,"payment_id":payment_id,"amount":9900,"payment_status":"paid","refunded_amount":0}))
         db.commit()
     with TestClient(app) as client:
-        denied = client.post(f"/api/v1/payments/razorpay/{order_id}/refunds", json={"confirm_refund":False,"amount_inr":25})
+        denied = client.post(f"/api/v1/payments/razorpay/{order_id}/refunds", json={"confirm_refund":False,"amount_inr":25,"idempotency_key":"refund-test-"+suffix})
         assert denied.status_code == 400
-        refund = client.post(f"/api/v1/payments/razorpay/{order_id}/refunds", json={"confirm_refund":True,"amount_inr":25})
+        refund = client.post(f"/api/v1/payments/razorpay/{order_id}/refunds", json={"confirm_refund":True,"amount_inr":25,"idempotency_key":"refund-test-"+suffix})
         assert refund.status_code == 200 and refund.json()["amount"] == 2500
-        body = json.dumps({"event":"refund.processed","payload":{"refund":{"entity":{"id":"rfnd_"+suffix,"payment_id":payment_id,"amount":2500,"status":"processed"}}}}).encode()
+        repeated = client.post(f"/api/v1/payments/razorpay/{order_id}/refunds", json={"confirm_refund":True,"amount_inr":25,"idempotency_key":"refund-test-"+suffix})
+        assert repeated.status_code == 200 and repeated.json()["idempotent"] is True
+        assert len(refund_provider_calls) == 1
+        body = json.dumps({"event":"refund.processed","payload":{"refund":{"entity":{"id":"rfnd_"+suffix,"payment_id":payment_id,"amount":2500,"status":"processed","notes":{"companion_refund_idempotency_key":"refund-test-"+suffix}}}}}).encode()
         signature = hmac.new(b"refund-hook-secret", body, hashlib.sha256).hexdigest()
         response = client.post("/api/v1/payments/razorpay/webhook", content=body, headers={"X-Razorpay-Signature":signature,"X-Razorpay-Event-Id":"evt_refund_"+suffix})
         assert response.status_code == 200 and response.json()["matched_refund_payment"] is True
+        # A delayed duplicate capture event must not revert the refunded balance.
+        capture_body = json.dumps({"event":"payment.captured","payload":{"payment":{"entity":{"id":payment_id,"order_id":order_id,"status":"captured","amount":9900,"currency":"INR"}}}}).encode()
+        capture_signature = hmac.new(b"refund-hook-secret", capture_body, hashlib.sha256).hexdigest()
+        stale_capture = client.post("/api/v1/payments/razorpay/webhook", content=capture_body, headers={"X-Razorpay-Signature":capture_signature,"X-Razorpay-Event-Id":"evt_stale_capture_"+suffix})
+        assert stale_capture.status_code == 200
+        failed_body = json.dumps({"event":"refund.failed","payload":{"refund":{"entity":{"id":"rfnd_"+suffix,"payment_id":payment_id,"amount":2500,"status":"failed","notes":{"companion_refund_idempotency_key":"refund-test-"+suffix}}}}}).encode()
+        failed_signature = hmac.new(b"refund-hook-secret", failed_body, hashlib.sha256).hexdigest()
+        stale_failure = client.post("/api/v1/payments/razorpay/webhook", content=failed_body, headers={"X-Razorpay-Signature":failed_signature,"X-Razorpay-Event-Id":"evt_stale_refund_failure_"+suffix})
+        assert stale_failure.status_code == 200
     with SessionLocal() as db:
         row = next(item for item in db.query(Resource).filter_by(resource_type="payment").all() if item.payload.get("order_id")==order_id)
         assert row.payload["refunded_amount"] == 2500
@@ -969,3 +985,94 @@ def test_resolved_incident_sessions_are_immutable():
         changed = client.patch(f"/api/v1/engineering-arena/incidents/sessions/{session['id']}", json={"postmortem":"changed"})
         assert changed.status_code == 409
         assert client.get("/api/v1/engineering-arena/incidents/sessions").status_code == 200
+
+def test_multiple_refunds_reconcile_to_full_refund_without_duplicate_ledger_entries(monkeypatch):
+    import hashlib, hmac, json, uuid
+    from app.config import settings
+    from app.db import SessionLocal
+    from app.models import BusinessLedgerEntry, Resource
+    suffix = uuid.uuid4().hex[:12]
+    order_id = "order_full_refund_" + suffix
+    payment_id = "pay_full_refund_" + suffix
+    first_refund = "rfnd_first_" + suffix
+    second_refund = "rfnd_second_" + suffix
+    monkeypatch.setattr(settings, "razorpay_webhook_secret", "full-refund-hook-secret")
+    with SessionLocal() as db:
+        db.add(Resource(owner_id="local", resource_type="payment", title="Full refund reconciliation",
+            status="completed", payload={
+                "provider": "razorpay", "order_id": order_id, "payment_id": payment_id,
+                "amount": 5000, "payment_status": "paid", "refunded_amount": 0,
+                "refunds": [
+                    {"refund_id": first_refund, "amount": 2000, "status": "pending"},
+                    {"refund_id": second_refund, "amount": 3000, "status": "pending"},
+                ],
+            }))
+        db.commit()
+
+    def send_refund_event(client, refund_id, amount, event_id):
+        body = json.dumps({"event": "refund.processed", "payload": {"refund": {"entity": {
+            "id": refund_id, "payment_id": payment_id, "amount": amount, "status": "processed"
+        }}}}).encode()
+        signature = hmac.new(b"full-refund-hook-secret", body, hashlib.sha256).hexdigest()
+        return client.post("/api/v1/payments/razorpay/webhook", content=body, headers={
+            "X-Razorpay-Signature": signature, "X-Razorpay-Event-Id": event_id
+        })
+
+    with TestClient(app) as client:
+        first = send_refund_event(client, first_refund, 2000, "evt_full_refund_first_" + suffix)
+        replay = send_refund_event(client, first_refund, 2000, "evt_full_refund_first_replay_" + suffix)
+        second = send_refund_event(client, second_refund, 3000, "evt_full_refund_second_" + suffix)
+        assert first.status_code == replay.status_code == second.status_code == 200
+        assert first.json()["matched_refund_payment"] is True
+        assert second.json()["matched_refund_payment"] is True
+
+    with SessionLocal() as db:
+        row = next(item for item in db.query(Resource).filter_by(resource_type="payment").all()
+                   if item.payload.get("order_id") == order_id)
+        assert row.payload["refunded_amount"] == 5000
+        assert row.payload["payment_status"] == "refunded"
+        assert row.status == "refunded"
+        assert set(row.payload["processed_refund_ids"]) == {first_refund, second_refund}
+        ledger = db.query(BusinessLedgerEntry).filter_by(
+            owner_id="local", source="razorpay_refund"
+        ).all()
+        matching = [entry for entry in ledger if entry.external_ref in {first_refund, second_refund}]
+        assert len(matching) == 2
+        assert sum(entry.amount_minor for entry in matching) == 5000
+
+
+def test_refund_webhook_amount_mismatch_requires_manual_reconciliation(monkeypatch):
+    import hashlib, hmac, json, uuid
+    from app.config import settings
+    from app.db import SessionLocal
+    from app.models import Resource
+    suffix = uuid.uuid4().hex[:12]
+    order_id = "order_refund_mismatch_" + suffix
+    payment_id = "pay_refund_mismatch_" + suffix
+    refund_id = "rfnd_refund_mismatch_" + suffix
+    monkeypatch.setattr(settings, "razorpay_webhook_secret", "refund-mismatch-secret")
+    with SessionLocal() as db:
+        db.add(Resource(owner_id="local", resource_type="payment", title="Refund mismatch",
+            status="partially_refunded", payload={
+                "provider": "razorpay", "order_id": order_id, "payment_id": payment_id,
+                "amount": 5000, "payment_status": "partially_refunded", "refunded_amount": 1000,
+                "refunds": [{"refund_id": refund_id, "amount": 1000, "status": "pending"}],
+            }))
+        db.commit()
+    body = json.dumps({"event": "refund.processed", "payload": {"refund": {"entity": {
+        "id": refund_id, "payment_id": payment_id, "amount": 2000, "status": "processed"
+    }}}}).encode()
+    signature = hmac.new(b"refund-mismatch-secret", body, hashlib.sha256).hexdigest()
+    with TestClient(app) as client:
+        response = client.post("/api/v1/payments/razorpay/webhook", content=body, headers={
+            "X-Razorpay-Signature": signature, "X-Razorpay-Event-Id": "evt_refund_mismatch_" + suffix
+        })
+        assert response.status_code == 200
+        assert response.json()["matched_refund_payment"] is True
+    with SessionLocal() as db:
+        row = next(item for item in db.query(Resource).filter_by(resource_type="payment").all()
+                   if item.payload.get("order_id") == order_id)
+        assert row.status == "review_required"
+        assert row.payload["payment_status"] == "refund_mismatch"
+        assert row.payload["refunded_amount"] == 1000
+

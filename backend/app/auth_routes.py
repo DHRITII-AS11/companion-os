@@ -46,24 +46,74 @@ def provision_principal(body: PrincipalProvisionInput, authorization: str | None
     identity = UserIdentity(id=secrets.token_urlsafe(24), handle=handle, display_name=body.display_name, is_active=True)
     db.add(identity)
     try:
+        # Provision identity and all learner-owned starter records atomically.
+        # Seed helpers are explicitly told not to commit their own transactions.
+        db.flush()
+        db.info["principal_id"] = identity.id
+        from app.academy import seed_academy
+        seed_academy(db, commit=False)
+        from app.bootstrap import seed_personal_workspace
+        seed_personal_workspace(db, identity.id, commit=False)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Handle already exists") from exc
-    # Learner-specific Academy progress must be provisioned in this principal's
-    # ownership context, never as ownerless shared catalogue data.
-    db.info["principal_id"] = identity.id
-    try:
-        from app.academy import seed_academy
-        seed_academy(db)
-        from app.bootstrap import seed_personal_workspace
-        seed_personal_workspace(db, identity.id)
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.info.pop("principal_id", None)
     token = issue_principal_token(identity.id, token_version=identity.token_version)
     return {"user_id": identity.id, "handle": identity.handle, "display_name": identity.display_name,
             "access_token": token, "token_type": "bearer", "expires_in": settings.principal_token_ttl_seconds}
 
+
+
+class PrincipalStatusInput(BaseModel):
+    is_active: bool
+
+
+def _require_master_credential(authorization: str | None) -> None:
+    if not settings.api_token or len(settings.api_token) < 32:
+        raise HTTPException(status_code=503, detail="Secure master API_TOKEN is not configured")
+    if len(settings.principal_token_secret) < 32 or hmac.compare_digest(settings.api_token, settings.principal_token_secret):
+        raise HTTPException(status_code=503, detail="Master and principal-token secrets must be strong and distinct")
+    if not authorization or not authorization.startswith("Bearer ") or not hmac.compare_digest(
+        authorization[7:], settings.api_token
+    ):
+        raise HTTPException(status_code=403, detail="Master provisioning credential required")
+
+
+@router.get("/principals")
+def list_principals(authorization: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """List non-secret account metadata for the trusted platform operator."""
+    _require_master_credential(authorization)
+    rows = db.scalars(select(UserIdentity).order_by(UserIdentity.created_at.asc())).all()
+    return [{"user_id": row.id, "handle": row.handle, "display_name": row.display_name,
+             "is_active": row.is_active, "token_version": row.token_version,
+             "created_at": row.created_at.isoformat()} for row in rows]
+
+
+@router.patch("/principals/{handle}/status")
+def set_principal_status(handle: str, body: PrincipalStatusInput,
+                         authorization: str | None = Header(default=None),
+                         db: Session = Depends(get_db)):
+    """Activate/deactivate a principal and revoke all previously issued sessions."""
+    _require_master_credential(authorization)
+    normalized = handle.casefold()
+    if normalized == "local":
+        raise HTTPException(status_code=409, detail="The reserved legacy local identity cannot be disabled here")
+    identity = db.scalar(select(UserIdentity).where(UserIdentity.handle == normalized))
+    if identity is None:
+        raise HTTPException(status_code=404, detail="Principal not found")
+    sessions_revoked = identity.is_active != body.is_active
+    if sessions_revoked:
+        identity.is_active = body.is_active
+        identity.token_version += 1
+        db.commit()
+        db.refresh(identity)
+    return {"user_id": identity.id, "handle": identity.handle, "is_active": identity.is_active,
+            "token_version": identity.token_version, "sessions_revoked": sessions_revoked}
 
 @router.get("/me")
 def current_principal(principal=Depends(require_local_access)):

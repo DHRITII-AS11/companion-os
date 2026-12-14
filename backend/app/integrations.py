@@ -166,15 +166,15 @@ def verify_razorpay_signature(order_id: str, payment_id: str, signature: str) ->
     return hmac.compare_digest(expected, signature)
 
 
-def create_razorpay_refund(payment_id: str, amount_paise: int) -> dict:
+def create_razorpay_refund(payment_id: str, amount_paise: int, idempotency_key: str) -> dict:
     if not settings.razorpay_key_id or not settings.razorpay_key_secret:
         raise HTTPException(503, "Razorpay credentials are not configured.")
-    if not payment_id.startswith("pay_") or amount_paise < 1:
-        raise HTTPException(422, "Invalid payment ID or refund amount.")
+    if not payment_id.startswith("pay_") or amount_paise < 1 or not idempotency_key:
+        raise HTTPException(422, "Invalid payment ID, refund amount or idempotency key.")
     try:
         response = httpx.post(f"https://api.razorpay.com/v1/payments/{quote(payment_id, safe='')}/refund",
             auth=(settings.razorpay_key_id, settings.razorpay_key_secret),
-            json={"amount": amount_paise}, timeout=15)
+            json={"amount": amount_paise, "notes": {"companion_refund_idempotency_key": idempotency_key}}, timeout=15)
         response.raise_for_status(); refund = response.json()
         return {"id": refund["id"], "payment_id": refund.get("payment_id", payment_id),
                 "amount": refund.get("amount", amount_paise), "status": refund.get("status", "pending")}

@@ -12,18 +12,19 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
-# These tables have dedicated versioned migrations. Keeping them out of the
-# baseline prevents a fresh upgrade from pre-creating objects that later
-# revisions must create, while create_all still adopts older local schemas.
+# Identity registry is created in the baseline because foundational owner
+# foreign keys require its referenced table to exist on PostgreSQL. Revision
+# 0004 remains responsible for seeding/adopting the legacy local principal.
+# Other tables have dedicated versioned migrations and stay out of this base.
 LATER_MIGRATIONS = {
     "daily_activity_events",
     "daily_activity_consent",
     "daily_activity_consent_history",
-    "user_identities",
     "business_ledger_entries",
     "notifications",
     "security_audit_events",
     "rate_limit_buckets",
+    "payment_refund_requests",
 }
 
 

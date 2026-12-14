@@ -47,7 +47,8 @@ def upgrade():
         foreign_keys = inspect(bind).get_foreign_keys("daily_activity_events")
         if not any(fk.get("constrained_columns") == ["owner_id"] for fk in foreign_keys):
             batch.create_foreign_key(
-                "fk_daily_activity_owner_identity", "user_identities", ["owner_id"], ["id"]
+                "fk_daily_activity_owner_identity", "user_identities", ["owner_id"], ["id"],
+                ondelete="RESTRICT",
             )
 
     if "owner_id" not in _columns(bind, "daily_activity_consent"):

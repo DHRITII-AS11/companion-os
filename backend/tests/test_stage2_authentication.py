@@ -157,6 +157,10 @@ def test_every_api_route_has_an_explicit_authentication_boundary():
 
     public_security_boundaries = {
         ("/api/v1/auth/principals", "POST"),  # checks the master provisioning credential itself
+        ("/api/v1/auth/principals", "GET"),  # master-only account administration
+        ("/api/v1/auth/principals/{handle}/status", "PATCH"),  # master-only account lifecycle control
+        ("/api/v1/security/admin-audit", "GET"),  # master-only cross-principal audit view
+        ("/api/v1/academy/courses/catalog/seed", "POST"),  # master-only shared catalogue maintenance
         ("/api/v1/auth/tokens/rotate", "POST"),  # reissues a principal token using the master credential
         ("/api/v1/integrations/github/callback", "GET"),  # one-time signed OAuth state
         ("/api/v1/integrations/{provider}/callback", "GET"),  # one-time signed OAuth state
@@ -439,3 +443,73 @@ def test_child_inserts_cannot_reference_another_principals_parent():
         with pytest.raises(PermissionError, match="active principal's workflows"):
             db.commit()
         db.rollback()
+
+
+def test_intelligence_context_isolated_across_principals(monkeypatch):
+    from app.models import Conversation, Resource, Workflow
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    _seed_principals()
+    with SessionLocal() as db:
+        db.add_all([
+            Resource(owner_id="stage-alpha", resource_type="project", title="Alpha private project", payload={}),
+            Resource(owner_id="stage-beta", resource_type="project", title="Beta private project", payload={}),
+            Conversation(owner_id="stage-alpha", title="Alpha private conversation"),
+            Conversation(owner_id="stage-beta", title="Beta private conversation"),
+            Workflow(owner_id="stage-alpha", title="Alpha private workflow", objective="Alpha only"),
+            Workflow(owner_id="stage-beta", title="Beta private workflow", objective="Beta only"),
+        ])
+        db.commit()
+
+    alpha = {"Authorization": f"Bearer {issue_principal_token('stage-alpha')}"}
+    beta = {"Authorization": f"Bearer {issue_principal_token('stage-beta')}"}
+    with TestClient(app) as client:
+        alpha_context = client.get("/api/v1/intelligence/context", headers=alpha)
+        beta_context = client.get("/api/v1/intelligence/context", headers=beta)
+        assert alpha_context.status_code == beta_context.status_code == 200
+        for context, own, foreign in [
+            (alpha_context.json(), "Alpha", "Beta"),
+            (beta_context.json(), "Beta", "Alpha"),
+        ]:
+            assert any(item["content"] == f"{own}-only memory" for item in context["memories"])
+            assert all(item["content"] != f"{foreign}-only memory" for item in context["memories"])
+            assert any(item["title"] == f"{own} private project" for item in context["work_items"])
+            assert all(item["title"] != f"{foreign} private project" for item in context["work_items"])
+            assert any(item["title"] == f"{own} private conversation" for item in context["recent_conversations"])
+            assert all(item["title"] != f"{foreign} private conversation" for item in context["recent_conversations"])
+            assert any(item["title"] == f"{own} private workflow" for item in context["recent_workflows"])
+            assert all(item["title"] != f"{foreign} private workflow" for item in context["recent_workflows"])
+
+
+def test_notification_idempotency_keys_are_namespaced_by_principal(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    _seed_principals()
+    alpha = {"Authorization": f"Bearer {issue_principal_token('stage-alpha')}"}
+    beta = {"Authorization": f"Bearer {issue_principal_token('stage-beta')}"}
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    payload = {
+        "title": "Private reminder",
+        "message": "Keep this reminder in its owner's account.",
+        "category": "reminder",
+        "scheduled_at": scheduled_at,
+        "idempotency_key": "same-client-key-123",
+    }
+    with TestClient(app) as client:
+        first = client.post("/api/v1/proactive/notifications", headers=alpha, json=payload)
+        alpha_replay = client.post("/api/v1/proactive/notifications", headers=alpha, json=payload)
+        beta_create = client.post("/api/v1/proactive/notifications", headers=beta, json=payload)
+        assert first.status_code == beta_create.status_code == 201
+        assert alpha_replay.json()["id"] == first.json()["id"]
+        assert alpha_replay.json()["idempotent"] is True
+        assert beta_create.json()["id"] != first.json()["id"]
+        assert beta_create.json()["idempotent"] is False
+        alpha_rows = client.get("/api/v1/proactive/notifications", headers=alpha).json()
+        beta_rows = client.get("/api/v1/proactive/notifications", headers=beta).json()
+        assert [row["id"] for row in alpha_rows] == [first.json()["id"]]
+        assert [row["id"] for row in beta_rows] == [beta_create.json()["id"]]

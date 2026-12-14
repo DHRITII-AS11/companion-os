@@ -90,7 +90,7 @@ When the model provider is configured, local specialist handlers request typed J
 - The signed webhook inbox reconciles `subscription.activated`, `charged`, `pending`, `halted`, `cancelled`, `completed`, `paused` and `resumed` events using a database-enforced event ID. Configure `RAZORPAY_WEBHOOK_SECRET` to activate this lifecycle.
 
 - `GET /api/v1/payments/razorpay/orders` lists locally tracked one-time orders with captured, refunded and remaining amounts.
-- `POST /api/v1/payments/razorpay/{order_id}/refunds` requires `confirm_refund=true`; `amount_inr` is optional (omitted means refund the remaining captured balance). Refund balances are updated only after a signed `refund.processed` webhook matches a locally recorded refund ID, payment ID and amount.
+- `POST /api/v1/payments/razorpay/{order_id}/refunds` requires `confirm_refund=true` and a client-generated `idempotency_key`; `amount_inr` is optional (omitted means reserve the remaining captured balance). A durable owner-scoped reservation is committed before the provider call, preventing concurrent requests from exceeding the captured amount. Reuse the same key for retries. Ambiguous provider responses retain the reservation until a signed webhook/manual reconciliation. Refund balances and ledger entries are reconciled idempotently against provider refund ID, payment ID and amount.
 
 ### Engineering challenge assessment
 

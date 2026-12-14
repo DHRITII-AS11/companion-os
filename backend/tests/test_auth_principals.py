@@ -89,3 +89,60 @@ def test_token_rotation_revokes_previous_token(monkeypatch):
     assert new_token != old_token
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 401
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code == 200
+
+
+def test_principal_provisioning_rolls_back_identity_when_academy_seed_fails(monkeypatch):
+    from sqlalchemy import select
+    from app.models import Resource
+    import app.academy as academy
+    import app.auth_routes as auth_routes
+    monkeypatch.setattr(auth_routes.secrets, "token_urlsafe", lambda _size: "atomic-failed-principal-id")
+
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+
+    def fail_seed(*args, **kwargs):
+        raise RuntimeError("simulated curriculum seed failure")
+
+    monkeypatch.setattr(academy, "seed_academy", fail_seed)
+    isolated_client = TestClient(app, raise_server_exceptions=False)
+    response = isolated_client.post(
+        "/api/v1/auth/principals",
+        headers={"Authorization": f"Bearer {'M' * 48}"},
+        json={"handle": "atomic-provision-failure", "display_name": "Atomic Provision Failure"},
+    )
+    assert response.status_code == 500
+
+    with SessionLocal() as db:
+        assert db.scalar(select(UserIdentity).where(UserIdentity.handle == "atomic-provision-failure")) is None
+        assert db.scalars(select(Resource).where(Resource.owner_id == "atomic-failed-principal-id")).all() == []
+
+
+def test_master_principal_administration_lists_accounts_and_revokes_disabled_sessions(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    master = {"Authorization": f"Bearer {'M' * 48}"}
+    with TestClient(app) as admin:
+        created = admin.post("/api/v1/auth/principals", headers=master, json={
+            "handle": "admin-managed-learner", "display_name": "Managed Learner",
+        })
+        assert created.status_code == 201
+        token = created.json()["access_token"]
+        listed = admin.get("/api/v1/auth/principals", headers=master)
+        assert listed.status_code == 200
+        account = next(row for row in listed.json() if row["handle"] == "admin-managed-learner")
+        assert account["is_active"] is True
+        disabled = admin.patch("/api/v1/auth/principals/admin-managed-learner/status",
+                               headers=master, json={"is_active": False})
+        assert disabled.status_code == 200 and disabled.json()["sessions_revoked"] is True
+        assert admin.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+        enabled = admin.patch("/api/v1/auth/principals/admin-managed-learner/status",
+                              headers=master, json={"is_active": True})
+        assert enabled.status_code == 200 and enabled.json()["token_version"] > account["token_version"]
+        protected = admin.patch("/api/v1/auth/principals/local/status", headers=master, json={"is_active": False})
+        assert protected.status_code == 409
+        assert admin.get("/api/v1/security/admin-audit").status_code == 403
+        audit = admin.get("/api/v1/security/admin-audit", headers=master)
+        assert audit.status_code == 200
+        assert any(row["route"] == "/api/v1/auth/principals" and row["owner_id"] is None
+                   for row in audit.json())

@@ -2,6 +2,19 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
+
+def _seed_catalog_as_master(client, monkeypatch):
+    """Exercise the production master-only seed boundary without weakening learner auth."""
+    from app.config import settings
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    response = client.post("/api/v1/academy/courses/catalog/seed",
+                           headers={"Authorization": "Bearer " + "M" * 48}, json={})
+    assert response.status_code == 200, response.text
+    # Continue the legacy-local learner assertions in the test environment.
+    monkeypatch.setattr(settings, "api_token", "")
+
+
 def _lesson(title="Binary search foundations", order=0):
     return {
         "title": title,
@@ -201,16 +214,25 @@ def test_goal_based_course_generation_can_ground_lessons_in_uploaded_material(mo
         assert all("B-tree" in lesson["source_excerpt"] for lesson in course["lessons"])
 
 
-def test_platform_course_catalog_materializes_shared_lessons_idempotently():
+def test_platform_course_catalog_materializes_shared_lessons_idempotently(monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    master = {"Authorization": f"Bearer {'M' * 48}"}
     with TestClient(app) as client:
-        first = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        # Ordinary learner access cannot invoke a global shared-catalogue write.
+        denied = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        assert denied.status_code == 403
+        first = client.post("/api/v1/academy/courses/catalog/seed", headers=master, json={})
         assert first.status_code == 200, first.text
         result = first.json()
         assert len(result["catalog"]) >= 11
         assert result["lessons_seeded"] >= 15
-        second = client.post("/api/v1/academy/courses/catalog/seed", json={})
+        second = client.post("/api/v1/academy/courses/catalog/seed", headers=master, json={})
         assert second.status_code == 200
         assert second.json()["lessons_seeded"] == 0
+        # The remaining assertions exercise the ordinary local learner session.
+        monkeypatch.setattr(settings, "api_token", "")
         courses = client.get("/api/v1/academy/courses")
         assert courses.status_code == 200
         curated = next(item for item in courses.json() if item["title"] == "Data Structures, Algorithms & Problem Solving")
@@ -378,13 +400,12 @@ def test_curriculum_blueprint_exposes_provisional_graph_and_validation():
 
 
 
-def test_practice_sheet_endpoint_does_not_leak_answer_keys_before_submission():
+def test_practice_sheet_endpoint_does_not_leak_answer_keys_before_submission(monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
 
     with TestClient(app) as client:
-        seeded = client.post("/api/v1/academy/courses/catalog/seed", json={})
-        assert seeded.status_code == 200, seeded.text
+        _seed_catalog_as_master(client, monkeypatch)
         courses = client.get("/api/v1/academy/courses")
         course = next(item for item in courses.json() if item["title"] == "Backend Engineering & API Development")
         detail = client.get(f"/api/v1/academy/courses/{course['id']}")
@@ -409,8 +430,7 @@ def test_academy_file_evidence_upload_is_owner_scoped_and_records_analysis(monke
     import app.llm as llm
     monkeypatch.setattr(llm, "model_is_configured", lambda: False)
     with TestClient(app) as client:
-        seeded = client.post("/api/v1/academy/courses/catalog/seed", json={})
-        assert seeded.status_code == 200
+        _seed_catalog_as_master(client, monkeypatch)
         courses = client.get("/api/v1/academy/courses").json()
         course = next(item for item in courses if item["title"] == "Backend Engineering & API Development")
         lessons = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"]
@@ -445,7 +465,7 @@ def test_academy_instructor_can_download_and_review_submitted_evidence(monkeypat
     monkeypatch.setattr(llm, "model_is_configured", lambda: False)
     monkeypatch.setattr(settings, "academy_reviewer_ids", "local")
     with TestClient(app) as client:
-        client.post("/api/v1/academy/courses/catalog/seed", json={})
+        _seed_catalog_as_master(client, monkeypatch)
         course = next(item for item in client.get("/api/v1/academy/courses").json()
                       if item["title"] == "Backend Engineering & API Development")
         lesson = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"][0]
@@ -516,7 +536,7 @@ def test_curated_and_fallback_lessons_define_domain_vocabulary_for_beginners():
 
 def test_academy_performance_endpoint_compares_repeated_attempts(monkeypatch):
     with TestClient(app) as client:
-        client.post("/api/v1/academy/courses/catalog/seed", json={})
+        _seed_catalog_as_master(client, monkeypatch)
         course = next(item for item in client.get("/api/v1/academy/courses").json()
                       if item["title"] == "Backend Engineering & API Development")
         lesson = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"][0]
@@ -779,3 +799,20 @@ def test_performance_coach_uses_real_score_change_and_weak_concepts():
     assert "70%" in praise["message"] and "+20 points" in praise["message"]
     assert "80%" in firm["message"] and "-40 points" in firm["message"]
     assert "database indexing" in firm["next_step"]
+
+
+def test_non_reviewer_principal_cannot_access_any_instructor_review_surface(monkeypatch):
+    from app.config import settings
+    # The test client authenticates as the legacy local principal; deliberately
+    # allowlist a different identity to prove the reviewer check is principal-bound.
+    monkeypatch.setattr(settings, "academy_reviewer_ids", "designated-instructor-only")
+    with TestClient(app) as client:
+        assert client.get("/api/v1/academy/evidence/review-queue").status_code == 403
+        assert client.get("/api/v1/academy/evidence/999999/file").status_code == 403
+        response = client.post("/api/v1/academy/evidence/999999/review", json={
+            "judgement": "insufficient_evidence",
+            "dimension_scores": {},
+            "feedback": "This review must be rejected before submission lookup.",
+            "next_steps": [],
+        })
+        assert response.status_code == 403

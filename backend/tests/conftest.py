@@ -54,8 +54,11 @@ def isolate_database_and_rate_limiter():
     settings.environment = "development"
     _reset_test_schema()
     # Integration tests explicitly opt in to behavioural event collection.
+    # Parent principal must exist before inserting rows protected by owner FKs.
     with SessionLocal() as db:
         db.add(UserIdentity(id="local", handle="local", display_name="Local Companion OS"))
+        db.commit()
+    with SessionLocal() as db:
         db.add(ActivityConsent(id=1, owner_id="local", analytics_enabled=True, retention_days=365, policy_version='test'))
         db.commit()
     yield

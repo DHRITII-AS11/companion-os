@@ -65,3 +65,63 @@ def test_editing_ready_creator_draft_invalidates_review_before_publish():
         assert edited.status_code==200 and edited.json()["status"]=="review"
         bypass=client.post(f"/api/v1/productivity/creator/drafts/{draft['id']}/mark-published",json={"confirm_publish":True})
         assert bypass.status_code==409
+
+
+def test_external_publication_failure_locks_draft_until_explicit_reconciliation(monkeypatch):
+    from fastapi import HTTPException
+    import app.productivity as productivity
+
+    calls = []
+    def uncertain_provider_result(*_args, **_kwargs):
+        calls.append("attempted")
+        raise HTTPException(502, "Provider response was lost after request submission.")
+
+    monkeypatch.setattr(productivity, "publish_linkedin_text_post", uncertain_provider_result)
+    with TestClient(app) as client:
+        draft = client.post("/api/v1/productivity/creator/drafts", json={
+            "title": "Publication recovery test",
+            "platform": "LinkedIn",
+            "body": "A reviewed post with enough detail to test duplicate publication protection.",
+        }).json()
+        draft_id = draft["id"]
+        assert client.post(
+            f"/api/v1/productivity/creator/drafts/{draft_id}/transition",
+            json={"state": "review"},
+        ).status_code == 200
+        assert client.post(
+            f"/api/v1/productivity/creator/drafts/{draft_id}/transition",
+            json={"state": "ready", "notes": "Reviewed content and checked claims."},
+        ).status_code == 200
+
+        failed = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft_id}/publish-linkedin",
+            json={"confirm_publish": True},
+        )
+        assert failed.status_code == 502
+        assert len(calls) == 1
+
+        retry = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft_id}/publish-linkedin",
+            json={"confirm_publish": True},
+        )
+        assert retry.status_code == 409
+        assert len(calls) == 1
+
+        unresolved = client.get("/api/v1/productivity/creator/drafts")
+        stuck = next(item for item in unresolved.json() if item["id"] == draft_id)
+        assert stuck["status"] == "publishing"
+        assert stuck["publication_state"] == "outcome_unknown"
+
+        denied = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft_id}/reconcile-publication",
+            json={"state": "not_published", "notes": "Provider dashboard confirms no post exists."},
+        )
+        assert denied.status_code == 409
+        reconciled = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft_id}/reconcile-publication",
+            json={"state": "not_published", "confirm_reconcile": True,
+                  "notes": "Provider dashboard confirms no post exists."},
+        )
+        assert reconciled.status_code == 200
+        assert reconciled.json()["status"] == "review"
+        assert reconciled.json()["publication_state"] == "not_published_reconciled"

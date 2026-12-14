@@ -121,7 +121,7 @@ ASSESSMENT_PROBLEMS.update({
 })
 
 def now(): return datetime.now(timezone.utc).isoformat()
-def seed_academy(db: Session):
+def seed_academy(db: Session, *, commit: bool = True):
     """Seed missing paths/nodes without overwriting a learner's existing progress."""
     existing_paths={r.title:r for r in db.scalars(select(Resource).where(Resource.resource_type=="learning_path")).all()}
     for path in PATHS:
@@ -143,7 +143,8 @@ def seed_academy(db: Session):
         ordered_ids=[by_order[index].id for index in sorted(by_order)]
         row.payload={**row.payload,"description":path["description"],"node_ids":ordered_ids}
         db.add(row)
-    db.commit()
+    if commit:
+        db.commit()
 
 def stage_content(title:str, objective:str, project:str)->dict[str,Any]:
     return {

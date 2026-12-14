@@ -556,11 +556,47 @@ def integration_disconnect(provider: str, db: Session = Depends(get_db), _=Depen
 
 @app.get("/api/v1/payments/razorpay/orders")
 def razorpay_orders(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    from app.models import PaymentRefundRequest
+    from app.payments import OUTSTANDING_REFUND_STATES
     rows=db.scalars(select(Resource).where(Resource.resource_type=="payment").order_by(Resource.updated_at.desc()).limit(100)).all()
-    return [{"id":row.id,"order_id":row.payload.get("order_id"),"title":row.title,"status":row.status,
-        "amount":row.payload.get("amount"),"currency":row.payload.get("currency","INR"),
-        "payment_status":row.payload.get("payment_status"),"refunded_amount":row.payload.get("refunded_amount",0),
-        "remaining_amount":max(0,int(row.payload.get("amount",0))-int(row.payload.get("refunded_amount",0)))} for row in rows]
+    if not rows:
+        return []
+    requests=db.scalars(select(PaymentRefundRequest).where(
+        PaymentRefundRequest.payment_resource_id.in_([row.id for row in rows]),
+        PaymentRefundRequest.status.in_(OUTSTANDING_REFUND_STATES),
+    )).all()
+    requests_by_payment={}
+    all_requests=db.scalars(select(PaymentRefundRequest).where(
+        PaymentRefundRequest.payment_resource_id.in_([row.id for row in rows]),
+    )).all()
+    for item in requests:
+        requests_by_payment.setdefault(item.payment_resource_id,[]).append(item)
+    all_by_payment={}
+    for item in all_requests:
+        all_by_payment.setdefault(item.payment_resource_id,[]).append(item)
+    result=[]
+    for row in rows:
+        row_requests=all_by_payment.get(row.id,[])
+        outstanding=sum(item.amount_minor for item in requests_by_payment.get(row.id,[]))
+        known_provider_ids={item.provider_refund_id for item in row_requests if item.provider_refund_id}
+        known_keys={item.idempotency_key for item in row_requests}
+        legacy_reserved=sum(
+            int(item.get("amount",0) or 0)
+            for item in row.payload.get("refunds",[])
+            if item.get("status") in {"requested","created","pending","unknown"}
+            and item.get("refund_id") not in known_provider_ids
+            and item.get("idempotency_key") not in known_keys
+        )
+        refunded=int(row.payload.get("refunded_amount",0))
+        reserved=outstanding+legacy_reserved
+        total=int(row.payload.get("amount",0))
+        result.append({
+            "id":row.id,"order_id":row.payload.get("order_id"),"title":row.title,"status":row.status,
+            "amount":total,"currency":row.payload.get("currency","INR"),
+            "payment_status":row.payload.get("payment_status"),"refunded_amount":refunded,
+            "reserved_refund_amount":reserved,"remaining_amount":max(0,total-refunded-reserved),
+        })
+    return result
 
 @app.post("/api/v1/payments/razorpay/orders")
 def razorpay_order(body:RazorpayOrderRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
@@ -600,18 +636,26 @@ def razorpay_subscriptions(db:Session=Depends(get_db),_=Depends(require_local_ac
 
 @app.post("/api/v1/payments/razorpay/verify")
 def razorpay_verify(body:RazorpayVerifyRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
-    rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
-    row=next((item for item in rows if item.payload.get("order_id")==body.order_id),None)
+    row=db.scalar(select(Resource).where(
+        Resource.resource_type=="payment",
+        Resource.payload["order_id"].as_string()==body.order_id,
+    ).with_for_update())
     if not row: raise HTTPException(404,"Payment order not found.")
     if not verify_razorpay_signature(body.order_id,body.payment_id,body.signature): raise HTTPException(400,"Payment signature verification failed.")
-    if row.payload.get("payment_status")=="paid": return {"verified":True,"status":"paid","idempotent":True}
+    current_payment_status=row.payload.get("payment_status")
+    if current_payment_status in {"paid","partially_refunded","refunded"}:
+        return {"verified":True,"status":current_payment_status,"idempotent":True}
     provider_state=fetch_razorpay_payment(body.payment_id,body.order_id)
     if provider_state.get("amount") != row.payload.get("amount") or provider_state.get("currency") != "INR":
         raise HTTPException(400,"Captured payment amount or currency does not match the local order.")
     if not provider_state["captured"]:
         row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":provider_state["status"]};db.commit()
         return {"verified":True,"status":provider_state["status"],"captured":False}
-    row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":"paid","verified_at":utc_iso()};row.status="completed"
+    refunded=int(row.payload.get("refunded_amount",0))
+    total=int(row.payload.get("amount",0))
+    reconciled_status="refunded" if refunded>=total and refunded>0 else "partially_refunded" if refunded>0 else "paid"
+    row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":reconciled_status,"verified_at":utc_iso()}
+    row.status=reconciled_status if refunded>0 else "completed"
     if row.owner_id:
         ledger = db.scalar(select(BusinessLedgerEntry).where(BusinessLedgerEntry.source == "razorpay", BusinessLedgerEntry.external_ref == body.payment_id))
         if not ledger:
@@ -622,140 +666,433 @@ def razorpay_verify(body:RazorpayVerifyRequest,db:Session=Depends(get_db),_=Depe
     return {"verified":True,"status":"paid","idempotent":False}
 
 @app.post("/api/v1/payments/razorpay/{order_id}/refunds")
-def razorpay_refund(order_id:str,body:RazorpayRefundRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+def razorpay_refund(order_id: str, body: RazorpayRefundRequest, db: Session = Depends(get_db),
+                    principal=Depends(require_local_access)):
     if not body.confirm_refund:
-        raise HTTPException(400,"Explicit confirmation is required before issuing a refund.")
-    rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
-    row=next((item for item in rows if item.payload.get("order_id")==order_id),None)
-    if not row: raise HTTPException(404,"Payment order not found.")
-    if row.payload.get("payment_status") not in {"paid","partially_refunded"} or not row.payload.get("payment_id"):
-        raise HTTPException(409,"Only captured payments can be refunded.")
-    total=int(row.payload.get("amount",0)); refunded=int(row.payload.get("refunded_amount",0)); remaining=total-refunded
-    amount=body.amount_inr*100 if body.amount_inr is not None else remaining
-    if amount<1 or amount>remaining:
-        raise HTTPException(400,"Refund amount exceeds the remaining captured amount.")
-    result=create_razorpay_refund(row.payload["payment_id"],amount)
-    if result.get("amount") != amount or result.get("payment_id") != row.payload["payment_id"]:
-        raise HTTPException(502,"Razorpay refund response does not match the requested payment and amount.")
-    refunds=list(row.payload.get("refunds",[]))
-    refunds.append({"refund_id":result["id"],"amount":result["amount"],"status":result["status"],"created_at":utc_iso()})
-    row.payload={**row.payload,"refunds":refunds,"last_refund_id":result["id"]}
-    db.commit()
-    return result
+        raise HTTPException(400, "Explicit confirmation is required before issuing a refund.")
+    from app.payments import (
+        reserve_refund_request, complete_refund_request,
+        mark_refund_request_unknown, mark_refund_request_failed,
+    )
+    refund_request, payment_row, idempotent = reserve_refund_request(
+        db,
+        owner_id=principal["user_id"],
+        order_id=order_id,
+        idempotency_key=body.idempotency_key,
+        amount_inr=body.amount_inr,
+    )
+    if idempotent:
+        if refund_request.status == "failed":
+            raise HTTPException(409, "This idempotency key refers to a failed refund. Use a new key after reviewing the failure.")
+        return {
+            "id": refund_request.provider_refund_id,
+            "payment_id": refund_request.payment_id,
+            "amount": refund_request.amount_minor,
+            "status": refund_request.provider_status or refund_request.status,
+            "request_id": refund_request.id,
+            "idempotent": True,
+            "reconciliation_required": refund_request.status in {"requested", "unknown", "review_required"},
+        }
+
+    try:
+        result = create_razorpay_refund(
+            refund_request.payment_id,
+            refund_request.amount_minor,
+            refund_request.idempotency_key,
+        )
+    except HTTPException as exc:
+        # A missing credential or local validation failure is definitive. A 502
+        # may mean the provider accepted the refund but the response was lost;
+        # keep the reservation until a signed webhook/manual reconciliation.
+        if exc.status_code in {422, 503}:
+            mark_refund_request_failed(db, refund_request.id, provider_status=f"http_{exc.status_code}")
+        else:
+            mark_refund_request_unknown(db, refund_request.id, provider_status=f"http_{exc.status_code}")
+        raise
+
+    completed = complete_refund_request(db, refund_request.id, result)
+    return {
+        **result,
+        "request_id": completed.id,
+        "idempotent": False,
+        "reconciliation_required": completed.status in {"requested", "unknown", "review_required"},
+    }
 
 @app.post("/api/v1/payments/razorpay/webhook")
-async def razorpay_webhook(request:Request,db:Session=Depends(get_db)):
-    raw_body=await request.body()
-    signature=request.headers.get("X-Razorpay-Signature","")
-    event_id=request.headers.get("X-Razorpay-Event-Id","")
-    if not event_id or len(event_id)>160:
-        raise HTTPException(400,"A valid X-Razorpay-Event-Id header is required.")
-    if not verify_razorpay_webhook_signature(raw_body,signature):
-        raise HTTPException(400,"Razorpay webhook signature verification failed.")
-    if db.get(PaymentWebhookEvent,event_id):
-        return {"accepted":True,"idempotent":True,"event_id":event_id}
+async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
+    from app.models import PaymentRefundRequest
+
+    raw_body = await request.body()
+    signature = request.headers.get("X-Razorpay-Signature", "")
+    event_id = request.headers.get("X-Razorpay-Event-Id", "")
+    if not event_id or len(event_id) > 160:
+        raise HTTPException(400, "A valid X-Razorpay-Event-Id header is required.")
+    if not verify_razorpay_webhook_signature(raw_body, signature):
+        raise HTTPException(400, "Razorpay webhook signature verification failed.")
+    if db.get(PaymentWebhookEvent, event_id):
+        return {"accepted": True, "idempotent": True, "event_id": event_id}
+
     try:
-        event=json.loads(raw_body)
-    except (json.JSONDecodeError,UnicodeDecodeError):
-        raise HTTPException(400,"Webhook body must contain valid JSON.")
-    if not isinstance(event,dict) or not isinstance(event.get("payload",{}),dict):
-        raise HTTPException(400,"Webhook JSON must contain an event object and payload object.")
-    event_type=event.get("event")
-    payment_payload=event["payload"].get("payment",{})
-    entity=payment_payload.get("entity",{}) if isinstance(payment_payload,dict) else {}
-    if not isinstance(entity,dict): entity={}
-    subscription_payload=event["payload"].get("subscription",{})
-    subscription_entity=subscription_payload.get("entity",{}) if isinstance(subscription_payload,dict) else {}
-    if not isinstance(subscription_entity,dict): subscription_entity={}
-    order_id=entity.get("order_id")
-    payment_id=entity.get("id")
-    subscription_id=subscription_entity.get("id")
-    payment_row=None
+        event = json.loads(raw_body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(400, "Webhook body must contain valid JSON.")
+    if not isinstance(event, dict) or not isinstance(event.get("payload", {}), dict):
+        raise HTTPException(400, "Webhook JSON must contain an event object and payload object.")
+
+    event_type = event.get("event") or "unknown"
+    payload = event["payload"]
+    payment_payload = payload.get("payment", {})
+    entity = payment_payload.get("entity", {}) if isinstance(payment_payload, dict) else {}
+    if not isinstance(entity, dict):
+        entity = {}
+    subscription_payload = payload.get("subscription", {})
+    subscription_entity = subscription_payload.get("entity", {}) if isinstance(subscription_payload, dict) else {}
+    if not isinstance(subscription_entity, dict):
+        subscription_entity = {}
+    refund_payload = payload.get("refund", {})
+    refund_entity = refund_payload.get("entity", {}) if isinstance(refund_payload, dict) else {}
+    if not isinstance(refund_entity, dict):
+        refund_entity = {}
+
+    order_id = entity.get("order_id")
+    payment_id = entity.get("id")
+    subscription_id = subscription_entity.get("id")
+    refund_id = refund_entity.get("id")
+    refund_payment_id = refund_entity.get("payment_id")
+
+    # Acquire locks in a consistent order before mutating any payment state.
+    payment_row = None
     if order_id:
-        rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
-        payment_row=next((row for row in rows if row.payload.get("order_id")==order_id),None)
-    amount_matches = bool(payment_row and entity.get("amount") == payment_row.payload.get("amount") and entity.get("currency") == "INR")
-    if payment_row and event_type in {"payment.captured","order.paid"} and amount_matches:
-        payment_row.payload={**payment_row.payload,"payment_id":payment_id or payment_row.payload.get("payment_id"),"payment_status":"paid","webhook_verified":True,"webhook_event_id":event_id,"verified_at":utc_iso()}
-        payment_row.status="completed"
-        if payment_row.owner_id and payment_id:
-            ledger = db.scalar(select(BusinessLedgerEntry).where(BusinessLedgerEntry.source == "razorpay", BusinessLedgerEntry.external_ref == payment_id))
-            if not ledger:
-                db.add(BusinessLedgerEntry(owner_id=payment_row.owner_id, entry_type="income", amount_minor=int(entity["amount"]),
-                    currency="INR", category="payment", description=payment_row.title[:240], source="razorpay",
-                    external_ref=payment_id, occurred_at=datetime.now(timezone.utc)))
-    elif payment_row and event_type in {"payment.captured","order.paid"}:
-        payment_row.payload={**payment_row.payload,"payment_id":payment_id,"payment_status":"amount_mismatch","webhook_verified":True,"webhook_event_id":event_id}
-        payment_row.status="review_required"
-    elif payment_row and event_type=="payment.failed":
-        payment_row.payload={**payment_row.payload,"payment_id":payment_id,"payment_status":"failed","webhook_verified":True,"webhook_event_id":event_id}
-        payment_row.status="failed"
-    subscription_row=None
+        payment_row = db.scalar(select(Resource).where(
+            Resource.resource_type == "payment",
+            Resource.payload["order_id"].as_string() == order_id,
+        ).with_for_update())
+
+    subscription_row = None
     if subscription_id:
-        rows=db.scalars(select(Resource).where(Resource.resource_type=="payment_subscription")).all()
-        subscription_row=next((row for row in rows if row.payload.get("subscription_id")==subscription_id),None)
-    subscription_status={"subscription.activated":"active","subscription.charged":"active","subscription.pending":"pending",
-        "subscription.halted":"halted","subscription.cancelled":"cancelled","subscription.completed":"completed",
-        "subscription.paused":"paused","subscription.resumed":"active"}.get(event_type)
+        subscription_row = db.scalar(select(Resource).where(
+            Resource.resource_type == "payment_subscription",
+            Resource.payload["subscription_id"].as_string() == subscription_id,
+        ).with_for_update())
+
+    refund_row = None
+    if refund_payment_id:
+        refund_row = db.scalar(select(Resource).where(
+            Resource.resource_type == "payment",
+            Resource.payload["payment_id"].as_string() == refund_payment_id,
+        ).with_for_update())
+
+    # A duplicate delivery may have waited on one of the locked rows. Recheck
+    # the event inbox only after the lock is held to prevent duplicate effects.
+    if db.get(PaymentWebhookEvent, event_id):
+        db.rollback()
+        return {"accepted": True, "idempotent": True, "event_id": event_id}
+
+    amount_matches = bool(
+        payment_row
+        and entity.get("amount") == payment_row.payload.get("amount")
+        and entity.get("currency") == "INR"
+    )
+    if payment_row and event_type in {"payment.captured", "order.paid"} and amount_matches:
+        refunded = int(payment_row.payload.get("refunded_amount", 0))
+        total = int(payment_row.payload.get("amount", 0))
+        reconciled_status = "refunded" if refunded >= total and refunded > 0 else "partially_refunded" if refunded > 0 else "paid"
+        payment_row.payload = {
+            **payment_row.payload,
+            "payment_id": payment_id or payment_row.payload.get("payment_id"),
+            "payment_status": reconciled_status,
+            "webhook_verified": True,
+            "webhook_event_id": event_id,
+            "verified_at": utc_iso(),
+        }
+        payment_row.status = reconciled_status if refunded > 0 else "completed"
+        if payment_row.owner_id and payment_id:
+            ledger = db.scalar(select(BusinessLedgerEntry).where(
+                BusinessLedgerEntry.owner_id == payment_row.owner_id,
+                BusinessLedgerEntry.source == "razorpay",
+                BusinessLedgerEntry.external_ref == payment_id,
+            ))
+            if not ledger:
+                db.add(BusinessLedgerEntry(
+                    owner_id=payment_row.owner_id,
+                    entry_type="income",
+                    amount_minor=int(entity["amount"]),
+                    currency="INR",
+                    category="payment",
+                    description=payment_row.title[:240],
+                    source="razorpay",
+                    external_ref=payment_id,
+                    occurred_at=datetime.now(timezone.utc),
+                ))
+    elif payment_row and event_type in {"payment.captured", "order.paid"}:
+        payment_row.payload = {
+            **payment_row.payload,
+            "payment_id": payment_id,
+            "payment_status": "amount_mismatch",
+            "webhook_verified": True,
+            "webhook_event_id": event_id,
+        }
+        payment_row.status = "review_required"
+    elif payment_row and event_type == "payment.failed":
+        if payment_row.payload.get("payment_status") not in {"paid", "partially_refunded", "refunded"}:
+            payment_row.payload = {
+                **payment_row.payload,
+                "payment_id": payment_id,
+                "payment_status": "failed",
+                "webhook_verified": True,
+                "webhook_event_id": event_id,
+            }
+            payment_row.status = "failed"
+
+    subscription_status = {
+        "subscription.activated": "active",
+        "subscription.charged": "active",
+        "subscription.pending": "pending",
+        "subscription.halted": "halted",
+        "subscription.cancelled": "cancelled",
+        "subscription.completed": "completed",
+        "subscription.paused": "paused",
+        "subscription.resumed": "active",
+    }.get(event_type)
     if subscription_row and subscription_status:
-        subscription_row.status=subscription_status
-        subscription_row.payload={**subscription_row.payload,"subscription_status":subscription_status,"last_event":event_type,
-            "current_start":subscription_entity.get("current_start"),"current_end":subscription_entity.get("current_end"),
-            "charge_at":subscription_entity.get("charge_at"),"paid_count":subscription_entity.get("paid_count"),
-            "remaining_count":subscription_entity.get("remaining_count"),"webhook_event_id":event_id}
+        subscription_row.status = subscription_status
+        subscription_row.payload = {
+            **subscription_row.payload,
+            "subscription_status": subscription_status,
+            "last_event": event_type,
+            "current_start": subscription_entity.get("current_start"),
+            "current_end": subscription_entity.get("current_end"),
+            "charge_at": subscription_entity.get("charge_at"),
+            "paid_count": subscription_entity.get("paid_count"),
+            "remaining_count": subscription_entity.get("remaining_count"),
+            "webhook_event_id": event_id,
+        }
         if event_type == "subscription.charged" and payment_id and int(entity.get("amount", 0) or 0) > 0:
             currency = str(entity.get("currency", "INR")).upper()
             if len(currency) == 3 and subscription_row.owner_id:
                 ledger = db.scalar(select(BusinessLedgerEntry).where(
+                    BusinessLedgerEntry.owner_id == subscription_row.owner_id,
                     BusinessLedgerEntry.source == "razorpay_subscription",
-                    BusinessLedgerEntry.external_ref == payment_id))
+                    BusinessLedgerEntry.external_ref == payment_id,
+                ))
                 if not ledger:
-                    db.add(BusinessLedgerEntry(owner_id=subscription_row.owner_id, entry_type="income",
-                        amount_minor=int(entity["amount"]), currency=currency, category="subscription",
+                    db.add(BusinessLedgerEntry(
+                        owner_id=subscription_row.owner_id,
+                        entry_type="income",
+                        amount_minor=int(entity["amount"]),
+                        currency=currency,
+                        category="subscription",
                         description="Subscription charge " + str(subscription_id),
-                        source="razorpay_subscription", external_ref=payment_id,
-                        occurred_at=datetime.now(timezone.utc)))
-    refund_payload=event["payload"].get("refund",{})
-    refund_entity=refund_payload.get("entity",{}) if isinstance(refund_payload,dict) else {}
-    if not isinstance(refund_entity,dict): refund_entity={}
-    refund_id=refund_entity.get("id")
-    refund_payment_id=refund_entity.get("payment_id")
-    refund_row=None
-    if refund_payment_id:
-        rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
-        refund_row=next((row for row in rows if row.payload.get("payment_id")==refund_payment_id),None)
-    if refund_row and event_type=="refund.processed" and refund_id:
-        refund_records=list(refund_row.payload.get("refunds",[]))
-        known_refund=next((item for item in refund_records if item.get("refund_id")==refund_id),None)
-        if not known_refund or int(known_refund.get("amount",0)) != int(refund_entity.get("amount",-1)):
-            refund_row.status="review_required"
-            refund_row.payload={**refund_row.payload,"payment_status":"refund_mismatch","last_refund_status":"mismatch","last_refund_id":refund_id}
+                        source="razorpay_subscription",
+                        external_ref=payment_id,
+                        occurred_at=datetime.now(timezone.utc),
+                    ))
+
+    refund_request = None
+    if refund_row and refund_id:
+        notes = refund_entity.get("notes", {})
+        if not isinstance(notes, dict):
+            notes = {}
+        refund_idempotency_key = notes.get("companion_refund_idempotency_key")
+        if refund_idempotency_key:
+            refund_request = db.scalar(select(PaymentRefundRequest).where(
+                PaymentRefundRequest.owner_id == refund_row.owner_id,
+                PaymentRefundRequest.payment_resource_id == refund_row.id,
+                PaymentRefundRequest.idempotency_key == refund_idempotency_key,
+            ).with_for_update())
+        if refund_request is None:
+            refund_request = db.scalar(select(PaymentRefundRequest).where(
+                PaymentRefundRequest.owner_id == refund_row.owner_id,
+                PaymentRefundRequest.payment_resource_id == refund_row.id,
+                PaymentRefundRequest.provider_refund_id == refund_id,
+            ).with_for_update())
+        if refund_request is None and event_type in {"refund.processed", "refund.failed"}:
+            candidates = db.scalars(select(PaymentRefundRequest).where(
+                PaymentRefundRequest.owner_id == refund_row.owner_id,
+                PaymentRefundRequest.payment_resource_id == refund_row.id,
+                PaymentRefundRequest.payment_id == refund_payment_id,
+                PaymentRefundRequest.amount_minor == int(refund_entity.get("amount", 0) or 0),
+                PaymentRefundRequest.status.in_(("requested", "pending", "unknown")),
+            ).with_for_update()).all()
+            if len(candidates) == 1:
+                refund_request = candidates[0]
+
+    if refund_row and event_type == "refund.processed" and refund_id:
+        refund_amount = int(refund_entity.get("amount", -1))
+        if refund_request is not None:
+            if (
+                refund_request.payment_id != refund_payment_id
+                or refund_request.amount_minor != refund_amount
+                or (refund_request.provider_refund_id and refund_request.provider_refund_id != refund_id)
+            ):
+                refund_request.status = "review_required"
+                refund_request.provider_status = "mismatch"
+                refund_row.status = "review_required"
+                refund_row.payload = {
+                    **refund_row.payload,
+                    "payment_status": "refund_mismatch",
+                    "last_refund_status": "mismatch",
+                    "last_refund_id": refund_id,
+                }
+            else:
+                refund_request.provider_refund_id = refund_id
+                refund_request.provider_status = "processed"
+                if refund_request.status != "processed":
+                    refund_request.status = "processed"
+                processed_ids = list(refund_row.payload.get("processed_refund_ids", []))
+                refunded = int(refund_row.payload.get("refunded_amount", 0))
+                if refund_id not in processed_ids:
+                    refunded += refund_amount
+                    processed_ids.append(refund_id)
+                total = int(refund_row.payload.get("amount", 0))
+                refund_status = "refunded" if refunded >= total else "partially_refunded"
+                refund_records = list(refund_row.payload.get("refunds", []))
+                refund_item = {
+                    "refund_id": refund_id,
+                    "idempotency_key": refund_request.idempotency_key,
+                    "amount": refund_amount,
+                    "status": "processed",
+                }
+                found = False
+                for index, item in enumerate(refund_records):
+                    if item.get("refund_id") == refund_id or item.get("idempotency_key") == refund_request.idempotency_key:
+                        refund_records[index] = {**item, **refund_item}
+                        found = True
+                        break
+                if not found:
+                    refund_records.append(refund_item)
+                refund_row.payload = {
+                    **refund_row.payload,
+                    "refunds": refund_records,
+                    "refunded_amount": refunded,
+                    "processed_refund_ids": processed_ids,
+                    "payment_status": refund_status,
+                    "last_refund_status": "processed",
+                    "last_refund_id": refund_id,
+                }
+                refund_row.status = refund_status
         else:
-            processed_ids=refund_row.payload.get("processed_refund_ids",[])
-            if refund_id not in processed_ids:
-                refunded=int(refund_row.payload.get("refunded_amount",0))+int(refund_entity.get("amount",0))
-                total=int(refund_row.payload.get("amount",0))
-                refund_status="refunded" if refunded>=total else "partially_refunded"
-                refund_records=[{**item,"status":"processed"} if item.get("refund_id")==refund_id else item for item in refund_records]
-                refund_row.payload={**refund_row.payload,"refunds":refund_records,"refunded_amount":refunded,"processed_refund_ids":[*processed_ids,refund_id],
-                    "payment_status":refund_status,"last_refund_status":"processed"}
-                refund_row.status=refund_status
-                if refund_row.owner_id:
-                    ledger = db.scalar(select(BusinessLedgerEntry).where(BusinessLedgerEntry.source == "razorpay_refund", BusinessLedgerEntry.external_ref == refund_id))
-                    if not ledger:
-                        db.add(BusinessLedgerEntry(owner_id=refund_row.owner_id, entry_type="refund", amount_minor=int(refund_entity.get("amount", 0)),
-                            currency="INR", category="refund", description="Refund " + str(refund_id), source="razorpay_refund",
-                            external_ref=refund_id, occurred_at=datetime.now(timezone.utc)))
-    elif refund_row and event_type=="refund.failed":
-        refund_records=[{**item,"status":"failed"} if item.get("refund_id")==refund_id else item for item in refund_row.payload.get("refunds",[])]
-        refund_row.payload={**refund_row.payload,"refunds":refund_records,"last_refund_status":"failed","last_refund_id":refund_id}
-    db.add(PaymentWebhookEvent(event_id=event_id,event_type=event_type or "unknown",order_id=order_id,payment_id=payment_id))
+            # Compatibility path for refunds created before durable reservations.
+            refund_records = list(refund_row.payload.get("refunds", []))
+            known_refund = next((item for item in refund_records if item.get("refund_id") == refund_id), None)
+            if not known_refund or int(known_refund.get("amount", 0)) != refund_amount:
+                refund_row.status = "review_required"
+                refund_row.payload = {
+                    **refund_row.payload,
+                    "payment_status": "refund_mismatch",
+                    "last_refund_status": "mismatch",
+                    "last_refund_id": refund_id,
+                }
+            else:
+                processed_ids = list(refund_row.payload.get("processed_refund_ids", []))
+                if refund_id not in processed_ids:
+                    refunded = int(refund_row.payload.get("refunded_amount", 0)) + refund_amount
+                    total = int(refund_row.payload.get("amount", 0))
+                    refund_status = "refunded" if refunded >= total else "partially_refunded"
+                    refund_records = [
+                        {**item, "status": "processed"} if item.get("refund_id") == refund_id else item
+                        for item in refund_records
+                    ]
+                    refund_row.payload = {
+                        **refund_row.payload,
+                        "refunds": refund_records,
+                        "refunded_amount": refunded,
+                        "processed_refund_ids": [*processed_ids, refund_id],
+                        "payment_status": refund_status,
+                        "last_refund_status": "processed",
+                    }
+                    refund_row.status = refund_status
+                    if refund_row.owner_id:
+                        legacy_ledger = db.scalar(select(BusinessLedgerEntry).where(
+                            BusinessLedgerEntry.owner_id == refund_row.owner_id,
+                            BusinessLedgerEntry.source == "razorpay_refund",
+                            BusinessLedgerEntry.external_ref == refund_id,
+                        ))
+                        if not legacy_ledger:
+                            db.add(BusinessLedgerEntry(
+                                owner_id=refund_row.owner_id,
+                                entry_type="refund",
+                                amount_minor=refund_amount,
+                                currency="INR",
+                                category="refund",
+                                description="Refund " + str(refund_id),
+                                source="razorpay_refund",
+                                external_ref=refund_id,
+                                occurred_at=datetime.now(timezone.utc),
+                            ))
+
+        if refund_row.owner_id and refund_request is not None and refund_request.status == "processed":
+            ledger = db.scalar(select(BusinessLedgerEntry).where(
+                BusinessLedgerEntry.owner_id == refund_row.owner_id,
+                BusinessLedgerEntry.source == "razorpay_refund",
+                BusinessLedgerEntry.external_ref == refund_id,
+            ))
+            if not ledger:
+                db.add(BusinessLedgerEntry(
+                    owner_id=refund_row.owner_id,
+                    entry_type="refund",
+                    amount_minor=refund_amount,
+                    currency="INR",
+                    category="refund",
+                    description="Refund " + str(refund_id),
+                    source="razorpay_refund",
+                    external_ref=refund_id,
+                    occurred_at=datetime.now(timezone.utc),
+                ))
+
+    elif refund_row and event_type == "refund.failed" and refund_id:
+        already_processed = (
+            (refund_request is not None and refund_request.status == "processed")
+            or refund_id in refund_row.payload.get("processed_refund_ids", [])
+        )
+        if not already_processed:
+            if refund_request is not None:
+                refund_request.provider_refund_id = refund_request.provider_refund_id or refund_id
+                refund_request.provider_status = "failed"
+                refund_request.status = "failed"
+            refund_records = list(refund_row.payload.get("refunds", []))
+            found = False
+            for index, item in enumerate(refund_records):
+                if item.get("refund_id") == refund_id or (
+                    refund_request is not None and item.get("idempotency_key") == refund_request.idempotency_key
+                ):
+                    refund_records[index] = {**item, "refund_id": refund_id, "status": "failed"}
+                    found = True
+                    break
+            if not found:
+                refund_records.append({
+                    "refund_id": refund_id,
+                    "idempotency_key": refund_request.idempotency_key if refund_request else None,
+                    "amount": int(refund_entity.get("amount", 0) or 0),
+                    "status": "failed",
+                })
+            refund_row.payload = {
+                **refund_row.payload,
+                "refunds": refund_records,
+                "last_refund_status": "failed",
+                "last_refund_id": refund_id,
+            }
+
+    db.add(PaymentWebhookEvent(
+        event_id=event_id,
+        event_type=event_type,
+        order_id=order_id,
+        payment_id=payment_id or refund_payment_id,
+    ))
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
-        return {"accepted":True,"idempotent":True,"event_id":event_id}
-    return {"accepted":True,"idempotent":False,"matched_order":bool(payment_row),"matched_subscription":bool(subscription_row),"matched_refund_payment":bool(refund_row),"amount_matches":amount_matches,"event":event_type}
+        return {"accepted": True, "idempotent": True, "event_id": event_id}
+    return {
+        "accepted": True,
+        "idempotent": False,
+        "matched_order": bool(payment_row),
+        "matched_subscription": bool(subscription_row),
+        "matched_refund_payment": bool(refund_row),
+        "amount_matches": amount_matches,
+        "event": event_type,
+    }
 
 @app.post("/api/v1/engineering/run-python")
 def engineering_run_python(body:SandboxRunRequest, _=Depends(require_local_access)):

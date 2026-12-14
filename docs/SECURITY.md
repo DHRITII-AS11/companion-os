@@ -10,6 +10,15 @@
 - The reserved `local` principal is seeded for the personal workspace. The master `API_TOKEN` is accepted as a legacy local session only in `development` and `test`; staging and production reject it on ordinary user routes. Provisioning and token rotation are the only master-credential operations. To issue/rotate the local principal's production session, use the master credential through the token-rotation endpoint. The API and principal-signing secrets must be distinct. Do not store the master credential as a normal browser session token.
 - The product is a personal growth OS, not a general-purpose multi-user SaaS. Principal isolation is a backend security boundary, not a claim of real-time collaboration or a complete public tenant-management product. Every new private domain record still requires ownership and cross-principal verification.
 
+## Database SQL and session security
+
+- Principal-scoped sessions accept ORM-mapped SQLAlchemy statements only. The `do_orm_execute` guard rejects `text()`, SQLAlchemy Core table/column statements, and other non-ORM statements before execution. This prevents request code from bypassing `with_loader_criteria` ownership filters with a hand-written query or Core DML.
+- ORM bulk `UPDATE`/`DELETE` statements remain supported because tenant criteria are injected centrally; regression tests verify they cannot mutate another principal's rows.
+- Application routes must not use `Session.connection()`, direct DBAPI cursors, `engine.connect()`, `exec_driver_sql()`, or textual SQL to access tenant data. The only runtime exception is `app/security_ops.py` readiness: it opens a standalone read-only connection and executes fixed literal probes (`SELECT 1` and the Alembic version lookup). These probes do not read tenant records or accept request-supplied SQL.
+- Alembic migration SQL is a separate trusted schema-management boundary. The SQLite engine's connect hook issues only the fixed `PRAGMA foreign_keys=ON` statement to enable referential integrity. The sandbox's SQLite connection is a separate isolated teaching database, not the application database.
+- Unscoped `SessionLocal` use is privileged application infrastructure, not a route-level data-access pattern. It is limited to shared rate-limit counters, scheduler/startup maintenance and per-principal worker contexts, reviewer operations protected by the reviewer authorization gate, and media-job workers that explicitly attach the job owner. Any new unscoped session must document its purpose and either set `principal_id` or be reviewed as an explicit cross-principal operation.
+- Run the SQL/session security regression suite with `pytest backend/tests/test_session_sql_security.py backend/tests/test_resource_principal_isolation.py` from the repository root (or `pytest tests/test_session_sql_security.py tests/test_resource_principal_isolation.py` from `backend/`).
+
 ## Production configuration
 
 Production startup fails closed unless the required settings are safe:
