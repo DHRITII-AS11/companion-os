@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../api";
+import { api, API_BASE_URL } from "../api";
 import { AudioLines, Bot, Clapperboard, Plus, RefreshCw, Save, Sparkles, Upload, WandSparkles } from "lucide-react";
 import Companion3D from "./Companion3D";
 
 type Character = { id:number; name?:string; title:string; description:string; style:string; personality:string; language:string; portrait_url:string; version:number; outfit:string; hair:string; eyes:string; status?:string; reference_assets?:string[] };
 type Clip = { clip_id:string; scene_id:string; character_id:number|null; speaker:string; text:string; start_ms:number; end_ms:number; emotion:string; gesture:string; background?:string; audio_id?:string|null };
 type Project = { id:number; title:string; status?:string; character_ids?:number[]; timeline:{clips:Clip[];duration_ms:number;version:number}; render_url?:string|null };
-const API = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+const API = API_BASE_URL;
 
 function ProtectedImage({src,alt}:{src:string;alt:string}){
  const [url,setUrl]=useState("");
