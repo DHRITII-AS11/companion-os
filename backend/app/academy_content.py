@@ -2,7 +2,7 @@
 from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Literal
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -952,10 +952,24 @@ def _curated_lesson(course_title: str, module_title: str, order: int) -> dict[st
 
 
 @router.post("/catalog/seed")
-def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require_local_access)):
-    """Idempotently materialize platform-owned starter courses and their real lesson records."""
-    # This narrow session flag lets only this catalogue-maintenance operation preserve null owners.
+def seed_curated_course_catalog(
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """Idempotently materialize platform-owned starter courses for the trusted operator."""
+    # Shared catalogue writes are global state: ordinary learner credentials must never
+    # be able to trigger or acquire the session-level shared-seed bypass.
+    from app.auth_routes import _require_master_credential
+    _require_master_credential(authorization)
     db.info["allow_shared_resource_seed"] = True
+    try:
+        return _seed_curated_course_catalog(db)
+    finally:
+        db.info.pop("allow_shared_resource_seed", None)
+
+
+def _seed_curated_course_catalog(db: Session):
+    """Perform the catalogue write while the caller owns the narrow seed capability."""
     courses_seeded = 0
     lessons_seeded = 0
     catalog = []
@@ -1042,5 +1056,4 @@ def seed_curated_course_catalog(db: Session = Depends(get_db), _=Depends(require
         }
         catalog.append({"title": title, "modules": len(modules)})
     db.commit()
-    db.info.pop("allow_shared_resource_seed", None)
     return {"courses_seeded": courses_seeded, "lessons_seeded": lessons_seeded, "catalog": catalog, "idempotent": True}
