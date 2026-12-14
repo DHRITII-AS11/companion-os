@@ -26,7 +26,24 @@
 | SEC-P0-05 | Medium | Generic owner assignment and ORM filters do not guarantee a new domain model is automatically included in the scoped entity registry. | Added `backend/tests/test_tenant_scope_registry.py` to fail when an owner-bearing model is omitted from the declared scope set. CI execution is still required. |
 | SEC-P0-06 | Medium | Reviewer access uses a static ID allowlist. This is an explicit authorization boundary, but it has no role lifecycle/administrative audit workflow. | Document operational rotation and test empty/malformed allowlists; introduce managed roles only if product scope requires it. |
 
-## Changes made during this audit\n\n- Principal provisioning now creates the identity and learner-owned Academy/workspace starter records in one SQLAlchemy transaction. On any bootstrap exception, the session rolls back and the principal does not remain partially provisioned.\n- `seed_academy` and `seed_personal_workspace` retain their existing commit-by-default behavior for existing callers, while supporting `commit=False` for atomic composition.\n- Added `backend/tests/test_auth_principals.py::test_principal_provisioning_rolls_back_identity_when_academy_seed_fails`.\n- Added `backend/tests/test_tenant_scope_registry.py` to fail when owner-bearing models drift from the tenant-scope policy.\n- Opened draft PR #31 targeting `main`; no merge performed.\n\n## Existing regression coverage located
+## Changes made during this audit\n\n- Principal provisioning now creates the identity and learner-owned Academy/workspace starter records in one SQLAlchemy transaction. On any bootstrap exception, the session rolls back and the principal does not remain partially provisioned.\n- `seed_academy` and `seed_personal_workspace` retain their existing commit-by-default behavior for existing callers, while supporting `commit=False` for atomic composition.\n- Added `backend/tests/test_auth_principals.py::test_principal_provisioning_rolls_back_identity_when_academy_seed_fails`.\n- Added `backend/tests/test_tenant_scope_registry.py` to fail when owner-bearing models drift from the tenant-scope policy.\n- Opened draft PR #31 targeting `main`; no merge performed.\n\n
+## Raw SQL, engine and internal-session call-site classification
+
+Repository code search was performed for `exec_driver_sql`, `engine.connect`, `SessionLocal()` and textual SQL execution. This is a source-level inventory, not a substitute for dynamic testing or a full security assessment.
+
+| Call site | Classification | Boundary / required control |
+|---|---|---|
+| `app/security_ops.py::readiness_status` | System-level readiness probe | Uses fixed, constant SQL only (`SELECT 1`, Alembic revision lookup); route is principal-authenticated. Does not read tenant content. |
+| `app/main.py` lifespan startup seed | Trusted startup/system operation | Runs migrations and shared catalogue seed before serving requests; must remain unavailable to request-controlled inputs. |
+| `app/security.py` rate-limit counter | System-level shared limiter | Uses ORM update on `RateLimitBucket`, a deliberately ownerless infrastructure table; key is a one-way hash of client key and fixed window. Never place user content or bearer tokens in the bucket key. |
+| `app/academy_evidence.py` reviewer queue/file/review | Privileged reviewer operation | Every route calls `reviewer(principal)` before opening the unscoped review session. Authorization is an explicit principal-ID allowlist. Added a regression test covering queue, file and review denial for non-reviewers. |
+| `app/character_studio/service.py` media worker | Principal-scoped background work | Sets `db.info["principal_id"] = owner_id` before loading or mutating the job. Worker must derive owner_id from persisted job metadata, not untrusted task arguments. |
+| `backend/migrations/**` | Schema migration | Fixed migration statements and table/column names; migration engine is trusted administrative code, not request-path data access. |
+| `backend/tests/**` | Test harness | Direct connections and SQL are limited to test schema creation, migration assertions and fixture setup. Not production request code. |
+
+No application feature code was found using a dynamic raw SQL string or arbitrary engine connection in the search results reviewed. SQLAlchemy ORM queries remain subject to the principal-scoped session criteria; raw SQL and direct Core connections are outside those criteria and require an explicit system/reviewer boundary.
+
+## Existing regression coverage located
 
 - `backend/tests/test_stage2_authentication.py`: staging fail-closed behavior, tenant API isolation, master-token restriction, inactive principal revocation, character asset isolation and API route auth coverage.
 - `backend/tests/test_core_principal_isolation.py`: Conversation, Memory, Workflow and child isolation.
