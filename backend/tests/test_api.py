@@ -270,7 +270,11 @@ def test_refund_requires_confirmation_and_webhook_reconciles_partial_refund(monk
     order_id = "order_refund_" + suffix
     payment_id = "pay_refund_" + suffix
     monkeypatch.setattr(settings, "razorpay_webhook_secret", "refund-hook-secret")
-    monkeypatch.setattr(main_module, "create_razorpay_refund", lambda pid, amount, key: {"id":"rfnd_"+suffix,"payment_id":pid,"amount":amount,"status":"pending"})
+    refund_provider_calls = []
+    def fake_refund_provider(pid, amount, key):
+        refund_provider_calls.append((pid, amount, key))
+        return {"id":"rfnd_"+suffix,"payment_id":pid,"amount":amount,"status":"pending"}
+    monkeypatch.setattr(main_module, "create_razorpay_refund", fake_refund_provider)
     with SessionLocal() as db:
         db.add(Resource(owner_id="local", resource_type="payment", title="Refund test", status="completed", payload={"provider":"razorpay","order_id":order_id,"payment_id":payment_id,"amount":9900,"payment_status":"paid","refunded_amount":0}))
         db.commit()
@@ -279,6 +283,9 @@ def test_refund_requires_confirmation_and_webhook_reconciles_partial_refund(monk
         assert denied.status_code == 400
         refund = client.post(f"/api/v1/payments/razorpay/{order_id}/refunds", json={"confirm_refund":True,"amount_inr":25,"idempotency_key":"refund-test-"+suffix})
         assert refund.status_code == 200 and refund.json()["amount"] == 2500
+        repeated = client.post(f"/api/v1/payments/razorpay/{order_id}/refunds", json={"confirm_refund":True,"amount_inr":25,"idempotency_key":"refund-test-"+suffix})
+        assert repeated.status_code == 200 and repeated.json()["idempotent"] is True
+        assert len(refund_provider_calls) == 1
         body = json.dumps({"event":"refund.processed","payload":{"refund":{"entity":{"id":"rfnd_"+suffix,"payment_id":payment_id,"amount":2500,"status":"processed","notes":{"companion_refund_idempotency_key":"refund-test-"+suffix}}}}}).encode()
         signature = hmac.new(b"refund-hook-secret", body, hashlib.sha256).hexdigest()
         response = client.post("/api/v1/payments/razorpay/webhook", content=body, headers={"X-Razorpay-Signature":signature,"X-Razorpay-Event-Id":"evt_refund_"+suffix})
