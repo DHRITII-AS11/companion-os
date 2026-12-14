@@ -355,14 +355,18 @@ test("growth insights show observed activity without unvalidated predictions", a
 test("Daily OS exposes retention, scoped export and confirmed erasure controls", async ({ page }) => {
   let retentionPayload;
   let deleteCalls = 0;
+  let analyticsEnabled = false;
+  let retentionDays = 365;
   await mockApi(page);
   await page.route("**/api/v1/daily-os/consent", async (route) => {
     if (route.request().method() === "PUT") {
       retentionPayload = route.request().postDataJSON();
+      analyticsEnabled = retentionPayload.analytics_enabled;
+      retentionDays = retentionPayload.retention_days;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...retentionPayload, explicit_consent_required: true }) });
       return;
     }
-    await route.fallback();
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ analytics_enabled: analyticsEnabled, retention_days: retentionDays, explicit_consent_required: true }) });
   });
   await page.route("**/api/v1/daily-os/export", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
@@ -382,6 +386,11 @@ test("Daily OS exposes retention, scoped export and confirmed erasure controls",
   page.on("dialog", dialog => dialog.accept());
   await page.goto("/#/daily-os");
   await expect(page.getByRole("heading", { name: "Behavioural evidence controls" })).toBeVisible();
+  await expect(page.getByText("DISABLED", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Enable collection" }).click();
+  await expect(page.getByText("OPTED IN", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Disable collection" }).click();
+  await expect(page.getByText("DISABLED", { exact: true })).toBeVisible();
   await page.getByLabel("Behavioural data retention period").selectOption("90");
   await page.getByRole("button", { name: "Save retention preference" }).click();
   await expect(page.getByText("Behavioural evidence retention preference saved.")).toBeVisible();
