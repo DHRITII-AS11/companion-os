@@ -536,7 +536,7 @@ def test_curated_and_fallback_lessons_define_domain_vocabulary_for_beginners():
 
 def test_academy_performance_endpoint_compares_repeated_attempts(monkeypatch):
     with TestClient(app) as client:
-        client.post("/api/v1/academy/courses/catalog/seed", json={})
+        _seed_catalog_as_master(client, monkeypatch)
         course = next(item for item in client.get("/api/v1/academy/courses").json()
                       if item["title"] == "Backend Engineering & API Development")
         lesson = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"][0]
