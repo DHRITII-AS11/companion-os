@@ -266,7 +266,7 @@ def reset_password(body:ResetBody,db:Session=Depends(get_db)):
         PasswordResetGrant.owner_id == grant.owner_id,
         PasswordResetGrant.id != grant.id,
         PasswordResetGrant.consumed_at.is_(None),
-    ).values(consumed_at=now()))
+    ).values(consumed_at=now()).execution_options(synchronize_session=False))
     db.commit()
     return {"password_reset":True,"sessions_revoked":True}
 
