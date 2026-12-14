@@ -125,7 +125,7 @@ def pairing_complete(body:PairCompleteBody,db:Session=Depends(get_db),principal=
     device=TrustedDevice(id=secrets.token_urlsafe(24),owner_id=owner.id,device_id=body.device_id,name=body.device_name.strip(),public_key=body.public_key,status="active")
     # Consume the challenge with a conditional write. SELECT FOR UPDATE is not
     # enforced by SQLite, so the state predicate is the cross-dialect replay guard.
-    claimed = db.execute(update(DevicePairingChallenge).where(
+    claimed = db.execute(update(DevicePairingChallenge.__table__).where(
         DevicePairingChallenge.id == row.id,
         DevicePairingChallenge.owner_id == owner.id,
         DevicePairingChallenge.consumed_at.is_(None),
@@ -222,7 +222,7 @@ def recovery_approve(body:RecoveryApproveBody,db:Session=Depends(get_db),princip
     )).decode("ascii")
     # Atomically transition pending -> approved. This prevents concurrent replay
     # approvals from minting multiple valid reset grants on SQLite or PostgreSQL.
-    claimed = db.execute(update(PasswordRecoveryChallenge).where(
+    claimed = db.execute(update(PasswordRecoveryChallenge.__table__).where(
         PasswordRecoveryChallenge.id == challenge.id,
         PasswordRecoveryChallenge.owner_id == owner.id,
         PasswordRecoveryChallenge.status == "pending",
@@ -245,7 +245,7 @@ def reset_password(body:ResetBody,db:Session=Depends(get_db)):
         raise HTTPException(410,"Reset authorization expired or already used")
     # Claim the one-time grant using a conditional UPDATE; row locks alone do
     # not protect this transition on SQLite.
-    claimed = db.execute(update(PasswordResetGrant).where(
+    claimed = db.execute(update(PasswordResetGrant.__table__).where(
         PasswordResetGrant.id == grant.id,
         PasswordResetGrant.consumed_at.is_(None),
         PasswordResetGrant.expires_at > now(),
@@ -262,7 +262,7 @@ def reset_password(body:ResetBody,db:Session=Depends(get_db)):
     identity.token_version+=1
     # A successful reset invalidates any other outstanding reset grants for
     # this account, not only the grant used in this request.
-    db.execute(update(PasswordResetGrant).where(
+    db.execute(update(PasswordResetGrant.__table__).where(
         PasswordResetGrant.owner_id == grant.owner_id,
         PasswordResetGrant.id != grant.id,
         PasswordResetGrant.consumed_at.is_(None),
@@ -290,7 +290,7 @@ def recovery_result(body: RecoveryResultBody, db: Session = Depends(get_db)):
     ciphertext = challenge.encrypted_reset_authorization
     # Atomic single-use handoff: concurrent browser polls cannot both receive
     # the encrypted reset authorization, even where SELECT FOR UPDATE is a no-op.
-    claimed = db.execute(update(PasswordRecoveryChallenge).where(
+    claimed = db.execute(update(PasswordRecoveryChallenge.__table__).where(
         PasswordRecoveryChallenge.id == challenge.id,
         PasswordRecoveryChallenge.browser_poll_secret_hash == digest(body.browser_poll_secret),
         PasswordRecoveryChallenge.status == "approved",
