@@ -130,7 +130,7 @@ def pairing_complete(body:PairCompleteBody,db:Session=Depends(get_db),principal=
         DevicePairingChallenge.owner_id == owner.id,
         DevicePairingChallenge.consumed_at.is_(None),
         DevicePairingChallenge.expires_at > now(),
-    ).values(consumed_at=now()))
+    ).values(consumed_at=now()).execution_options(synchronize_session=False))
     if claimed.rowcount != 1:
         db.rollback()
         raise HTTPException(410,"Pairing challenge expired or already used")
@@ -285,7 +285,7 @@ def recovery_result(challenge_id: str, body: RecoveryResultBody, db: Session = D
         PasswordRecoveryChallenge.expires_at > now(),
         PasswordRecoveryChallenge.encrypted_reset_authorization.is_not(None),
         PasswordRecoveryChallenge.handoff_delivered_at.is_(None),
-    ).values(handoff_delivered_at=now()))
+    ).values(handoff_delivered_at=now()).execution_options(synchronize_session=False))
     if claimed.rowcount != 1:
         db.rollback()
         raise HTTPException(404, "Recovery result is unavailable")
