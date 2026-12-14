@@ -47,8 +47,10 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
             "companion_id": "COS-RECOVERY123", "browser_public_key": browser_public_b64,
             "browser_poll_secret": poll_secret,
         })
-        assert started.status_code == 200, started.text
-        challenge = started.json()
+        assert started.status_code == 202, started.text
+        pending = client.get("/api/v1/identity/recovery/pending", headers=headers)
+        assert pending.status_code == 200, pending.text
+        challenge = pending.json()["challenges"][0]
         payload = challenge["signature_payload"].encode()
         signature = device_keys.sign(payload, ec.ECDSA(hashes.SHA256()))
 
