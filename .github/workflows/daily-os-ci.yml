@@ -2,7 +2,7 @@ name: Daily OS backend CI
 
 on:
   push:
-    branches: [main, import/companion-os-source, feature/workstream-1-ux-completion, feature/trusted-device-recovery-v2]
+    branches: [main, import/companion-os-source, feature/workstream-1-ux-completion, feature/trusted-device-recovery-v2, fix/stage-2-ci-and-migration]
     paths:
       - "backend/**"
       - "frontend/**"
@@ -14,6 +14,7 @@ on:
     paths:
       - "backend/**"
       - "frontend/**"
+      - "android/**"
       - "docs/**"
       - "scripts/**"
       - ".github/workflows/daily-os-ci.yml"
