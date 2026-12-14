@@ -74,6 +74,11 @@ jobs:
         run: python -m pip install --upgrade pip && pip install -r requirements-lock.txt
       - name: Compile backend
         run: python -m compileall -q app
+      - name: Run SQL and session security audit
+        env:
+          DATABASE_URL: sqlite:///./ci_test.db
+          SCHEDULER_ENABLED: "false"
+        run: python -m pytest -q tests/test_session_sql_security.py tests/test_resource_principal_isolation.py
       - name: Run SQLite Alembic migration and schema-drift suite
         env:
           DATABASE_URL: sqlite:///./ci_test.db
