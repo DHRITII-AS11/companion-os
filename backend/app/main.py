@@ -1002,6 +1002,24 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
                         "last_refund_status": "processed",
                     }
                     refund_row.status = refund_status
+                    if refund_row.owner_id:
+                        legacy_ledger = db.scalar(select(BusinessLedgerEntry).where(
+                            BusinessLedgerEntry.owner_id == refund_row.owner_id,
+                            BusinessLedgerEntry.source == "razorpay_refund",
+                            BusinessLedgerEntry.external_ref == refund_id,
+                        ))
+                        if not legacy_ledger:
+                            db.add(BusinessLedgerEntry(
+                                owner_id=refund_row.owner_id,
+                                entry_type="refund",
+                                amount_minor=refund_amount,
+                                currency="INR",
+                                category="refund",
+                                description="Refund " + str(refund_id),
+                                source="razorpay_refund",
+                                external_ref=refund_id,
+                                occurred_at=datetime.now(timezone.utc),
+                            ))
 
         if refund_row.owner_id and refund_request is not None and refund_request.status == "processed":
             ledger = db.scalar(select(BusinessLedgerEntry).where(
