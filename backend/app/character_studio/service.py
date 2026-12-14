@@ -910,11 +910,32 @@ def run_render_job(job_id: int, owner_id: str) -> None:
                 db.commit()
 
 
-def recover_interrupted_render_jobs(db: Session) -> int:
-    """Mark jobs left running by a process crash as recoverable queued work."""
-    rows = db.scalars(select(Resource).where(Resource.resource_type == "media_job", Resource.status == "running")).all()
+def recover_interrupted_render_jobs(db: Session, *, now: datetime | None = None,
+                                    lease_timeout: timedelta = timedelta(hours=6)) -> int:
+    """Recover only render jobs whose persisted worker lease is demonstrably stale.
+
+    Rolling deployments may start another app instance while a render is active.
+    Missing or malformed lease timestamps fail closed and require manual inspection.
+    """
+    current = now or datetime.now(timezone.utc)
+    rows = db.scalars(select(Resource).where(
+        Resource.resource_type == "media_job", Resource.status == "running"
+    )).all()
+    recovered = 0
     for row in rows:
+        try:
+            started = datetime.fromisoformat(str((row.payload or {}).get("started_at", "")).replace("Z", "+00:00"))
+            if started.tzinfo is None:
+                started = started.replace(tzinfo=timezone.utc)
+            age = current - started.astimezone(timezone.utc)
+        except (TypeError, ValueError):
+            continue
+        if age < lease_timeout:
+            continue
         row.status = "failed"
-        row.payload = {**row.payload, "recovered_at": utc_now(), "error_type": "WorkerInterrupted", "error_message": "Worker process ended before a terminal checkpoint; retry is required."}
-    if rows: db.commit()
-    return len(rows)
+        row.payload = {**row.payload, "recovered_at": current.isoformat(), "error_type": "WorkerLeaseExpired",
+                       "error_message": "The render worker lease expired; inspect partial artifacts before retrying."}
+        recovered += 1
+    if recovered:
+        db.commit()
+    return recovered
