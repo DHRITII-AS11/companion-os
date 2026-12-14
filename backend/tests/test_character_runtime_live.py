@@ -48,8 +48,9 @@ def test_blender_generates_rigged_glb_with_animation_and_morph_targets(tmp_path)
     result = subprocess.run(
         [BLENDER, "--background", "--python-exit-code", "1", "--python", str(script),
          "--", "--profile", str(profile), "--output", str(output)],
-        capture_output=True, text=True, timeout=360, check=True,
+        capture_output=True, text=True, timeout=360, check=False,
     )
+    assert result.returncode == 0, (result.stdout[-6000:] + "\\n" + result.stderr[-6000:])
     assert output.is_file() and output.stat().st_size > 50_000, result.stdout[-2000:]
     assert output.with_suffix(".blend").is_file()
     gltf = _glb_json(output)
