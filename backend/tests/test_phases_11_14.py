@@ -279,15 +279,22 @@ def test_scheduler_delivery_claim_is_safe_against_stale_workers():
 
     from app.proactive import _claim_scheduled_notification
 
-    # Both workers have already observed the same candidate. The second worker
-    # must still lose after the first commits its conditional state transition.
-    with SessionLocal() as worker_a, SessionLocal() as worker_b:
-        worker_a.info["principal_id"] = "local"
-        worker_b.info["principal_id"] = "local"
-        assert worker_a.get(Notification, notification_id) is not None
-        assert worker_b.get(Notification, notification_id) is not None
+    # Two independent workers can both observe the candidate before either
+    # claims it. Replaying the stale candidate after the first commit must lose.
+    with SessionLocal() as observer_a:
+        observer_a.info["principal_id"] = "local"
+        candidate_a = observer_a.get(Notification, notification_id)
+        assert candidate_a is not None
+    with SessionLocal() as observer_b:
+        observer_b.info["principal_id"] = "local"
+        candidate_b = observer_b.get(Notification, notification_id)
+        assert candidate_b is not None
+    assert candidate_a.id == candidate_b.id
+
+    with SessionLocal() as worker_a:
         assert _claim_scheduled_notification(worker_a, notification_id, "local", now) is True
         worker_a.commit()
+    with SessionLocal() as worker_b:
         assert _claim_scheduled_notification(worker_b, notification_id, "local", now) is False
         worker_b.commit()
 
