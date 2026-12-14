@@ -325,7 +325,7 @@ def main():
         if arm:
             arm.rotation_mode = "XYZ"
             for frame, angle in poses:
-                rig.frame_set(frame)
+                bpy.context.scene.frame_set(frame)
                 arm.rotation_euler[1] = angle
                 arm.keyframe_insert(data_path="rotation_euler", frame=frame)
         action.use_fake_user = True
