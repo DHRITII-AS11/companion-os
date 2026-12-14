@@ -106,13 +106,14 @@ def set_principal_status(handle: str, body: PrincipalStatusInput,
     identity = db.scalar(select(UserIdentity).where(UserIdentity.handle == normalized))
     if identity is None:
         raise HTTPException(status_code=404, detail="Principal not found")
-    if identity.is_active != body.is_active:
+    sessions_revoked = identity.is_active != body.is_active
+    if sessions_revoked:
         identity.is_active = body.is_active
         identity.token_version += 1
         db.commit()
         db.refresh(identity)
     return {"user_id": identity.id, "handle": identity.handle, "is_active": identity.is_active,
-            "token_version": identity.token_version, "sessions_revoked": True}
+            "token_version": identity.token_version, "sessions_revoked": sessions_revoked}
 
 @router.get("/me")
 def current_principal(principal=Depends(require_local_access)):
