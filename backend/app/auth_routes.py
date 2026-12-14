@@ -46,18 +46,21 @@ def provision_principal(body: PrincipalProvisionInput, authorization: str | None
     identity = UserIdentity(id=secrets.token_urlsafe(24), handle=handle, display_name=body.display_name, is_active=True)
     db.add(identity)
     try:
+        # Provision identity and all learner-owned starter records atomically.
+        # Seed helpers are explicitly told not to commit their own transactions.
+        db.flush()
+        db.info["principal_id"] = identity.id
+        from app.academy import seed_academy
+        seed_academy(db, commit=False)
+        from app.bootstrap import seed_personal_workspace
+        seed_personal_workspace(db, identity.id, commit=False)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Handle already exists") from exc
-    # Learner-specific Academy progress must be provisioned in this principal's
-    # ownership context, never as ownerless shared catalogue data.
-    db.info["principal_id"] = identity.id
-    try:
-        from app.academy import seed_academy
-        seed_academy(db)
-        from app.bootstrap import seed_personal_workspace
-        seed_personal_workspace(db, identity.id)
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.info.pop("principal_id", None)
     token = issue_principal_token(identity.id, token_version=identity.token_version)
