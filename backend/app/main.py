@@ -556,11 +556,47 @@ def integration_disconnect(provider: str, db: Session = Depends(get_db), _=Depen
 
 @app.get("/api/v1/payments/razorpay/orders")
 def razorpay_orders(db:Session=Depends(get_db),_=Depends(require_local_access)):
+    from app.models import PaymentRefundRequest
+    from app.payments import OUTSTANDING_REFUND_STATES
     rows=db.scalars(select(Resource).where(Resource.resource_type=="payment").order_by(Resource.updated_at.desc()).limit(100)).all()
-    return [{"id":row.id,"order_id":row.payload.get("order_id"),"title":row.title,"status":row.status,
-        "amount":row.payload.get("amount"),"currency":row.payload.get("currency","INR"),
-        "payment_status":row.payload.get("payment_status"),"refunded_amount":row.payload.get("refunded_amount",0),
-        "remaining_amount":max(0,int(row.payload.get("amount",0))-int(row.payload.get("refunded_amount",0)))} for row in rows]
+    if not rows:
+        return []
+    requests=db.scalars(select(PaymentRefundRequest).where(
+        PaymentRefundRequest.payment_resource_id.in_([row.id for row in rows]),
+        PaymentRefundRequest.status.in_(OUTSTANDING_REFUND_STATES),
+    )).all()
+    requests_by_payment={}
+    all_requests=db.scalars(select(PaymentRefundRequest).where(
+        PaymentRefundRequest.payment_resource_id.in_([row.id for row in rows]),
+    )).all()
+    for item in requests:
+        requests_by_payment.setdefault(item.payment_resource_id,[]).append(item)
+    all_by_payment={}
+    for item in all_requests:
+        all_by_payment.setdefault(item.payment_resource_id,[]).append(item)
+    result=[]
+    for row in rows:
+        row_requests=all_by_payment.get(row.id,[])
+        outstanding=sum(item.amount_minor for item in requests_by_payment.get(row.id,[]))
+        known_provider_ids={item.provider_refund_id for item in row_requests if item.provider_refund_id}
+        known_keys={item.idempotency_key for item in row_requests}
+        legacy_reserved=sum(
+            int(item.get("amount",0) or 0)
+            for item in row.payload.get("refunds",[])
+            if item.get("status") in {"requested","created","pending","unknown"}
+            and item.get("refund_id") not in known_provider_ids
+            and item.get("idempotency_key") not in known_keys
+        )
+        refunded=int(row.payload.get("refunded_amount",0))
+        reserved=outstanding+legacy_reserved
+        total=int(row.payload.get("amount",0))
+        result.append({
+            "id":row.id,"order_id":row.payload.get("order_id),"title":row.title,"status":row.status,
+            "amount":total,"currency":row.payload.get("currency","INR"),
+            "payment_status":row.payload.get("payment_status"),"refunded_amount":refunded,
+            "reserved_refund_amount":reserved,"remaining_amount":max(0,total-refunded-reserved),
+        })
+    return result
 
 @app.post("/api/v1/payments/razorpay/orders")
 def razorpay_order(body:RazorpayOrderRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
