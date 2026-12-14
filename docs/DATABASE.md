@@ -72,7 +72,7 @@ The dedicated CI step runs this suite against PostgreSQL 16 after applying the c
 - `course`, `lesson`, `feed_item`, `challenge`
 - `intel_item`, `integration`, `knowledge_document`
 
-Every other resource type must have an owner. Alembic revision `0014_nullable_resource_owner_guard` backfills legacy ownerless private resource rows to the reserved `local` principal and adds database constraint `ck_resources_null_owner_shared_type`. The constraint rejects any new ownerless row outside the allowlist, including writes that bypass the ORM.
+Every other resource type must have an owner. Alembic revision `0014_null_owner_guard` backfills legacy ownerless private resource rows to the reserved `local` principal and adds database constraint `ck_resources_null_owner_shared_type`. The constraint rejects any new ownerless row outside the allowlist, including writes that bypass the ORM.
 
 The only other nullable `owner_id` is `security_audit_events.owner_id`. It intentionally uses `ON DELETE SET NULL` so minimal security metadata survives principal deletion and can represent unauthenticated requests; it contains no request bodies, tokens or passwords.
 
