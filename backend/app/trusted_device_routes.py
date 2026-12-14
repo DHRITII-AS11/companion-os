@@ -162,21 +162,33 @@ def recovery_start(body:RecoveryStartBody,request:Request,db:Session=Depends(get
     ip = request.client.host if request.client else "unknown"
     if not consume_shared_rate_limit("identity-recovery-ip:"+digest(ip), 5, 300):
         raise HTTPException(429, "Too many recovery attempts. Try again later.")
-    identity=db.scalar(select(UserIdentity).where(UserIdentity.handle==body.companion_id.strip().casefold(),UserIdentity.is_active.is_(True)))
-    if identity is None or db.get(AccountCredential,identity.id) is None:
-        raise HTTPException(202, "If the account is eligible, a trusted-device request has been created.")
-    active=db.scalar(select(TrustedDevice.id).where(TrustedDevice.owner_id==identity.id,TrustedDevice.status=="active").limit(1))
-    if not active:
-        raise HTTPException(202, "If the account is eligible, a trusted-device request has been created.")
+    # Validate the browser key independently of account eligibility so the
+    # response does not reveal whether a Companion ID exists or has a device.
     try:
         browser_key = serialization.load_der_public_key(base64.b64decode(body.browser_public_key, validate=True))
         if not isinstance(browser_key, rsa.RSAPublicKey) or browser_key.key_size < 2048:
             raise ValueError("RSA-2048 or stronger key required")
     except Exception as exc:
         raise HTTPException(400, "Browser recovery key is invalid") from exc
-    challenge=PasswordRecoveryChallenge(id=secrets.token_urlsafe(24),owner_id=identity.id,nonce=secrets.token_urlsafe(32),browser_public_key=body.browser_public_key,browser_poll_secret_hash=digest(body.browser_poll_secret),expires_at=now()+timedelta(minutes=3))
-    db.add(challenge); db.commit()
-    return {"accepted":True,"challenge_id":challenge.id,"nonce":challenge.nonce,"expires_at":challenge.expires_at.isoformat(),"signature_payload":f"companion-os-recovery-v1|{challenge.id}|{identity.id}|{challenge.nonce}|{int(challenge.expires_at.timestamp())}"}
+
+    identity=db.scalar(select(UserIdentity).where(UserIdentity.handle==body.companion_id.strip().casefold(),UserIdentity.is_active.is_(True)))
+    credential = db.get(AccountCredential, identity.id) if identity else None
+    active = db.scalar(select(TrustedDevice.id).where(
+        TrustedDevice.owner_id == identity.id, TrustedDevice.status == "active"
+    ).limit(1)) if credential else None
+    if identity is not None and credential is not None and active:
+        challenge=PasswordRecoveryChallenge(
+            id=secrets.token_urlsafe(24), owner_id=identity.id, nonce=secrets.token_urlsafe(32),
+            browser_public_key=body.browser_public_key,
+            browser_poll_secret_hash=digest(body.browser_poll_secret),
+            expires_at=now()+timedelta(minutes=3),
+        )
+        db.add(challenge)
+        db.commit()
+
+    # Identical status and response for unknown, ineligible and eligible accounts.
+    # The browser discovers approval only through possession of its poll secret.
+    return {"accepted":True,"message":"If the account is eligible, a trusted-device request has been created.","expires_in":180}
 
 @router.get("/recovery/history")
 def recovery_history(db:Session=Depends(get_db),principal=Depends(require_local_access)):
@@ -263,12 +275,12 @@ class RecoveryResultBody(BaseModel):
     browser_poll_secret: str = Field(min_length=43, max_length=128)
 
 
-@router.post("/recovery/{challenge_id}/result")
-def recovery_result(challenge_id: str, body: RecoveryResultBody, db: Session = Depends(get_db)):
+@router.post("/recovery/result")
+def recovery_result(body: RecoveryResultBody, db: Session = Depends(get_db)):
     """Proof-of-possession gated, single-use ciphertext delivery to the initiating browser."""
     challenge = db.scalar(select(PasswordRecoveryChallenge).where(
-        PasswordRecoveryChallenge.id == challenge_id
-    ).with_for_update())
+        PasswordRecoveryChallenge.browser_poll_secret_hash == digest(body.browser_poll_secret)
+    ).order_by(PasswordRecoveryChallenge.created_at.desc()).limit(1).with_for_update())
     if challenge is None or not challenge.browser_poll_secret_hash or not hmac.compare_digest(
         challenge.browser_poll_secret_hash, digest(body.browser_poll_secret)
     ):
@@ -279,7 +291,7 @@ def recovery_result(challenge_id: str, body: RecoveryResultBody, db: Session = D
     # Atomic single-use handoff: concurrent browser polls cannot both receive
     # the encrypted reset authorization, even where SELECT FOR UPDATE is a no-op.
     claimed = db.execute(update(PasswordRecoveryChallenge).where(
-        PasswordRecoveryChallenge.id == challenge_id,
+        PasswordRecoveryChallenge.id == challenge.id,
         PasswordRecoveryChallenge.browser_poll_secret_hash == digest(body.browser_poll_secret),
         PasswordRecoveryChallenge.status == "approved",
         PasswordRecoveryChallenge.expires_at > now(),
