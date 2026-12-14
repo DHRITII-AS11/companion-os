@@ -53,7 +53,7 @@ restored="$(PGDATABASE="$restore_db" psql --no-password -At -v ON_ERROR_STOP=1 -
 mkdir -p "$tmp_dir/corrupt"
 cp "$backup" "$tmp_dir/corrupt/corrupt.dump"
 expected_hash="$(awk '{print $1}' "$backup.sha256")"
-printf '%s  corrupt.dump\\n' "$expected_hash" > "$tmp_dir/corrupt/corrupt.dump.sha256"
+printf '%s  corrupt.dump\n' "$expected_hash" > "$tmp_dir/corrupt/corrupt.dump.sha256"
 printf 'tamper' >> "$tmp_dir/corrupt/corrupt.dump"
 if PGDATABASE="$restore_db" BACKUP_FILE="$tmp_dir/corrupt/corrupt.dump" CONFIRM_RESTORE="$restore_db" bash "$SCRIPT_DIR/restore-postgres.sh"; then
   echo "Expected checksum validation to reject a modified backup" >&2
