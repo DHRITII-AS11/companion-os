@@ -31,7 +31,7 @@ test("growth goal creation persists through a browser reload", async ({ page }) 
   await page.goto("/");
   const browserApiProbe = await page.evaluate(async () => {
     try {
-      const response = await fetch("http://127.0.0.1:8000/health");
+      const response = await fetch("/health");
       return { status: response.status, body: await response.text() };
     } catch (error) {
       return { status: 0, body: String(error) };
@@ -40,7 +40,7 @@ test("growth goal creation persists through a browser reload", async ({ page }) 
   expect(browserApiProbe.status, `Browser cannot reach API: ${browserApiProbe.body}`).toBe(200);
   const browserFailures: string[] = [];
   page.on("requestfailed", (request) => {
-    if (request.url().includes("127.0.0.1:8000")) browserFailures.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText}`);
+    if (request.url().includes("/api/v1/") || request.url().endsWith("/health")) browserFailures.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText}`);
   });
   page.on("pageerror", (error) => browserFailures.push(`pageerror: ${error.message}`));
   page.on("console", (message) => { if (message.type() === "error") browserFailures.push(`console: ${message.text()}`); });
