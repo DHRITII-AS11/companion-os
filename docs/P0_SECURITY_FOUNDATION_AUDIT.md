@@ -23,7 +23,7 @@
 | SEC-P0-02 | High | Several internal `SessionLocal()` paths deliberately bypass request dependencies. They appear to be reviewer, scheduler, media worker, rate limiter, startup seed and test-only paths. | Each call site must have an explicit trust-boundary classification and negative tests; no generic unscoped internal helper should be exposed to feature code. |
 | SEC-P0-03 | Medium | Provisioning commits the identity before Academy/workspace bootstrap. A bootstrap exception can leave an active identity without a completed personal workspace/Academy seed. | Make provisioning + bootstrap transactional or add an idempotent provisioning state/recovery mechanism; test rollback and retry. |
 | SEC-P0-04 | Medium | Current in-process scheduler is not a distributed worker/lease system. Multiple app instances can process due notifications concurrently. | Preserve single-instance production constraint or add database-backed claiming/leases and concurrency tests before horizontal scaling. |
-| SEC-P0-05 | Medium | Generic owner assignment and ORM filters do not guarantee a new domain model is automatically included in the scoped entity registry. | Add a model-registration security test that fails when a private owner-bearing model is absent from scope policy. |
+| SEC-P0-05 | Medium | Generic owner assignment and ORM filters do not guarantee a new domain model is automatically included in the scoped entity registry. | Added `backend/tests/test_tenant_scope_registry.py` to fail when an owner-bearing model is omitted from the declared scope set. CI execution is still required. |
 | SEC-P0-06 | Medium | Reviewer access uses a static ID allowlist. This is an explicit authorization boundary, but it has no role lifecycle/administrative audit workflow. | Document operational rotation and test empty/malformed allowlists; introduce managed roles only if product scope requires it. |
 
 ## Existing regression coverage located
@@ -36,7 +36,8 @@
 
 ## P0 completion blockers
 
-- SEC-P0-01 through SEC-P0-05 remain open.
+- SEC-P0-01 through SEC-P0-04 remain open.
+- SEC-P0-05 has a regression guard committed; it is not closed until CI proves the guard passes.
 - Full raw SQL/Core/engine call-site inventory has not been completed.
 - Exact candidate-commit CI status has not been demonstrated by this audit.
 - Production secrets, provider credentials, database TLS, deployment, backup restore, Docker/media runtimes and independent penetration testing are external release gates.
