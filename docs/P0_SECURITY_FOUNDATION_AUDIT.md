@@ -1,6 +1,6 @@
 # P0 Security & Foundation Audit — COS-01 / COS-18
 
-**Audit state:** in progress; no security-complete claim.  
+**Audit state:** in progress; no security-complete claim. CI verification recorded for the reviewed feature-branch changes.  
 **Reviewed ref:** feature branch source at the time of audit.  
 **Scope:** authentication boundaries, ORM isolation, system sessions, review privilege, production configuration and operational readiness.
 
@@ -21,12 +21,12 @@
 |---|---|---|---|
 | SEC-P0-01 | High | ORM filters do not protect arbitrary raw SQL, Core table statements, direct engine connections or code that opens a system session without an explicit principal. Existing reviewed raw SQL examples include readiness probes and aggregate health checks; a repository-wide exhaustive scan is still required. | Static scan plus route-by-route review of all SQL/Core/engine access; tests proving tenant context for every private data path. |
 | SEC-P0-02 | High | Several internal `SessionLocal()` paths deliberately bypass request dependencies. They appear to be reviewer, scheduler, media worker, rate limiter, startup seed and test-only paths. | Each call site must have an explicit trust-boundary classification and negative tests; no generic unscoped internal helper should be exposed to feature code. |
-| SEC-P0-03 | Medium | Provisioning previously committed the identity before Academy/workspace bootstrap. | Refactored seed helpers to support caller-owned transactions; provisioning now flushes identity, seeds Academy and workspace, and commits once. Added rollback regression coverage for Academy-seed failure. Pending CI execution. |
+| SEC-P0-03 | Medium | Provisioning previously committed the identity before Academy/workspace bootstrap. | Closed in feature branch: atomic provisioning and rollback regression test passed in GitHub Actions run 49302208806. |
 | SEC-P0-04 | Medium | Current in-process scheduler is not a distributed worker/lease system. Multiple app instances can process due notifications concurrently. | Preserve single-instance production constraint or add database-backed claiming/leases and concurrency tests before horizontal scaling. |
-| SEC-P0-05 | Medium | Generic owner assignment and ORM filters do not guarantee a new domain model is automatically included in the scoped entity registry. | Added `backend/tests/test_tenant_scope_registry.py` to fail when an owner-bearing model is omitted from the declared scope set. CI execution is still required. |
+| SEC-P0-05 | Medium | Generic owner assignment and ORM filters do not guarantee a new domain model is automatically included in the scoped entity registry. | Registry guard passed in GitHub Actions run 49302208806. Keep the guard mandatory for future model changes. |
 | SEC-P0-06 | Medium | Reviewer access uses a static ID allowlist. This is an explicit authorization boundary, but it has no role lifecycle/administrative audit workflow. | Document operational rotation and test empty/malformed allowlists; introduce managed roles only if product scope requires it. |
 
-## Changes made during this audit\n\n- Principal provisioning now creates the identity and learner-owned Academy/workspace starter records in one SQLAlchemy transaction. On any bootstrap exception, the session rolls back and the principal does not remain partially provisioned.\n- `seed_academy` and `seed_personal_workspace` retain their existing commit-by-default behavior for existing callers, while supporting `commit=False` for atomic composition.\n- Added `backend/tests/test_auth_principals.py::test_principal_provisioning_rolls_back_identity_when_academy_seed_fails`.\n- Added `backend/tests/test_tenant_scope_registry.py` to fail when owner-bearing models drift from the tenant-scope policy.\n- Opened draft PR #31 targeting `main`; no merge performed.\n\n
+## Changes made during this audit\n\n- Principal provisioning now creates the identity and learner-owned Academy/workspace starter records in one SQLAlchemy transaction. On any bootstrap exception, the session rolls back and the principal does not remain partially provisioned.\n- `seed_academy` and `seed_personal_workspace` retain their existing commit-by-default behavior for existing callers, while supporting `commit=False` for atomic composition.\n- Added `backend/tests/test_auth_principals.py::test_principal_provisioning_rolls_back_identity_when_academy_seed_fails`.\n- Added `backend/tests/test_tenant_scope_registry.py` to fail when owner-bearing models drift from the tenant-scope policy; it passed in CI.\n- Opened draft PR #31 targeting `main`; no merge performed.\n\n
 ## Raw SQL, engine and internal-session call-site classification
 
 Repository code search was performed for `exec_driver_sql`, `engine.connect`, `SessionLocal()` and textual SQL execution. This is a source-level inventory, not a substitute for dynamic testing or a full security assessment.
@@ -36,7 +36,7 @@ Repository code search was performed for `exec_driver_sql`, `engine.connect`, `S
 | `app/security_ops.py::readiness_status` | System-level readiness probe | Uses fixed, constant SQL only (`SELECT 1`, Alembic revision lookup); route is principal-authenticated. Does not read tenant content. |
 | `app/main.py` lifespan startup seed | Trusted startup/system operation | Runs migrations and shared catalogue seed before serving requests; must remain unavailable to request-controlled inputs. |
 | `app/security.py` rate-limit counter | System-level shared limiter | Uses ORM update on `RateLimitBucket`, a deliberately ownerless infrastructure table; key is a one-way hash of client key and fixed window. Never place user content or bearer tokens in the bucket key. |
-| `app/academy_evidence.py` reviewer queue/file/review | Privileged reviewer operation | Every route calls `reviewer(principal)` before opening the unscoped review session. Authorization is an explicit principal-ID allowlist. Added a regression test covering queue, file and review denial for non-reviewers. |
+| `app/academy_evidence.py` reviewer queue/file/review | Privileged reviewer operation | Every route calls `reviewer(principal)` before opening the unscoped review session. Authorization is an explicit principal-ID allowlist. Added a regression test covering queue, file and review denial for non-reviewers; it passed in CI. |
 | `app/character_studio/service.py` media worker | Principal-scoped background work | Sets `db.info["principal_id"] = owner_id` before loading or mutating the job. Worker must derive owner_id from persisted job metadata, not untrusted task arguments. |
 | `backend/migrations/**` | Schema migration | Fixed migration statements and table/column names; migration engine is trusted administrative code, not request-path data access. |
 | `backend/tests/**` | Test harness | Direct connections and SQL are limited to test schema creation, migration assertions and fixture setup. Not production request code. |
@@ -53,11 +53,19 @@ No application feature code was found using a dynamic raw SQL string or arbitrar
 
 ## P0 completion blockers
 
-- SEC-P0-01 through SEC-P0-04 remain open.
-- SEC-P0-05 has a regression guard committed; it is not closed until CI proves the guard passes.
-- Full raw SQL/Core/engine call-site inventory has not been completed.
-- Exact candidate-commit CI status has not been demonstrated by this audit.
+- SEC-P0-01, SEC-P0-02, SEC-P0-04 and SEC-P0-06 remain open or require further operational closure.
+- SEC-P0-03 is closed in the feature branch; SEC-P0-05 is verified by CI.
+- The raw SQL/Core/engine inventory is a targeted source-level review, not a formal exhaustive static-analysis proof.
+- GitHub Actions run `49302208806` completed successfully for both backend and frontend jobs. Backend compile, Docker sandbox isolation, scanned-PDF OCR, backend tests, SQLite migration suite and PostgreSQL migration integration all passed; frontend UX contract, browser acceptance/accessibility tests and production build all passed.
 - Production secrets, provider credentials, database TLS, deployment, backup restore, Docker/media runtimes and independent penetration testing are external release gates.
 - COS-02 through COS-05 end-to-end acceptance journeys remain separate P0 blockers.
 
 Do not report P0 complete until all blockers are closed with repeatable evidence. A passing unit suite alone is not a production security certification.
+
+
+## Latest verification record
+
+- Commit: `6ee0fe7e397502de879bf0a076bddff083588c1a`.
+- GitHub Actions run: `49302208806` — backend and frontend jobs both completed with `success`.
+- Additional reviewer negative-path regression covers review queue, evidence file download and review submission for a principal not present in the reviewer allowlist.
+- The run validates the feature-branch CI suite; it does not establish production deployment, external provider credentials, distributed scheduler safety, independent penetration testing or P0 ecosystem completion.
