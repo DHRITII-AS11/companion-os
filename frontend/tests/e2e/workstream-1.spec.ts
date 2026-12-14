@@ -445,7 +445,7 @@ test("Billing UI creates ledger entries and advances invoice lifecycle", async (
   });
   await page.goto("/#/billing");
   await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
-  await page.getByPlaceholder("Amount in INR").fill("1250");
+  await page.getByPlaceholder("Amount in INR").nth(0).fill("1250");
   await page.getByPlaceholder("Description").fill("Stage 5 test revenue");
   await page.getByRole("button", { name: "Save ledger entry" }).click();
   await expect(page.getByText("Stage 5 test revenue")).toBeVisible();
