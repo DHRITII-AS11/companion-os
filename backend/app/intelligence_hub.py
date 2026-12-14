@@ -259,7 +259,8 @@ def export_local_data(db: Session = Depends(get_db), _=Depends(require_local_acc
 
 @router.get("/operations/health")
 def operations_health(db: Session = Depends(get_db), _=Depends(require_local_access)):
-    db.scalar(select(1))
+    # Select a mapped ORM column so the principal-session SQL guard remains active.
+    db.scalar(select(Resource.id).limit(1))
     counts = {}
     for kind in ["knowledge_graph_node", "knowledge_graph_edge", "learning_evidence", "project_artifact", "memory_metadata"]:
         counts[kind] = len(db.scalars(select(Resource.id).where(Resource.resource_type == kind)).all())
