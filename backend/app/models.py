@@ -40,7 +40,7 @@ class Message(Base):
 class Memory(Base):
     __tablename__ = "memories"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False, index=True)
     category: Mapped[str] = mapped_column(String(48), index=True)
     content: Mapped[str] = mapped_column(Text)
     importance: Mapped[int] = mapped_column(Integer, default=3)
@@ -50,7 +50,7 @@ class Memory(Base):
 class Workflow(Base):
     __tablename__ = "workflows"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(240))
     objective: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), default="queued")
