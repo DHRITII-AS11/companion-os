@@ -39,8 +39,15 @@ def upgrade():
         sa.Column("consumed_at",sa.DateTime(timezone=True)),sa.Column("created_at",sa.DateTime(timezone=True),nullable=False))
     for name in ("account_credentials","trusted_devices","device_pairing_challenges","password_recovery_challenges","password_reset_grants"):
         metadata.tables[name].create(bind=bind,checkfirst=True)
-    for name,columns in (("trusted_devices",["owner_id"]),("device_pairing_challenges",["owner_id"]),("password_recovery_challenges",["owner_id"]),("password_reset_grants",["owner_id"])):
-        op.create_index("ix_"+name+"_owner_id",name,columns)
+    inspector = sa.inspect(bind)
+    for name, columns in (("trusted_devices", ["owner_id"]), ("device_pairing_challenges", ["owner_id"]), ("password_recovery_challenges", ["owner_id"]), ("password_reset_grants", ["owner_id"])):
+        index_name = "ix_" + name + "_owner_id"
+        # ORM-created test/development schemas may already contain these indexes
+        # even when Alembic has not recorded this revision. Keep the migration
+        # safe for both fresh databases and partially initialized schemas.
+        if inspector.has_table(name) and not inspector.has_index(name, index_name):
+            op.create_index(index_name, name, columns)
+            inspector = sa.inspect(bind)
 
 def downgrade():
     bind=op.get_bind()
