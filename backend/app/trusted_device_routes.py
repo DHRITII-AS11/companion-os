@@ -15,6 +15,12 @@ from app.config import settings
 
 router = APIRouter(prefix="/api/v1/identity", tags=["Identity & trusted devices"])
 def now(): return datetime.now(timezone.utc)
+def is_expired(value: datetime) -> bool:
+    # SQLite drops tzinfo for DateTime(timezone=True); interpret stored naive
+    # values as UTC so SQLite and PostgreSQL enforce identical expiry rules.
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value <= now()
 def digest(value: str) -> str: return hashlib.sha256(value.encode()).hexdigest()
 def password_hash(password: str) -> str:
     salt=secrets.token_bytes(16)
@@ -103,7 +109,7 @@ def pairing_start(body:PairStartBody,request:Request,db:Session=Depends(get_db),
 @router.post("/pairing/complete",status_code=201)
 def pairing_complete(body:PairCompleteBody,db:Session=Depends(get_db),principal=Depends(require_local_access)):
     owner=get_owner(db,principal); row=db.scalar(select(DevicePairingChallenge).where(DevicePairingChallenge.token_hash==digest(body.pairing_token),DevicePairingChallenge.owner_id==owner.id).with_for_update())
-    if row is None or row.consumed_at is not None or row.expires_at<=now(): raise HTTPException(410,"Pairing challenge expired or already used")
+    if row is None or row.consumed_at is not None or is_expired(row.expires_at): raise HTTPException(410,"Pairing challenge expired or already used")
     try:
         pub=serialization.load_der_public_key(base64.b64decode(body.public_key,validate=True))
         if not isinstance(pub,ec.EllipticCurvePublicKey) or not isinstance(pub.curve,ec.SECP256R1): raise ValueError()
@@ -171,7 +177,7 @@ def recovery_approve(body:RecoveryApproveBody,db:Session=Depends(get_db),princip
     owner=get_owner(db,principal)
     challenge=db.scalar(select(PasswordRecoveryChallenge).where(PasswordRecoveryChallenge.id==body.challenge_id,PasswordRecoveryChallenge.owner_id==owner.id).with_for_update())
     device=db.scalar(select(TrustedDevice).where(TrustedDevice.owner_id==owner.id,TrustedDevice.device_id==body.device_id,TrustedDevice.status=="active"))
-    if challenge is None or challenge.status!="pending" or challenge.expires_at<=now() or device is None: raise HTTPException(410,"Recovery challenge expired or device is not trusted")
+    if challenge is None or challenge.status!="pending" or is_expired(challenge.expires_at) or device is None: raise HTTPException(410,"Recovery challenge expired or device is not trusted")
     payload=f"companion-os-recovery-v1|{challenge.id}|{owner.id}|{challenge.nonce}|{int(challenge.expires_at.timestamp())}".encode()
     try:
         pub=serialization.load_der_public_key(base64.b64decode(device.public_key,validate=True))
@@ -188,7 +194,7 @@ def recovery_approve(body:RecoveryApproveBody,db:Session=Depends(get_db),princip
 @router.post("/password/reset")
 def reset_password(body:ResetBody,db:Session=Depends(get_db)):
     grant=db.scalar(select(PasswordResetGrant).where(PasswordResetGrant.token_hash==digest(body.reset_token)).with_for_update())
-    if grant is None or grant.consumed_at is not None or grant.expires_at<=now(): raise HTTPException(410,"Reset authorization expired or already used")
+    if grant is None or grant.consumed_at is not None or is_expired(grant.expires_at): raise HTTPException(410,"Reset authorization expired or already used")
     credential=db.get(AccountCredential,grant.owner_id)
     if credential is None: raise HTTPException(404,"Account credential not found")
     grant.consumed_at=now(); credential.password_hash=password_hash(body.new_password)
