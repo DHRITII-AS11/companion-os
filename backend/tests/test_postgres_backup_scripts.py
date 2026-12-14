@@ -25,7 +25,7 @@ def _restore_environment(tmp_path: Path, backup: Path):
         **os.environ,
         "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}",
         "PG_RESTORE_CALLS": str(calls),
-        "CONFIRM_RESTORE": "YES",
+        "CONFIRM_RESTORE": "restore_test",
         "BACKUP_FILE": str(backup),
         "PGHOST": "localhost",
         "PGPORT": "5432",
@@ -67,3 +67,4 @@ def test_restore_checks_dump_and_checksum_before_invoking_pg_restore(tmp_path):
     assert len(invocations) == 2
     assert "--list" in invocations[0]
     assert "--clean" in invocations[1] and "--exit-on-error" in invocations[1]
+    assert "--single-transaction" in invocations[1]
