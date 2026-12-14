@@ -51,9 +51,16 @@ SessionLocal = sessionmaker(bind=engine, class_=PrincipalScopedSession, autoflus
 SHARED_RESOURCE_TYPES = ("course", "lesson", "feed_item", "challenge", "intel_item", "integration", "knowledge_document")
 @event.listens_for(SessionLocal, "do_orm_execute")
 def _scope_owned_resources(execute_state):
+    principal_id = execute_state.session.info.get("principal_id")
+    if principal_id and not execute_state.is_orm_statement:
+        # Session.execute(text(...)) and Core Table statements bypass ORM loader
+        # criteria. They are forbidden in a tenant context; use mapped ORM
+        # entities so ownership predicates are injected and tested centrally.
+        raise PermissionError(
+            "Textual SQL and SQLAlchemy Core statements are disabled in principal-scoped sessions; use ORM-mapped statements."
+        )
     if not (execute_state.is_select or execute_state.is_update or execute_state.is_delete):
         return
-    principal_id = execute_state.session.info.get("principal_id")
     if not principal_id:
         return
     from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
