@@ -401,3 +401,62 @@ test("Daily OS exposes retention, scoped export and confirmed erasure controls",
   await expect(page.getByText("Behavioural activity and derived data erased. Analytics consent is now disabled.")).toBeVisible();
   expect(deleteCalls).toBe(1);
 });
+
+
+
+test("Billing UI creates ledger entries and advances invoice lifecycle", async ({ page }) => {
+  let ledger = [];
+  let invoices = [];
+  await mockApi(page);
+  await page.route("**/api/v1/payments/razorpay/subscriptions", async route => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/v1/payments/razorpay/orders", async route => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+  await page.route("**/api/v1/business/**", async route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    const method = route.request().method();
+    if (path.endsWith("/business/summary")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ currencies: [], subscriptions: { active_count: 0, tracked_count: 0 }, disclaimer: "Internal management ledger." }) });
+    } else if (path.endsWith("/business/usage")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ usage: {} }) });
+    } else if (path.endsWith("/business/ledger") && method === "POST") {
+      const payload = route.request().postDataJSON();
+      ledger = [{ id: 1, ...payload, source: "manual", occurred_at: new Date().toISOString() }, ...ledger];
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: 1, ...payload, source: "manual", occurred_at: new Date().toISOString() }) });
+    } else if (path.endsWith("/business/ledger")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ledger) });
+    } else if (path.endsWith("/business/invoices") && method === "POST") {
+      const payload = route.request().postDataJSON();
+      const invoice = { id: 91, invoice_number: "INV-TEST-000091", client_name: payload.client_name, currency: payload.currency, items: payload.items, amount_minor: payload.items[0].unit_amount_minor, status: "draft" };
+      invoices = [invoice, ...invoices];
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(invoice) });
+    } else if (path.match(/\/business\/invoices\/\d+\/transition$/)) {
+      const payload = route.request().postDataJSON();
+      invoices = invoices.map(invoice => invoice.id === 91 ? { ...invoice, status: payload.status } : invoice);
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: 91, status: payload.status, idempotent: false }) });
+    } else if (path.endsWith("/business/invoices")) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(invoices) });
+    } else {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
+    }
+  });
+  await page.goto("/#/billing");
+  await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
+  await page.getByPlaceholder("Amount in INR").fill("1250");
+  await page.getByPlaceholder("Description").fill("Stage 5 test revenue");
+  await page.getByRole("button", { name: "Save ledger entry" }).click();
+  await expect(page.getByText("Stage 5 test revenue")).toBeVisible();
+  expect(ledger[0].amount_minor).toBe(125000);
+  await page.getByPlaceholder("Client name").fill("Acceptance Client");
+  await page.getByPlaceholder("Line item description").fill("Implementation milestone");
+  await page.getByPlaceholder("Amount in INR").nth(1).fill("500");
+  await page.getByRole("button", { name: "Create draft invoice" }).click();
+  await expect(page.getByText("INV-TEST-000091")).toBeVisible();
+  await page.getByRole("button", { name: "Issue" }).click();
+  await page.getByRole("button", { name: "Mark paid" }).click();
+  await expect(page.getByText(/Acceptance Client · ₹500\.00 · paid/)).toBeVisible();
+  expect(invoices[0].status).toBe("paid");
+});
