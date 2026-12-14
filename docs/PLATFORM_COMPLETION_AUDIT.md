@@ -90,3 +90,20 @@ Deployment-specific actions (real credentials, provider approval, target-machine
 ## P1–P3 implementation notes
 
 The ecosystem map in `docs/18_ECOSYSTEM_ARCHITECTURE_MAP.md` is the authoritative boundary between local implementation and unverified completion. P1 has substantial local code across Arena, Creator Studio, Productivity, Knowledge & Research and Integrations, but full journey/browser/provider acceptance remains open. P2 media and 3D features remain runtime-gated; Learn & Earn and Developer Studio remain end-to-end acceptance work; Social & Community is outside the current single-user product scope. P3 finance has local ledger/invoice/payment foundations with Razorpay test-mode verification open; Marketplace is deferred pending product approval and a trust/moderation model.
+
+## Execution update — 14 December 2026
+
+The following repository changes are now present on `feature/companion-os-modular-platform`; they remain subject to exact-head CI and the completion rule above.
+
+- **COS-09 Blender exporter:** fixed animation frame selection to use the Blender scene API and removed the obsolete weighted-normal modifier. The live Blender 4.0.2 runner then exposed an unsupported glTF exporter option; the exporter now uses `use_selection`. The latest run must still prove that the GLB is generated and passes structural checks for a skin, animation clips and morph targets.
+- **COS-08/COS-09 media runtime:** CI installs Blender and FFmpeg and runs real export/encoding smoke tests. This proves only the CI runner environment; visual inspection in the deployed Three.js viewer and target-machine compatibility remain open.
+- **P1 learner acceptance:** added a persisted goal → Academy recommendation → ordered learning stages → hidden-test Engineering Arena attempt → verified Practice evidence → project submission → reviewer approval journey. The exact-head backend suite must confirm this journey.
+- **P1 creator safety:** publication attempts now claim the draft atomically and ambiguous provider outcomes require explicit reconciliation before retry. Regression coverage is present; real provider account verification remains external.
+- **P1 notifications:** idempotency keys are owner-namespaced and cross-principal collision/isolation coverage is present.
+- **P1 Knowledge & Research:** ingestion, provenance, grounded retrieval, quiz history and document-derived learning paths have workflow tests; broader adversarial corpus and retrieval-quality evaluation remain open.
+- **P2 Developer Studio:** workspace/task parent-child lifecycle and generic-resource invariant tests cover the local workflow foundation. Multi-file project delivery, real browser preview isolation and partial GitHub publish recovery remain acceptance gates.
+- **P3 payment reconciliation:** added regression cases for multiple partial refunds reaching a full refund, duplicate refund IDs under distinct webhook event IDs, exactly-once refund ledger entries and mismatched refund amounts entering manual review. These tests are not considered passed until the latest CI run is green.
+- **Scope controls:** Cloudflare and Render deployment work remains intentionally skipped. Social & Community and Marketplace remain deferred under the approved single-user product boundary; no public multi-user or multi-vendor capabilities are claimed.
+
+**Current release status:** implementation and acceptance coverage have advanced, but P1–P3 are not release-approved. Do not merge until exact-head backend, PostgreSQL migration, frontend build and browser acceptance checks pass, and all external provider/target-machine gates are explicitly reported.
+
