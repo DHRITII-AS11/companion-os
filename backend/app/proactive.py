@@ -53,7 +53,9 @@ def list_notifications(unread_only: bool = False, limit: int = Query(default=100
 def schedule_notification(body: NotificationSchedule, db: Session = Depends(get_db),
                           principal=Depends(require_local_access)):
     owner_id = principal["user_id"]
-    event_key = f"api:{body.idempotency_key}"
+    # Idempotency keys are scoped to the authenticated owner. A globally unique
+    # client key must never let one principal collide with or probe another's row.
+    event_key = f"api:{owner_id}:{body.idempotency_key}"
     row = db.scalar(select(Notification).where(Notification.event_key == event_key))
     if row:
         return {**view(row), "idempotent": True}
