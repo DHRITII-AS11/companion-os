@@ -232,3 +232,67 @@ def test_subscription_usage_limits_are_reported_and_enforced():
         assert usage["usage"]["workspaces_total"]["used"] == limits["workspaces_total"]
         assert usage["usage"]["tasks_per_month"]["used"] == limits["tasks_per_month"]
         assert usage["usage"]["creator_drafts_per_month"]["used"] == limits["creator_drafts_per_month"]
+
+
+
+def test_manual_ledger_rejects_idempotency_key_reuse_with_different_payload():
+    key = "ledger-conflict-" + uuid.uuid4().hex
+    body = {
+        "entry_type": "income",
+        "amount_minor": 25000,
+        "currency": "INR",
+        "category": "consulting",
+        "description": "First milestone",
+        "idempotency_key": key,
+    }
+    with TestClient(app) as client:
+        first = client.post("/api/v1/business/ledger", json=body)
+        replay = client.post("/api/v1/business/ledger", json=body)
+        conflict = client.post("/api/v1/business/ledger", json={**body, "amount_minor": 50000})
+        assert first.status_code == 201
+        assert replay.status_code == 201 and replay.json()["idempotent"] is True
+        assert conflict.status_code == 409
+        rows = client.get("/api/v1/business/ledger").json()
+        matching = [row for row in rows if row["description"] == "First milestone"]
+        assert len(matching) == 1
+        assert matching[0]["amount_minor"] == 25000
+
+
+def test_scheduler_delivery_claim_is_safe_against_stale_workers():
+    now = datetime.now(timezone.utc)
+    event_key = "concurrent-scheduler-" + uuid.uuid4().hex
+    with SessionLocal() as seed:
+        seed.info["principal_id"] = "local"
+        row = Notification(
+            owner_id="local",
+            event_key=event_key,
+            category="learning",
+            title="Concurrent delivery",
+            message="Only one scheduler should claim this",
+            status="scheduled",
+            scheduled_at=now - timedelta(minutes=1),
+            attempts=0,
+        )
+        seed.add(row)
+        seed.commit()
+        notification_id = row.id
+
+    from app.proactive import _claim_scheduled_notification
+
+    # Both workers have already observed the same candidate. The second worker
+    # must still lose after the first commits its conditional state transition.
+    with SessionLocal() as worker_a, SessionLocal() as worker_b:
+        worker_a.info["principal_id"] = "local"
+        worker_b.info["principal_id"] = "local"
+        assert worker_a.get(Notification, notification_id) is not None
+        assert worker_b.get(Notification, notification_id) is not None
+        assert _claim_scheduled_notification(worker_a, notification_id, "local", now) is True
+        worker_a.commit()
+        assert _claim_scheduled_notification(worker_b, notification_id, "local", now) is False
+        worker_b.commit()
+
+    with SessionLocal() as verify:
+        verify.info["principal_id"] = "local"
+        delivered = verify.get(Notification, notification_id)
+        assert delivered.status == "delivered"
+        assert delivered.attempts == 1
