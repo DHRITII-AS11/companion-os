@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import PaymentRefundRequest, Resource
+from app.models import BusinessLedgerEntry, PaymentRefundRequest, Resource
 
 
 OUTSTANDING_REFUND_STATES = ("requested", "pending", "unknown")
@@ -143,8 +143,21 @@ def complete_refund_request(db: Session, request_id: int, result: dict) -> Payme
 
     request.provider_refund_id = result["id"]
     provider_status = str(result.get("status", "pending")).lower()
+    # A signed webhook may have committed before the synchronous provider
+    # response is handled. Never let a stale response downgrade terminal state.
+    if request.status == "processed":
+        provider_status = "processed"
+    elif request.status == "failed" and provider_status != "processed":
+        provider_status = "failed"
+    elif request.status == "review_required":
+        provider_status = "review_required"
     request.provider_status = provider_status
-    request.status = "processed" if provider_status == "processed" else "failed" if provider_status == "failed" else "pending"
+    request.status = (
+        "processed" if provider_status == "processed"
+        else "failed" if provider_status == "failed"
+        else "review_required" if provider_status == "review_required"
+        else "pending"
+    )
 
     refunds = list(payment.payload.get("refunds", []))
     refund_item = {
@@ -172,6 +185,23 @@ def complete_refund_request(db: Session, request_id: int, result: dict) -> Payme
         payload["processed_refund_ids"] = processed
         payload["payment_status"] = "refunded" if payload["refunded_amount"] >= int(payload.get("amount", 0)) else "partially_refunded"
         payment.status = payload["payment_status"]
+        ledger = db.scalar(select(BusinessLedgerEntry).where(
+            BusinessLedgerEntry.owner_id == request.owner_id,
+            BusinessLedgerEntry.source == "razorpay_refund",
+            BusinessLedgerEntry.external_ref == result["id"],
+        ))
+        if not ledger:
+            db.add(BusinessLedgerEntry(
+                owner_id=request.owner_id,
+                entry_type="refund",
+                amount_minor=request.amount_minor,
+                currency="INR",
+                category="refund",
+                description="Refund " + str(result["id"]),
+                source="razorpay_refund",
+                external_ref=result["id"],
+                occurred_at=datetime.now(timezone.utc),
+            ))
     elif provider_status == "failed":
         payload["last_refund_status"] = "failed"
     payment.payload = payload
@@ -184,7 +214,7 @@ def mark_refund_request_unknown(db: Session, request_id: int, *, provider_status
     request = db.scalar(select(PaymentRefundRequest).where(
         PaymentRefundRequest.id == request_id
     ).with_for_update())
-    if request is not None and request.status != "processed":
+    if request is not None and request.status not in {"processed", "failed", "review_required"}:
         request.status = "unknown"
         request.provider_status = provider_status[:24]
         db.commit()
@@ -194,7 +224,7 @@ def mark_refund_request_failed(db: Session, request_id: int, *, provider_status:
     request = db.scalar(select(PaymentRefundRequest).where(
         PaymentRefundRequest.id == request_id
     ).with_for_update())
-    if request is not None and request.status not in {"processed", "pending"}:
+    if request is not None and request.status not in {"processed", "pending", "review_required"}:
         request.status = "failed"
         request.provider_status = provider_status[:24]
         db.commit()
