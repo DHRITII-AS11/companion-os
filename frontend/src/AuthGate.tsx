@@ -1,19 +1,23 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+import { API_BASE_URL, API_BASE_URL_ERROR } from "./api";
 const TOKEN_KEY = "companion_api_token";
-const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
+const AUTH_BYPASS = import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === "true";
 
 type Session = { user_id: string; handle: string; display_name: string; legacy_local?: boolean };
 type AuthResponse = { access_token: string; user_id: string; handle: string; display_name: string };
 
+class AuthRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = "AuthRequestError"; }
+}
+
 async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
+  if (import.meta.env.PROD && !API_BASE_URL) throw new Error(API_BASE_URL_ERROR);
   const headers = new Headers({ Accept: "application/json" });
   if (body !== undefined) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -24,7 +28,7 @@ async function request<T>(path: string, token?: string, body?: unknown): Promise
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = typeof data.detail === "string" ? data.detail : `Request failed (${response.status})`;
-    throw new Error(detail);
+    throw new AuthRequestError(detail, response.status);
   }
   return data as T;
 }
@@ -53,11 +57,18 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    if (import.meta.env.PROD && !API_BASE_URL) { setError(`${API_BASE_URL_ERROR} Your saved session has been preserved.`); return; }
     const saved = localStorage.getItem(TOKEN_KEY);
     if (!saved) return;
     request<Session>("/api/v1/auth/me", saved)
       .then((identity) => { if (active) setSession(identity); })
-      .catch(() => { localStorage.removeItem(TOKEN_KEY); if (active) setError("Your saved session expired or was revoked. Sign in again."); });
+      .catch((error: unknown) => {
+        const rejected = error instanceof AuthRequestError && (error.status === 401 || error.status === 403);
+        if (rejected) localStorage.removeItem(TOKEN_KEY);
+        if (active) setError(rejected
+          ? "Your saved session expired or was revoked. Sign in again."
+          : "Unable to validate your saved session because the API is temporarily unavailable. Your token has been preserved; retry when the service is reachable.");
+      });
     return () => { active = false; };
   }, []);
 
