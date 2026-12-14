@@ -74,8 +74,11 @@ class InstagramPublishRequest(BaseModel):
 
 def _validate_public_https_media_url(value: str) -> str:
     """Require a public HTTPS image URL before asking Meta to fetch remote media."""
-    parsed = urlsplit(value.strip())
-    host = (parsed.hostname or "").rstrip(".").casefold()
+    try:
+        parsed = urlsplit(value.strip())
+        host = (parsed.hostname or "").rstrip(".").casefold()
+    except ValueError as exc:
+        raise HTTPException(422, "Instagram media URL is malformed.") from exc
     if parsed.scheme != "https" or not host or parsed.username or parsed.password:
         raise HTTPException(422, "Instagram media must use a public HTTPS URL without embedded credentials.")
     if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
