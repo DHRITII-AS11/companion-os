@@ -52,6 +52,26 @@ It creates uniquely named temporary source/target databases and verifies backup 
 
 Keep production backups off-host, encrypted at rest, access-controlled and governed by a documented retention policy. Schedule and retain periodic restore drills in the actual deployment environment. CI verifies the scripts and recovery behavior against disposable PostgreSQL; it does not verify that a production backup destination, encryption key, retention schedule or hosted database credentials are correctly configured.
 
+
+### Backup retention
+
+The pruning script operates only on `companion-os-*.dump` files directly inside a dedicated, non-symlink backup directory. It is a dry run by default:
+
+```sh
+BACKUP_DIR=/secure/backup/location BACKUP_RETENTION_DAYS=30 \\\
+bash scripts/prune-postgres-backups.sh
+```
+
+Review the listed candidates, then explicitly authorize deletion of expired dump/checksum pairs:
+
+```sh
+BACKUP_DIR=/secure/backup/location BACKUP_RETENTION_DAYS=30 \\\
+APPLY_PRUNE=YES CONFIRM_PRUNE=DELETE_OLDER_THAN_30_DAYS \\\
+bash scripts/prune-postgres-backups.sh
+```
+
+The script accepts retention periods from 1 to 3650 days and preserves newer files. Run it from a trusted scheduler only after configuring and testing the backup destination; keep retention aligned with the service's recovery-point and legal requirements.
+
 ## Incident response
 
 1. Use the correlation ID returned in `X-Request-ID` to connect a user report with server logs.
