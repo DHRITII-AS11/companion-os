@@ -231,6 +231,8 @@ def test_platform_course_catalog_materializes_shared_lessons_idempotently(monkey
         second = client.post("/api/v1/academy/courses/catalog/seed", headers=master, json={})
         assert second.status_code == 200
         assert second.json()["lessons_seeded"] == 0
+        # The remaining assertions exercise the ordinary local learner session.
+        monkeypatch.setattr(settings, "api_token", "")
         courses = client.get("/api/v1/academy/courses")
         assert courses.status_code == 200
         curated = next(item for item in courses.json() if item["title"] == "Data Structures, Algorithms & Problem Solving")
