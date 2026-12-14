@@ -125,8 +125,10 @@ class MainActivity : FragmentActivity() {
         return try {
             val value = apiInput.text.toString().trim().trimEnd('/')
             val parsed = URL(value)
-            require(parsed.protocol.equals("https", ignoreCase = true) && parsed.host.isNotBlank()) {
-                "Configure a valid HTTPS API origin before signing in."
+            require(parsed.protocol.equals("https", ignoreCase = true) && parsed.host.isNotBlank() &&
+                (parsed.path.isNullOrEmpty() || parsed.path == "/") && parsed.userInfo == null &&
+                parsed.query == null && parsed.ref == null) {
+                "Configure a valid HTTPS API origin without credentials, path, query or fragment."
             }
             apiOrigin = value
             getSharedPreferences("companion_trusted_device", MODE_PRIVATE)
@@ -147,6 +149,7 @@ class MainActivity : FragmentActivity() {
     private fun request(path: String, method: String, body: JSONObject? = null): JSONObject {
         val connection = (URL(apiBase() + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
+            instanceFollowRedirects = false
             connectTimeout = 10_000
             readTimeout = 15_000
             setRequestProperty("Accept", "application/json")
@@ -231,6 +234,7 @@ class MainActivity : FragmentActivity() {
                         .put("device_name", deviceName)
                         .put("public_key", publicKey)
                         .put("proof", Base64.encodeToString(proof, Base64.NO_WRAP)))
+                    runOnUiThread { pairingInput.text.clear() }
                     "This Android device is now registered as trusted. Keep the app installed to approve recovery."
                 }
             }
