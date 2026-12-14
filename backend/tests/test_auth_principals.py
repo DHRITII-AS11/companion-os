@@ -95,6 +95,8 @@ def test_principal_provisioning_rolls_back_identity_when_academy_seed_fails(monk
     from sqlalchemy import select
     from app.models import Resource
     import app.academy as academy
+    import app.auth_routes as auth_routes
+    monkeypatch.setattr(auth_routes.secrets, "token_urlsafe", lambda _size: "atomic-failed-principal-id")
 
     monkeypatch.setattr(settings, "api_token", "M" * 48)
     monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
@@ -113,4 +115,4 @@ def test_principal_provisioning_rolls_back_identity_when_academy_seed_fails(monk
 
     with SessionLocal() as db:
         assert db.scalar(select(UserIdentity).where(UserIdentity.handle == "atomic-provision-failure")) is None
-        assert db.scalars(select(Resource).where(Resource.owner_id.is_not(None), Resource.resource_type == "workspace")).all() == []
+        assert db.scalars(select(Resource).where(Resource.owner_id == "atomic-failed-principal-id")).all() == []
