@@ -19,6 +19,7 @@ on:
     paths:
       - "backend/**"
       - "frontend/**"
+      - "android/**"
       - "docs/**"
       - "scripts/**"
       - ".github/workflows/daily-os-ci.yml"
