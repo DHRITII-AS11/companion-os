@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Resource, Memory, Conversation, Workflow
-from app.security import require_local_access
+from app.security import require_local_access, reject_secret_fields
 
 router = APIRouter(prefix="/api/v1/intelligence", tags=["Companion Intelligence"])
 
@@ -23,6 +23,7 @@ def now_iso() -> str:
 
 
 def _resource(db: Session, kind: str, title: str, payload: dict[str, Any], status: str = "active") -> Resource:
+    reject_secret_fields(payload)
     row = Resource(resource_type=kind, title=title[:240], status=status, payload=payload)
     db.add(row)
     db.flush()
@@ -84,6 +85,7 @@ def upsert_graph_node(body: GraphNodeInput, db: Session = Depends(get_db), _=Dep
     existing = db.scalars(select(Resource).where(Resource.resource_type == "knowledge_graph_node")).all()
     row = next((r for r in existing if r.payload.get("key") == body.key), None)
     payload = body.model_dump()
+    reject_secret_fields(payload)
     if row:
         row.title = body.label
         row.payload = payload
@@ -102,6 +104,7 @@ def create_graph_edge(body: GraphEdgeInput, db: Session = Depends(get_db), _=Dep
     edges = db.scalars(select(Resource).where(Resource.resource_type == "knowledge_graph_edge")).all()
     duplicate = next((r for r in edges if r.payload.get("source") == body.source and r.payload.get("target") == body.target and r.payload.get("relation") == body.relation), None)
     if duplicate:
+        reject_secret_fields(body.model_dump())
         duplicate.payload = body.model_dump()
         row = duplicate
     else:
@@ -228,6 +231,7 @@ def annotate_memory(memory_id: int, body: MemoryMetadataInput, db: Session = Dep
     existing = db.scalars(select(Resource).where(Resource.resource_type == "memory_metadata")).all()
     row = next((item for item in existing if item.payload.get("memory_id") == memory_id), None)
     payload = {"memory_id": memory_id, **body.model_dump(), "updated_at": now_iso()}
+    reject_secret_fields(payload)
     if row:
         row.payload = payload
     else:
