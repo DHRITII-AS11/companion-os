@@ -217,7 +217,7 @@ def recovery_result(challenge_id: str, body: RecoveryResultBody, db: Session = D
         challenge.browser_poll_secret_hash, digest(body.browser_poll_secret)
     ):
         raise HTTPException(404, "Recovery result is unavailable")
-    if challenge.status != "approved" or challenge.expires_at <= now() or not challenge.encrypted_reset_authorization or challenge.handoff_delivered_at is not None:
+    if challenge.status != "approved" or is_expired(challenge.expires_at) or not challenge.encrypted_reset_authorization or challenge.handoff_delivered_at is not None:
         raise HTTPException(404, "Recovery result is unavailable")
     ciphertext = challenge.encrypted_reset_authorization
     challenge.handoff_delivered_at = now()
