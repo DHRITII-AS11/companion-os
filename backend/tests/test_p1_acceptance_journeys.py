@@ -17,7 +17,7 @@ def test_learn_recommend_assess_prove_and_review_loop(monkeypatch):
 
         intelligence = client.get("/api/v4/academy/intelligence")
         assert intelligence.status_code == 200, intelligence.text
-        assert intelligence.json().get("recommended_actions") or intelligence.json().get("recommendations")
+        assert intelligence.json().get("recommended_next_actions")
 
         paths = client.get("/api/v1/academy/paths")
         assert paths.status_code == 200, paths.text
@@ -93,4 +93,4 @@ def test_learn_recommend_assess_prove_and_review_loop(monkeypatch):
             item for item in updated.json().get("skills", [])
             if item.get("skill_id") == skill_id or item.get("id") == skill_id
         ]
-        assert verified_skills or updated.json().get("recommended_actions")
+        assert verified_skills or updated.json().get("recommended_next_actions")
