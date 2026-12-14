@@ -46,11 +46,11 @@ The pairing payload is a one-time bearer secret. Do not post it, send it to thir
 ## Security properties
 
 - P-256 private key is generated and retained in Android Keystore; it is never exported.
-- Pairing and recovery signatures require local system authentication.
+- Pairing and recovery signatures require per-operation strong biometric authentication through a CryptoObject.
 - API traffic requires HTTPS; redirects are not followed, preventing downgrade to cleartext HTTP.
 - Passwords are not persisted by the app; bearer access tokens remain in process memory.
 - Device ID is persisted locally so it remains stable across app restarts.
-- Android 9–10 use the compatible biometric-only CryptoObject prompt; Android 11+ supports strong biometrics or device credential.
+- Android 9–10 use the compatible biometric-only CryptoObject prompt; Android 9+ requires an enrolled strong biometric for each signing operation; device-credential fallback is intentionally disabled because CryptoObject-backed signing cannot safely use that fallback.
 
 ## Remaining device acceptance
 
