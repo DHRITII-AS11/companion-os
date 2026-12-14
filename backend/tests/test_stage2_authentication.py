@@ -481,3 +481,35 @@ def test_intelligence_context_isolated_across_principals(monkeypatch):
             assert all(item["title"] != f"{foreign} private conversation" for item in context["recent_conversations"])
             assert any(item["title"] == f"{own} private workflow" for item in context["recent_workflows"])
             assert all(item["title"] != f"{foreign} private workflow" for item in context["recent_workflows"])
+
+
+def test_notification_idempotency_keys_are_namespaced_by_principal(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    _seed_principals()
+    alpha = {"Authorization": f"Bearer {issue_principal_token('stage-alpha')}"}
+    beta = {"Authorization": f"Bearer {issue_principal_token('stage-beta')}"}
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    payload = {
+        "title": "Private reminder",
+        "message": "Keep this reminder in its owner's account.",
+        "category": "reminder",
+        "scheduled_at": scheduled_at,
+        "idempotency_key": "same-client-key-123",
+    }
+    with TestClient(app) as client:
+        first = client.post("/api/v1/proactive/notifications", headers=alpha, json=payload)
+        alpha_replay = client.post("/api/v1/proactive/notifications", headers=alpha, json=payload)
+        beta_create = client.post("/api/v1/proactive/notifications", headers=beta, json=payload)
+        assert first.status_code == beta_create.status_code == 201
+        assert alpha_replay.json()["id"] == first.json()["id"]
+        assert alpha_replay.json()["idempotent"] is True
+        assert beta_create.json()["id"] != first.json()["id"]
+        assert beta_create.json()["idempotent"] is False
+        alpha_rows = client.get("/api/v1/proactive/notifications", headers=alpha).json()
+        beta_rows = client.get("/api/v1/proactive/notifications", headers=beta).json()
+        assert [row["id"] for row in alpha_rows] == [first.json()["id"]]
+        assert [row["id"] for row in beta_rows] == [beta_create.json()["id"]]
