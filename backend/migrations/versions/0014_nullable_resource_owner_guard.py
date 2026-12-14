@@ -6,7 +6,7 @@ Revises: 0013_consent_owner_idx
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0014_nullable_resource_owner_guard"
+revision = "0014_null_owner_guard"
 down_revision = "0013_consent_owner_idx"
 branch_labels = None
 depends_on = None
