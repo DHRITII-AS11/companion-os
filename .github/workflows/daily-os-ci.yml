@@ -6,6 +6,7 @@ on:
     paths:
       - "backend/**"
       - "frontend/**"
+      - "android/**"
       - "docs/**"
       - "scripts/**"
       - ".github/**"
@@ -71,7 +72,7 @@ jobs:
           COMPANION_RUN_LIVE_SANDBOX_TESTS: "1"
         run: python -m pytest -q tests/test_sandbox_live.py
       - name: Install optional scanned-PDF OCR runtime
-        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core
+        run: sudo apt-get update -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0" && sudo apt-get install -y tesseract-ocr fonts-dejavu-core
       - name: Verify real scanned-PDF OCR
         env:
           COMPANION_RUN_OCR_TESTS: "1"
@@ -118,3 +119,23 @@ jobs:
         run: npm run test:e2e
       - name: Build frontend
         run: npm run build
+
+  android-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Assemble Android debug APK
+        run: gradle -p android assembleDebug --max-workers=2
