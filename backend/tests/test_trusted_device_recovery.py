@@ -115,5 +115,6 @@ def test_recovery_rejects_non_rsa_browser_public_key(monkeypatch):
         response = client.post("/api/v1/identity/recovery", json={
             "companion_id": "COS-INVALIDKEY1",
             "browser_public_key": base64.b64encode(b"not-a-public-key" * 30).decode(),
+            "browser_poll_secret": __import__("secrets").token_urlsafe(32),
         })
         assert response.status_code == 400
