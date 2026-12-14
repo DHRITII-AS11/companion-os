@@ -13,7 +13,7 @@ from sqlalchemy import select, or_, update
 from sqlalchemy.orm import Session
 from app.db import get_db
 from app.models import Resource, Memory
-from app.security import require_local_access
+from app.security import require_local_access, reject_secret_fields
 from app.analytics import growth_insights
 from app.catalog import AGENTS
 from app.llm import complete_json, model_is_configured
@@ -70,6 +70,7 @@ def _validate_plan_steps(agent_key: str, steps: list[dict[str, Any]]) -> list[di
             raise HTTPException(403, f"{agent_key} is not permitted to invoke {tool!r}")
         if not isinstance(arguments, dict) or len(arguments) > 20:
             raise HTTPException(422, "Each tool step must contain at most 20 named arguments")
+        reject_secret_fields(arguments)
         cleaned.append({"step_id": str(uuid.uuid4()), "tool": tool, "arguments": arguments,
                         "status": "proposed", "attempts": 0, "result": None, "error": None})
     return cleaned
@@ -272,6 +273,7 @@ def update_plan_step(plan_id: int, step_id: str, body: AgentPlanStepPatch, db: S
         raise HTTPException(409, "Completed checkpoints are immutable")
     if step.get("tool") not in TOOL_PERMISSIONS.get(payload.get("agent_key"), set()):
         raise HTTPException(403, "Tool is no longer permitted for this specialist")
+    reject_secret_fields(body.arguments)
     step.update({"arguments": body.arguments, "status": "proposed", "error": None})
     payload.update({"steps": steps, "last_error": None, "updated_at": _now()})
     changed = db.execute(update(Resource).where(
