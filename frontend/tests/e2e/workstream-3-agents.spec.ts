@@ -8,7 +8,11 @@ test("agent console saves an approval-first plan and executes only after confirm
     { name: "workspace.task.create", description: "Create a workspace task.", permission: "write", available_to: ["engineer"] },
   ];
 
-  await page.route("**/api/v1/agents", async (route) => {\n    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });\n  });\n\n  await page.route("**/api/v1/agents/**", async (route) => {
+  await page.route("**/api/v1/agents", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+  });
+
+  await page.route("**/api/v1/agents/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === "/api/v1/agents/tools" && request.method() === "GET") {
