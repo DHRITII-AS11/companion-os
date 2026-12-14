@@ -156,7 +156,7 @@ def revoke_device(device_id:str,db:Session=Depends(get_db),principal=Depends(req
     if d is None: raise HTTPException(404,"Trusted device not found")
     d.status="revoked"; d.revoked_at=now(); db.commit(); return {"revoked":True}
 
-@router.post("/recovery")
+@router.post("/recovery", status_code=202)
 def recovery_start(body:RecoveryStartBody,request:Request,db:Session=Depends(get_db)):
     # Shared database limiter prevents inexpensive recovery enumeration.
     ip = request.client.host if request.client else "unknown"
