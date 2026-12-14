@@ -1,12 +1,39 @@
 """Regression tests proving schema drift is detected, not merely logged."""
 from pathlib import Path
+import os
 
+import pytest
 from alembic import command
-from sqlalchemy import text
+from alembic.config import Config
+from sqlalchemy import create_engine, text
+
+from app.config import settings
 
 from app.schema_drift import assert_schema_in_sync, find_schema_drift
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def migration_database(tmp_path, monkeypatch):
+    url = os.getenv("TEST_MIGRATION_DATABASE_URL") or f"sqlite:///{tmp_path / 'schema-drift.db'}"
+    monkeypatch.setattr(settings, "database_url", url)
+    config = Config(str(BACKEND_ROOT / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_ROOT / "migrations"))
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            tables = connection.execute(text(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            )).scalars().all()
+            for table in tables:
+                connection.exec_driver_sql(f'DROP TABLE IF EXISTS "{table}"')
+        else:
+            connection.exec_driver_sql("DROP SCHEMA public CASCADE")
+            connection.exec_driver_sql("CREATE SCHEMA public")
+    yield config, engine
+    engine.dispose()
 
 
 def _upgrade_to_head(config, engine):
