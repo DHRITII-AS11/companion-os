@@ -2,13 +2,18 @@ name: Daily OS backend CI
 
 on:
   push:
-    branches: [main, import/companion-os-source, feature/workstream-1-ux-completion]
+    branches: ["**"]
     paths:
       - "backend/**"
       - "frontend/**"
       - "docs/**"
       - "scripts/**"
-      - ".github/workflows/daily-os-ci.yml"
+      - ".github/**"
+      - "README.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "CODE_OF_CONDUCT.md"
+      - "CHANGELOG.md"
   pull_request:
     paths:
       - "backend/**"
