@@ -275,3 +275,72 @@ def test_feed_parser_streams_with_a_hard_size_limit_and_rejects_dtd(monkeypatch)
     monkeypatch.setattr(intelligence.httpx, "stream", lambda *_args, **_kwargs: FakeResponse([dtd]))
     with pytest.raises(ValueError, match="DTD"):
         intelligence.fetch_feed(feed)
+
+
+def test_video_project_timeline_history_and_render_job_are_owner_scoped(monkeypatch):
+    from app.character_studio import service
+
+    queued = []
+    monkeypatch.setattr(
+        service,
+        "run_render_job",
+        lambda job_id, owner_id: queued.append((job_id, owner_id)),
+    )
+    token = _other_principal_token(monkeypatch)
+    with TestClient(app) as client:
+        character = client.post(
+            "/api/v1/character-studio/characters",
+            json={"name": "Timeline Character"},
+        ).json()
+        project = client.post("/api/v1/character-studio/projects", json={
+            "title": "Timeline Acceptance",
+            "script": "Mira: [emotion=happy] Hello from the companion studio.",
+            "character_ids": [character["id"]],
+        })
+        assert project.status_code == 200
+        project_id = project.json()["id"]
+        original = project.json()["timeline"]
+        edited_clips = [dict(clip, text="Updated dialogue for the rendered scene.") for clip in original["clips"]]
+        updated = client.patch(
+            f"/api/v1/character-studio/projects/{project_id}/timeline",
+            json={"timeline": {"clips": edited_clips, "version": original["version"]}},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["timeline"]["clips"][0]["text"] == "Updated dialogue for the rendered scene."
+
+        versions = client.get(
+            f"/api/v1/character-studio/projects/{project_id}/timeline/versions"
+        )
+        assert versions.status_code == 200 and len(versions.json()) == 1
+        restored = client.post(
+            f"/api/v1/character-studio/projects/{project_id}/timeline/restore/0",
+            json={},
+        )
+        assert restored.status_code == 200
+        assert restored.json()["timeline"]["clips"][0]["text"] == original["clips"][0]["text"]
+
+        job = client.post(
+            f"/api/v1/character-studio/projects/{project_id}/render/jobs",
+            json={"width": 640, "height": 360, "fps": 25, "render_mode": "portrait"},
+        )
+        assert job.status_code == 200
+        job_id = job.json()["job_id"]
+        assert queued == [(job_id, "local")]
+
+        with SessionLocal() as db:
+            stored_job = db.get(Resource, job_id)
+            assert stored_job.owner_id == "local"
+
+        headers = {"Authorization": f"Bearer {token}"}
+        assert client.get(
+            f"/api/v1/character-studio/render/jobs/{job_id}",
+            headers=headers,
+        ).status_code == 404
+        assert client.post(
+            f"/api/v1/character-studio/render/jobs/{job_id}/retry",
+            headers=headers,
+        ).status_code == 404
+        assert client.get(
+            f"/api/v1/character-studio/projects/{project_id}",
+            headers=headers,
+        ).status_code == 404
