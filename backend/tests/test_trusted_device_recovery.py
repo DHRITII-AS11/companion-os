@@ -61,6 +61,14 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
         assert approved.json()["approved"] is True
         assert "reset_token" not in approved.json()
 
+        # Replaying the same signed approval must not mint a second reset grant.
+        replay_approval = client.post("/api/v1/identity/recovery/approve", headers=headers, json={
+            "challenge_id": challenge["challenge_id"],
+            "device_id": device_id,
+            "signature": base64.b64encode(signature).decode(),
+        })
+        assert replay_approval.status_code == 410
+
         wrong_proof = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
                                   json={"browser_poll_secret": "bad-" + "proof-" + "x" * 48})
         assert wrong_proof.status_code == 404
