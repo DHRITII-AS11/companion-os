@@ -1,65 +1,77 @@
-# Companion OS — Free Hosted Launch
+# Companion OS — Hosted Pilot Deployment
 
-This deployment path uses Cloudflare Pages for the React frontend, Render Free for the FastAPI backend, and Neon PostgreSQL for persistent relational data.
+This guide documents the verified frontend hosting path and the configuration still required to connect the application to its API. A page loading successfully proves only that the static frontend is reachable; it does **not** prove that authentication, persistence, or backend workflows are working.
 
-## Free-tier architecture and trade-offs
+## Current deployment facts
 
-- **Cloudflare Pages:** hosts the static React/Vite frontend over HTTPS and can deploy from GitHub.
-- **Render Free:** hosts the FastAPI API. Free web services spin down after inactivity and may take about a minute to wake. This is a development/pilot deployment, not an always-on production service.
-- **Neon PostgreSQL:** supplies persistent PostgreSQL. Do not use Render's free PostgreSQL for durable data because its free database has a limited lifetime.
-- **GitHub Actions:** runs repository checks. Cloudflare Pages and Render can deploy from the selected branch after their Git integrations are configured.
+- **Frontend:** Cloudflare Worker Static Assets, Worker name `companion-os`.
+- **Verified frontend URL:** https://companion-os.dhritii-designs.workers.dev/
+- **Worker configuration:** `frontend/wrangler.jsonc`; static output is `frontend/dist`.
+- **Backend blueprint:** `render.yaml` defines a Render web service named `companion-os-api`, with health check `/ready`. The expected hostname from its `TRUSTED_HOSTS` setting is `companion-os-api.onrender.com`; confirm the service actually exists and is healthy in Render before treating this as a live API URL.
+- **Database:** Neon PostgreSQL is the intended durable database. A valid TLS-enabled `DATABASE_URL` must be configured in Render.
 
-## 1. Connect Cloudflare Pages
+## 1. Cloudflare Workers frontend
 
-1. In Cloudflare Dashboard, open **Workers & Pages → Create → Pages → Connect to Git**.
-2. Select repository `DHRITII-AS11/companion-os`.
-3. Select deployment branch `deploy/hosted-launcher-render` for the initial pilot. Do not select `main`.
-4. Set the project root directory to `frontend`.
-5. Set build command to `npm ci && npm run build` and output directory to `dist`.
-6. Add build environment variable `VITE_API_BASE_URL` after the Render API URL exists (for example, `https://companion-os-api.onrender.com`).
-7. Save and deploy. Record the exact `*.pages.dev` hostname Cloudflare assigns.
+The production Worker URL above has been opened successfully. Its repository configuration is:
 
-## 2. Create persistent PostgreSQL on Neon
+- Root directory: `frontend`
+- Install/build: `npm ci && npm run build`
+- Deploy: `npx wrangler deploy`
+- Wrangler config: `wrangler.jsonc`
+- Assets directory: `./dist`
 
-1. Create a Neon project in the region closest to the Render Singapore service, if available.
-2. Create/use a PostgreSQL database and copy its pooled or direct connection string with TLS enabled.
-3. Use SQLAlchemy/psycopg format: `postgresql+psycopg://USER:PASSWORD@HOST/DBNAME?sslmode=require`.
-4. Keep this URL private. Add it only to the Render service environment as `DATABASE_URL`; never commit it or paste it into chat.
+Do not configure this deployment as Cloudflare Pages; this repository uses Workers Static Assets.
 
-## 3. Create the Render backend from this Blueprint
+## 2. Render API
 
-1. In Render, create a **Blueprint** from this repository and select `deploy/hosted-launcher-render`.
-2. Review the service before applying. The API is configured on the **Free** plan.
-3. Supply `DATABASE_URL` and `CORS_ORIGINS` when prompted. Set `CORS_ORIGINS` to the exact Cloudflare Pages origin, e.g. `https://your-project.pages.dev` (no trailing slash).
-4. Keep generated values for `API_TOKEN`, `PRINCIPAL_TOKEN_SECRET`, `OAUTH_STATE_SECRET` and `TOKEN_ENCRYPTION_KEY` private.
-5. Wait for deployment and check `/health` and `/ready` on the Render service URL.
+The repository's `render.yaml` declares the API service. In the Render dashboard, verify that the service is deployed and that its latest deployment is healthy.
 
-## 4. Connect frontend to API
+Required environment configuration:
 
-1. In Cloudflare Pages → project → Settings → Environment variables, set `VITE_API_BASE_URL` to the exact Render API origin.
-2. Trigger a new frontend deployment because Vite embeds this value at build time.
-3. Confirm API CORS allows the exact `pages.dev` origin and Render trusted hosts includes the Render API hostname.
+- `DATABASE_URL`: Neon PostgreSQL connection string with TLS enabled.
+- `CORS_ORIGINS`: exact origin `https://companion-os.dhritii-designs.workers.dev` (no trailing slash).
+- `API_TOKEN`, `PRINCIPAL_TOKEN_SECRET`, `OAUTH_STATE_SECRET`, `TOKEN_ENCRYPTION_KEY`: keep generated secrets private; never commit or paste them into chat.
+- `TRUSTED_HOSTS`: must include the actual Render API hostname.
 
-## 5. First-use validation
+The Render Blueprint's readiness route is `/ready`. Verify it in a browser after deployment. A successful response is required before connecting the frontend. Render Free services may sleep when idle and cold-start on the first request; this is a pilot limitation, not an always-on production configuration.
 
-- Load the frontend and confirm API connectivity.
-- Provision a principal using the master `API_TOKEN` once through the supported Settings flow; do not use the master token as a normal browser session token.
-- Sign in, create a record, reload, and confirm it persists in Neon.
-- Test sign-out and sign-in again.
-- Install the HTTPS frontend as a Windows app using Chrome/Edge → menu → **Install page as app** (wording may vary).
+## 3. Connect the frontend to the API
 
-## Continuous deployment
+The frontend reads `VITE_API_BASE_URL` at **build time**. It must be an absolute HTTPS API origin. Setting it after a build does not change the already-generated JavaScript bundle.
 
-- Cloudflare Pages deploys the configured GitHub branch on accepted commits.
-- Render Blueprint auto-deploys the API on commits to its connected branch.
-- GitHub Actions remains the quality gate; keep changes in pull requests and deploy only from the reviewed deployment branch.
-- PR #5 targets `integration/companion-os-predeploy`; this deployment branch remains separate until reviewed and merged by an authorized maintainer.
+1. Confirm the actual Render API hostname and that `/ready` responds successfully over HTTPS.
+2. In the Cloudflare Worker build settings, set `VITE_API_BASE_URL` to that exact API origin (for example, `https://companion-os-api.onrender.com` only if that is the live service hostname).
+3. Set Render `CORS_ORIGINS` to exactly `https://companion-os.dhritii-designs.workers.dev`.
+4. Confirm Render `TRUSTED_HOSTS` includes the API hostname.
+5. Trigger a new Worker build/deployment so Vite embeds the API origin.
+6. Open the app and verify API-backed requests in the browser. Test health, authentication, create/read persistence, and sign-out/sign-in; do not infer API health from the homepage loading.
 
-## Release and operational boundaries
+If the production frontend reports `VITE_API_BASE_URL must be configured`, the Worker was built without the required variable or has not been rebuilt since it was set.
 
-- Free Render web services sleep when idle; first-request cold starts are expected. This does not provide an always-on experience.
-- Render Free has ephemeral local storage. User uploads and project artifacts must use durable object storage (e.g. Cloudflare R2) before relying on them.
-- The in-process scheduler is disabled because a sleeping free service cannot guarantee scheduled execution.
-- Docker-based Engineering Arena execution needs a dedicated isolated runner; it is not provided by this Render Python service.
-- OAuth, AI provider and payment integrations need real provider credentials and callback configuration.
-- This is a pilot deployment. Complete security review, backup/restore testing, all six end-to-end acceptance journeys, and an appropriate always-on hosting plan before production use.
+## 4. Authentication rollout status
+
+The current `main` frontend and the Stage 2 identity branch are not interchangeable. The Stage 2 work adds Companion ID/password registration and login, trusted-device pairing, and Android recovery. It remains in review branches until automated checks and the physical-device/security acceptance gates are completed. Do not assume those screens or flows are present in the live deployment until the Stage 2 pull requests are merged and the frontend is redeployed.
+
+Never use the Render master `API_TOKEN` as a user's daily login credential. Never ask a user to paste production secrets into chat.
+
+## 5. Release acceptance checklist
+
+- [ ] Render API service exists and `/ready` is healthy over HTTPS.
+- [ ] Neon database is connected with TLS; migrations and backup/restore are verified.
+- [ ] Worker build contains the correct `VITE_API_BASE_URL`.
+- [ ] CORS allows the exact Worker origin; trusted hosts match the API hostname.
+- [ ] Browser authentication works against the deployed API.
+- [ ] Create, reload, and read-back prove persistent database storage.
+- [ ] Sign-out and sign-in work.
+- [ ] Stage 2 physical Android acceptance: install APK, pair via QR, verify hardware-backed key and strong-biometric signing, approve recovery, and test device revocation.
+- [ ] Independent review of authentication and recovery security.
+- [ ] All six end-to-end acceptance journeys pass before production claims or licensing.
+
+## Operational boundaries
+
+- Render Free services can sleep and have cold starts; this is not an always-on production service.
+- Do not rely on local ephemeral disk for user uploads or project artifacts. Durable object storage is required.
+- The in-process scheduler is disabled; scheduled work needs a reliable external scheduler/worker.
+- Docker-based Engineering Arena execution requires a dedicated isolated runner.
+- OAuth, AI provider, and payment integrations require real provider credentials and callback configuration.
+- Keep the service classified as a hosted pilot until the release acceptance checklist is complete.
