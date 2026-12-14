@@ -229,3 +229,25 @@ def test_all_private_owner_tables_have_identity_foreign_keys_and_idempotency_con
         assert ("owner_id", "source", "external_ref") in unique_constraints["business_ledger_entries"]
         assert ("owner_id", "event_key") in unique_constraints["notifications"]
 
+def test_database_rejects_orphan_owner_rows_for_every_private_table(migration_database):
+    from sqlalchemy.exc import IntegrityError
+
+    config, engine = migration_database
+    command.upgrade(config, "head")
+    invalid_inserts = [
+        "INSERT INTO resources (owner_id, resource_type, title, status, payload, created_at, updated_at) VALUES ('missing-principal', 'private_note', 'orphan', 'active', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO conversations (owner_id, title, created_at, updated_at) VALUES ('missing-principal', 'orphan', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO memories (owner_id, category, content, importance, tags, created_at) VALUES ('missing-principal', 'note', 'orphan', 3, '[]', CURRENT_TIMESTAMP)",
+        "INSERT INTO workflows (owner_id, title, objective, status, plan, result, created_at) VALUES ('missing-principal', 'orphan', 'test', 'queued', '[]', '{}', CURRENT_TIMESTAMP)",
+        "INSERT INTO daily_activity_events (owner_id, source, activity_type, action, outcome, skill_tags, difficulty, occurred_at, recorded_at, schema_version) VALUES ('missing-principal', 'test', 'test', 'orphan', 'failed', '[]', 'unknown', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)",
+        "INSERT INTO daily_activity_consent (id, owner_id, analytics_enabled, retention_days, policy_version, updated_at) VALUES (91, 'missing-principal', FALSE, 90, 'test', CURRENT_TIMESTAMP)",
+        "INSERT INTO daily_activity_consent_history (owner_id, analytics_enabled, retention_days, policy_version, changed_at) VALUES ('missing-principal', FALSE, 90, 'test', CURRENT_TIMESTAMP)",
+        "INSERT INTO business_ledger_entries (owner_id, entry_type, amount_minor, currency, category, description, source, occurred_at, created_at) VALUES ('missing-principal', 'income', 100, 'INR', 'test', 'orphan', 'test', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO notifications (owner_id, event_key, category, title, message, status, scheduled_at, created_at, updated_at) VALUES ('missing-principal', 'orphan-event', 'reminder', 'orphan', 'orphan', 'scheduled', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        "INSERT INTO security_audit_events (owner_id, request_id, method, route, status_code, client_fingerprint, created_at) VALUES ('missing-principal', 'orphan-request', 'GET', '/test', 200, 'fingerprint', CURRENT_TIMESTAMP)",
+    ]
+    for statement in invalid_inserts:
+        with pytest.raises(IntegrityError):
+            with engine.begin() as connection:
+                connection.execute(text(statement))
+
