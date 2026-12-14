@@ -118,3 +118,20 @@ def test_recovery_rejects_non_rsa_browser_public_key(monkeypatch):
             "browser_poll_secret": __import__("secrets").token_urlsafe(32),
         })
         assert response.status_code == 400
+
+
+
+def test_identity_login_rate_limit_is_enforced_before_account_lookup(monkeypatch):
+    from app import trusted_device_routes
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "T" * 48)
+    monkeypatch.setattr(trusted_device_routes, "consume_shared_rate_limit", lambda *args: False)
+
+    with TestClient(app) as client:
+        response = client.post("/api/v1/identity/login", json={
+            "companion_id": "COS-NOT-FOUND",
+            "password": "incorrect-password",
+        })
+    assert response.status_code == 429
