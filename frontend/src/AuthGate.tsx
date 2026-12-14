@@ -118,7 +118,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   async function finishPasswordReset(){
     if(newPassword.length<5){setError("Use a password with at least 5 characters.");return;}
     setBusy(true);setError("");
-    try{await request("/api/v1/identity/password/reset","POST",{reset_token:resetToken,new_password:newPassword});setRecovery(null);setRecoveryPrivateKey(null);setRecoveryPollSecret("");setResetToken("");setNewPassword("");setNotice("Password reset complete. Sign in with your new password.");setMode("login");}
+    try{const resetResult=await request<{emergency_access_code:string}>("/api/v1/identity/password/reset","POST",{reset_token:resetToken,new_password:newPassword});setRecovery(null);setRecoveryPrivateKey(null);setRecoveryPollSecret("");setResetToken("");setNewPassword("");setNotice("Password reset complete. Sign in with your new password. Your new Emergency Access Code (save it now): "+resetResult.emergency_access_code);setMode("login");}
     catch(e){setError(e instanceof Error?e.message:"Password reset failed.");}finally{setBusy(false);}
   }
   async function createPairingPayload(){
