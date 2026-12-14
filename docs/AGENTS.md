@@ -21,6 +21,10 @@ The runtime does not expose shell, arbitrary Python, unrestricted filesystem, ge
 
 Execution is sequential and checkpointed. Completed steps are not replayed when a later step fails; a failed step can be corrected and retried. Each successful tool call creates an audit record. Plan proposals never execute automatically, and write-capable steps require the user's explicit plan-execution confirmation.
 
+Plan claims, checkpoint edits, cancellation and interrupted-run recovery use conditional database state transitions. A stale request receives HTTP 409 rather than overwriting a newer state. The transition compares both the allowed lifecycle state and the row's last-update timestamp, preventing an edit racing with execution from being silently discarded. Cancelled plans are terminal; running plans cannot be cancelled by rewriting their status. Recovery requires an expired five-minute lease, marks the uncertain in-flight step failed and never automatically replays it.
+
+Agent plans, search results, memories, workspaces, tasks and execution audit records are principal-scoped through the request's SQLAlchemy session. A specialist cannot use a workspace identifier belonging to another principal. The integration tests exercise these boundaries with separate bearer-token principals.
+
 ## Operational boundaries
 
 The local runtime runs synchronously inside the application process and persists checkpoints, but it is not a distributed worker pool. Public multi-user deployment still needs durable queue leases, ownership isolation, shared throttling, cancellation semantics across workers, independent external-result verification and a security review.
