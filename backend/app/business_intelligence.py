@@ -79,6 +79,25 @@ def list_ledger(currency: str | None = Query(default=None, min_length=3, max_len
     return [_entry_view(row) for row in db.scalars(stmt).all()]
 
 
+def _manual_entry_matches(existing: BusinessLedgerEntry, body: LedgerEntryInput) -> bool:
+    """An idempotency key may replay the same operation, not mutate its meaning."""
+    if (
+        existing.entry_type != body.entry_type
+        or existing.amount_minor != body.amount_minor
+        or existing.currency != body.currency.upper()
+        or existing.category != body.category.strip()
+        or existing.description != body.description.strip()
+    ):
+        return False
+    if body.occurred_at is not None:
+        stored = existing.occurred_at
+        if stored.tzinfo is None:
+            stored = stored.replace(tzinfo=timezone.utc)
+        if stored.astimezone(timezone.utc) != body.occurred_at.astimezone(timezone.utc):
+            return False
+    return True
+
+
 @router.post("/ledger", status_code=201)
 def create_ledger_entry(body: LedgerEntryInput, db: Session = Depends(get_db), principal=Depends(require_local_access)):
     existing = db.scalar(select(BusinessLedgerEntry).where(
@@ -86,6 +105,8 @@ def create_ledger_entry(body: LedgerEntryInput, db: Session = Depends(get_db), p
         BusinessLedgerEntry.external_ref == body.idempotency_key,
     ))
     if existing:
+        if not _manual_entry_matches(existing, body):
+            raise HTTPException(409, "This idempotency_key was already used for different ledger data.")
         return {**_entry_view(existing), "idempotent": True}
     row = BusinessLedgerEntry(
         owner_id=principal["user_id"], entry_type=body.entry_type, amount_minor=body.amount_minor,
@@ -102,6 +123,8 @@ def create_ledger_entry(body: LedgerEntryInput, db: Session = Depends(get_db), p
             BusinessLedgerEntry.external_ref == body.idempotency_key,
         ))
         if existing:
+            if not _manual_entry_matches(existing, body):
+                raise HTTPException(409, "This idempotency_key was already used for different ledger data.")
             return {**_entry_view(existing), "idempotent": True}
         raise
     db.refresh(row)
