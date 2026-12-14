@@ -30,3 +30,16 @@ The check fails when:
 The checker intentionally does not compare server defaults yet: most ORM defaults are Python-side defaults, and treating those as equivalent to database-side defaults would create misleading drift reports. Add a matching `server_default` to ORM metadata before enabling server-default comparison.
 
 The CI regression suite also injects an unmanaged table, an untracked column, and a missing mapped table to prove that each drift class fails detection. PostgreSQL runs the same migration and drift tests on a disposable service database.
+
+
+## Production backup and restore
+
+PostgreSQL custom-format backup and restore are implemented in `scripts/backup-postgres.sh` and `scripts/restore-postgres.sh`. Backups are written atomically with SHA-256 sidecars and restrictive permissions; restore verifies the checksum before applying changes and requires an exact target-database confirmation. The restore operation is transactional.
+
+Run the real PostgreSQL round-trip and tamper-rejection drill with:
+
+```sh
+bash scripts/test-postgres-backup-restore.sh
+```
+
+The drill is part of GitHub Actions against a disposable PostgreSQL service. It proves the repository scripts work with PostgreSQL; operators must still configure protected off-host storage, encryption, access controls, retention and recurring production restore drills. See [Production Operations](PRODUCTION_OPERATIONS.md#postgresql-backup-and-recovery) for the runbook.
