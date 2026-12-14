@@ -87,9 +87,10 @@ CI acceptance is tied to the exact source commit; skipped tests and environment-
 ## 6.7 Real Browser Testing
 
 Implemented:
-- Playwright Chromium suite against the production-built Vite preview and an isolated live FastAPI test instance.
-- Tests cover primary navigation, accessible destination names, active-route state, keyboard activation, responsive narrow viewport and a persisted Growth goal create/reload journey.
-- Browser suite uses a fresh SQLite database and test-only local principal; it does not use production credentials or mock the persistence workflow.
+- Playwright Chromium suite includes mocked UI-contract/accessibility journeys and a separate live FastAPI + SQLite browser smoke path.
+- The Playwright web servers start the backend in `ENVIRONMENT=test` with a fresh SQLite database and the frontend Vite development server; CI installs the exact backend lock before launching either workflow.
+- Tests cover primary navigation, accessible destination names, active-route state, keyboard activation, responsive narrow viewport, backend error recovery and a real persisted Growth goal create/reload journey.
+- The live smoke path uses only the reserved test/local principal and never uses production credentials. Mocked tests remain explicitly distinguished from the live persistence journey.
 
 External acceptance:
 - Full manual browser/device matrix, assistive-technology review and all major feature-specific end-to-end journeys remain release QA, not CI claims.
