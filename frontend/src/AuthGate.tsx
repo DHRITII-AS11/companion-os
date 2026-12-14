@@ -1,10 +1,14 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { API_BASE_URL } from "./api";
 const TOKEN_KEY = "companion_api_token";
-const AUTH_BYPASS = import.meta.env.VITE_AUTH_BYPASS === "true";
+const AUTH_BYPASS = import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === "true";
 
 type Session = { user_id: string; handle: string; display_name: string; legacy_local?: boolean };
 type AuthResponse = { access_token: string; user_id: string; handle: string; display_name: string };
+
+class AuthRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); this.name = "AuthRequestError"; }
+}
 
 async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
   if (!API_BASE_URL) throw new Error("VITE_API_BASE_URL is not configured for this production build. Set it to the HTTPS Companion OS API origin and rebuild.");
@@ -24,7 +28,7 @@ async function request<T>(path: string, token?: string, body?: unknown): Promise
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = typeof data.detail === "string" ? data.detail : `Request failed (${response.status})`;
-    throw new Error(detail);
+    throw new AuthRequestError(detail, response.status);
   }
   return data as T;
 }
@@ -58,7 +62,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     if (!saved) return;
     request<Session>("/api/v1/auth/me", saved)
       .then((identity) => { if (active) setSession(identity); })
-      .catch(() => { localStorage.removeItem(TOKEN_KEY); if (active) setError("Your saved session expired or was revoked. Sign in again."); });
+      .catch((error: unknown) => {
+        const rejected = error instanceof AuthRequestError && (error.status === 401 || error.status === 403);
+        if (rejected) localStorage.removeItem(TOKEN_KEY);
+        if (active) setError(rejected
+          ? "Your saved session expired or was revoked. Sign in again."
+          : "Unable to validate your saved session because the API is temporarily unavailable. Your token has been preserved; retry when the service is reachable.");
+      });
     return () => { active = false; };
   }, []);
 
