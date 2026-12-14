@@ -1,6 +1,6 @@
 """Persistent resources, conversations, memories and workflow execution records."""
 from datetime import datetime, timezone
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
@@ -10,7 +10,7 @@ class Resource(Base):
     __tablename__ = "resources"
     __table_args__ = (Index("ix_resource_type_updated", "resource_type", "updated_at"), Index("ix_resources_owner_type", "owner_id", "resource_type"))
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str | None] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=True, index=True)
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT", name="fk_resources_owner_identity"), nullable=True, index=True)
     resource_type: Mapped[str] = mapped_column(String(48), index=True)
     title: Mapped[str] = mapped_column(String(240))
     status: Mapped[str] = mapped_column(String(32), default="active")
@@ -21,7 +21,7 @@ class Resource(Base):
 class Conversation(Base):
     __tablename__ = "conversations"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT", name="fk_conversations_owner_identity"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(240), default="New conversation")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
@@ -40,7 +40,7 @@ class Message(Base):
 class Memory(Base):
     __tablename__ = "memories"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT", name="fk_memories_owner_identity"), nullable=False, index=True)
     category: Mapped[str] = mapped_column(String(48), index=True)
     content: Mapped[str] = mapped_column(Text)
     importance: Mapped[int] = mapped_column(Integer, default=3)
@@ -50,7 +50,7 @@ class Memory(Base):
 class Workflow(Base):
     __tablename__ = "workflows"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT", name="fk_workflows_owner_identity"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(240))
     objective: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(32), default="queued")
@@ -94,7 +94,7 @@ class ActivityConsent(Base):
     """Per-principal privacy preference controlling behavioural evidence collection."""
     __tablename__ = "daily_activity_consent"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), unique=True, default="local", nullable=False)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT", name="fk_daily_activity_consent_owner_identity"), unique=True, default="local", nullable=False)
     analytics_enabled: Mapped[bool] = mapped_column(default=False, nullable=False)
     retention_days: Mapped[int] = mapped_column(Integer, default=365, nullable=False)
     policy_version: Mapped[str] = mapped_column(String(32), default="1", nullable=False)
@@ -105,7 +105,7 @@ class ActivityConsentHistory(Base):
     """Minimal audit trail of consent transitions; contains no activity content."""
     __tablename__ = "daily_activity_consent_history"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), default="local", nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT", name="fk_daily_activity_consent_history_owner_identity"), default="local", nullable=False, index=True)
     analytics_enabled: Mapped[bool] = mapped_column(nullable=False)
     retention_days: Mapped[int] = mapped_column(Integer, nullable=False)
     policy_version: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -123,18 +123,18 @@ class ActivityEvent(Base):
         Index("ix_daily_activity_outcome", "outcome"),
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id"), default="local", nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT", name="fk_daily_activity_owner_identity"), default="local", nullable=False)
     source: Mapped[str] = mapped_column(String(48), nullable=False)
     activity_type: Mapped[str] = mapped_column(String(48), nullable=False)
     action: Mapped[str] = mapped_column(String(100), nullable=False)
     outcome: Mapped[str] = mapped_column(String(32), nullable=False)
     skill_tags: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    score: Mapped[float | None] = mapped_column(nullable=True)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
     difficulty: Mapped[str] = mapped_column(String(24), default="unknown", nullable=False)
     evidence_ref: Mapped[str | None] = mapped_column(String(160), nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     schema_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
