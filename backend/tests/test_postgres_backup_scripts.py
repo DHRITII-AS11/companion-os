@@ -59,7 +59,7 @@ def test_restore_checks_dump_and_checksum_before_invoking_pg_restore(tmp_path):
     backup = tmp_path / "backup.dump"
     backup.write_bytes(b"custom-format-dump")
     digest = hashlib.sha256(backup.read_bytes()).hexdigest()
-    (tmp_path / "backup.dump.sha256").write_text(f"{digest}  backup.dump\\n", encoding="utf-8")
+    (tmp_path / "backup.dump.sha256").write_text(f"{digest}  backup.dump\n", encoding="utf-8")
     env, calls = _restore_environment(tmp_path, backup)
     result = subprocess.run(["bash", str(RESTORE_SCRIPT)], env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
