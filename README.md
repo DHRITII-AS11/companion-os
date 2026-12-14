@@ -38,8 +38,7 @@ cd backend
 python -m venv .venv
 # Windows: .venv\\Scripts\\activate
 # Linux/macOS: source .venv/bin/activate
-pip install -r requirements-lock.txt  # exact-version CI lock; use requirements.txt for a source-only install
-pip install -r requirements-dev.txt
+pip install -r requirements-lock.txt  # exact-version runtime + test dependency lock
 cp .env.example .env
 alembic upgrade head
 uvicorn app.main:app --reload --port 8000
@@ -70,7 +69,7 @@ npm run build
 npm run test:e2e
 ```
 
-The latest recorded successful CI run at commit `2933d16f321458fed09ca9d815f8a6efc8bce56c` reported 237 backend tests passed, 3 skipped, 3 live Docker sandbox checks passed (Python, C and JavaScript), 5 SQLite migration tests passed, PostgreSQL migration integration passed and the frontend production build passed. This is a repository verification checkpoint, not a claim that target-machine runtimes or external services have been tested.
+The Stage 5 parent checkpoint at commit `716842d88b294ce3e96065451d3c08b9f1e913ae` passed GitHub Actions run #858: 318 backend tests passed, 4 skipped, 5 PostgreSQL migration tests passed, 3 Docker sandbox checks passed, 1 scanned-PDF OCR check passed, 20 Playwright browser tests passed, and the frontend build, backend compile and shell checks passed. Stage 6 changes require their own exact-head CI run. This is repository verification, not production deployment acceptance.
 
 ## Authentication model
 
