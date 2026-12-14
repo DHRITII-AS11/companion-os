@@ -68,7 +68,7 @@ jobs:
           COMPANION_RUN_LIVE_SANDBOX_TESTS: "1"
         run: python -m pytest -q tests/test_sandbox_live.py
       - name: Install optional scanned-PDF OCR runtime
-        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core && pip install -r requirements-knowledge.txt
+        run: sudo apt-get update -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0" && sudo apt-get install -y tesseract-ocr fonts-dejavu-core && pip install -r requirements-knowledge.txt
       - name: Verify real scanned-PDF OCR
         env:
           COMPANION_RUN_OCR_TESTS: "1"
