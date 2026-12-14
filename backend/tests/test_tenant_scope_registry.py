@@ -1,7 +1,6 @@
 """Fail closed when a new owner-bearing model is omitted from ORM tenant scoping."""
 from app.db import Base
 from app import models  # noqa: F401 — register every mapped model before inspection
-from app.db import _scope_owned_resources
 
 
 def test_every_owner_bearing_model_is_registered_in_principal_scope_policy():
