@@ -90,6 +90,15 @@ Verification:
 - Default-off consent, opt-in/out history, collection blocking, deletion idempotency, derived-record deletion, retention cutoffs and owner boundaries are covered by `backend/tests/test_daily_os_privacy.py`.
 - UI controls are part of the Daily OS surface and use the existing consent and erasure APIs.
 
+## Stage 5 reliability hardening
+
+The Stage 5 repair branch adds two database-level safeguards to existing workflows:
+
+- Manual ledger idempotency keys now represent one immutable request. Replaying the same payload returns the original entry; reusing the key with a different amount, currency, type, category, description or explicitly supplied occurrence time returns HTTP 409. This prevents a client retry or key collision from being silently reported as a successful replay of different financial data.
+- Scheduled notification delivery now uses a conditional database update (scheduled → delivered) scoped to the notification owner and due time. Concurrent scheduler instances that selected the same stale candidate cannot both claim it or increment its delivery-attempt counter.
+
+Regression tests cover conflicting ledger-key reuse and two stale scheduler workers competing for one due notification. These tests verify the repository-level atomicity contract; they do not replace a live multi-instance deployment drill or Razorpay test-account lifecycle verification.
+
 ## Regression and build commands
 
 ```bash
