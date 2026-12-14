@@ -70,6 +70,7 @@ def rls_table():
     finally:
         with engine.begin() as connection:
             connection.execute(text(f'DROP TABLE IF EXISTS "{table}" CASCADE'))
+            connection.execute(text(f'DROP OWNED BY "{role}"'))
             connection.execute(text(f'DROP ROLE IF EXISTS "{role}"'))
         engine.dispose()
 
