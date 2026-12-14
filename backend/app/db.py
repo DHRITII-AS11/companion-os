@@ -35,7 +35,7 @@ class PrincipalScopedSession(SQLAlchemySession):
             scoped_entities = {
                 Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
                 ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                BusinessLedgerEntry, Notification, SecurityAuditEvent,
+                BusinessLedgerEntry, Notification, SecurityAuditEvent, PaymentRefundRequest,
             }
             if entity in scoped_entities:
                 # Force a SELECT so do_orm_execute's principal criteria are applied;
@@ -94,7 +94,7 @@ def _assign_resource_owner(session, _flush_context, _instances):
         return
     from app.models import (Resource, Conversation, Message, Memory, Workflow, WorkflowStep,
                             ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                            BusinessLedgerEntry, Notification)
+                            BusinessLedgerEntry, Notification, PaymentRefundRequest)
     for row in session.new:
         if isinstance(row, Resource) and session.info.get("allow_shared_resource_seed") and row.resource_type in SHARED_RESOURCE_TYPES:
             continue
