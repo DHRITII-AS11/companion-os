@@ -1,0 +1,159 @@
+"""Stage 4 regression coverage for Companion, voice, avatar assets and Creator Studio."""
+from fastapi.testclient import TestClient
+
+from app.config import settings
+from app.db import SessionLocal
+from app.main import app
+from app.models import Resource, UserIdentity
+from app.security import issue_principal_token
+
+
+def _other_principal_token(monkeypatch):
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    with SessionLocal() as db:
+        if db.get(UserIdentity, "stage4-other") is None:
+            db.add(UserIdentity(
+                id="stage4-other",
+                handle="stage4-other",
+                display_name="Stage 4 Other Principal",
+            ))
+            db.commit()
+    return issue_principal_token("stage4-other")
+
+
+def test_character_profile_versions_and_timeline_are_persistent():
+    with TestClient(app) as client:
+        created = client.post("/api/v1/character-studio/characters", json={
+            "name": "Mira",
+            "style": "anime",
+            "personality": "friendly_tutor",
+            "language": "en-IN",
+        })
+        assert created.status_code == 200
+        character_id = created.json()["id"]
+
+        updated = client.patch(
+            f"/api/v1/character-studio/characters/{character_id}",
+            json={"name": "Mira Two", "style": "cartoon"},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["version"] == 2
+        assert updated.json()["name"] == "Mira Two"
+
+        versions = client.get(
+            f"/api/v1/character-studio/characters/{character_id}/versions"
+        )
+        assert versions.status_code == 200
+        assert len(versions.json()) == 1
+
+        restored = client.post(
+            f"/api/v1/character-studio/characters/{character_id}/versions/restore/0",
+            json={},
+        )
+        assert restored.status_code == 200
+        assert restored.json()["name"] == "Mira"
+        assert restored.json()["style"] == "anime"
+        assert restored.json()["version"] == 3
+
+
+def test_character_profile_and_private_audio_assets_are_principal_scoped(monkeypatch):
+    token = _other_principal_token(monkeypatch)
+    with TestClient(app) as client:
+        character = client.post("/api/v1/character-studio/characters", json={
+            "name": "Private Character",
+        }).json()
+        audio_id = "12345678-1234-4234-8234-123456789abc"
+        with SessionLocal() as db:
+            db.add(Resource(
+                owner_id="local",
+                resource_type="character_asset",
+                title=audio_id,
+                payload={"asset_type": "audio", "character_id": character["id"]},
+            ))
+            db.commit()
+
+        headers = {"Authorization": f"Bearer {token}"}
+        assert client.get(
+            f"/api/v1/character-studio/characters/{character['id']}",
+            headers=headers,
+        ).status_code == 404
+        assert client.get(
+            f"/api/v1/character-studio/characters/{character['id']}/portrait.svg",
+            headers=headers,
+        ).status_code == 404
+        assert client.get(
+            f"/api/v1/character-studio/audio/{audio_id}.wav",
+            headers=headers,
+        ).status_code == 404
+
+
+def test_character_speech_api_reports_browser_fallback_without_fake_audio(monkeypatch):
+    from app.character_studio import service
+
+    monkeypatch.setattr(service, "synthesize_speech", lambda *_args, **_kwargs: {
+        "audio_id": None,
+        "audio_url": None,
+        "engine": "browser",
+        "duration_ms": 1200,
+        "visemes": [],
+        "alignment_mode": "estimated",
+        "warning": None,
+        "browser_speech_fallback": True,
+    })
+    with TestClient(app) as client:
+        character = client.post(
+            "/api/v1/character-studio/characters",
+            json={"name": "Voice Test"},
+        ).json()
+        response = client.post("/api/v1/character-studio/avatar/speak", json={
+            "character_id": character["id"],
+            "text": "Test the browser speech fallback.",
+        })
+        assert response.status_code == 200
+        assert response.json()["engine"] == "browser"
+        assert response.json()["browser_speech_fallback"] is True
+        assert response.json()["audio_url"] is None
+
+
+def test_instagram_publication_rejects_insecure_or_private_media_urls(monkeypatch):
+    import app.productivity as productivity
+
+    published = []
+    monkeypatch.setattr(
+        productivity,
+        "publish_instagram_image",
+        lambda _db, _caption, url: published.append(url) or {"media_id": "test-media"},
+    )
+    with TestClient(app) as client:
+        draft = client.post("/api/v1/productivity/creator/drafts", json={
+            "title": "Instagram image",
+            "platform": "Instagram",
+            "body": "A reviewed image caption for a technical project update.",
+        }).json()
+        client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/transition",
+            json={"state": "review"},
+        )
+        client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/transition",
+            json={"state": "ready", "notes": "Caption and image checked."},
+        )
+
+        insecure = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/publish-instagram",
+            json={"confirm_publish": True, "image_url": "http://images.example.com/post.jpg"},
+        )
+        private_host = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/publish-instagram",
+            json={"confirm_publish": True, "image_url": "https://127.0.0.1/post.jpg"},
+        )
+        assert insecure.status_code == 422
+        assert private_host.status_code == 422
+        assert published == []
+
+        valid = client.post(
+            f"/api/v1/productivity/creator/drafts/{draft['id']}/publish-instagram",
+            json={"confirm_publish": True, "image_url": "https://cdn.example.com/post.jpg"},
+        )
+        assert valid.status_code == 200
+        assert published == ["https://cdn.example.com/post.jpg"]
