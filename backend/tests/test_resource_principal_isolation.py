@@ -11,6 +11,10 @@ def test_owned_resources_are_isolated_and_new_rows_get_owner():
         db.add_all([
             UserIdentity(id="alpha", handle="alpha", display_name="Alpha"),
             UserIdentity(id="beta", handle="beta", display_name="Beta"),
+        ])
+        db.commit()
+    with SessionLocal() as db:
+        db.add_all([
             Resource(owner_id="alpha", resource_type="career_profile", title="Alpha profile", payload={}),
             Resource(owner_id="beta", resource_type="career_profile", title="Beta profile", payload={}),
             Resource(owner_id=None, resource_type="course", title="Shared course", payload={}),
@@ -45,6 +49,10 @@ def test_session_get_cannot_reuse_another_principals_identity_map_entry():
         db.add_all([
             UserIdentity(id="cache-alpha", handle="cache-alpha", display_name="Alpha"),
             UserIdentity(id="cache-beta", handle="cache-beta", display_name="Beta"),
+        ])
+        db.commit()
+    with SessionLocal() as db:
+        db.add_all([
             Resource(owner_id="cache-alpha", resource_type="private_note", title="Alpha secret", payload={}),
             Resource(owner_id="cache-beta", resource_type="private_note", title="Beta secret", payload={}),
         ])
