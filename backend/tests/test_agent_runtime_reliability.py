@@ -86,7 +86,11 @@ def test_agent_plan_recovery_refuses_a_live_execution_lease():
         with SessionLocal() as db:
             row = db.get(Resource, plan["id"])
             row.status = "running"
-            row.payload = {**row.payload, "execution_started_at": datetime.now(timezone.utc).isoformat()}
+            row.payload = {
+                **row.payload,
+                "execution_started_at": (datetime.now(timezone.utc) - timedelta(minutes=6)).isoformat(),
+                "execution_heartbeat_at": datetime.now(timezone.utc).isoformat(),
+            }
             db.commit()
         response = client.post(f"/api/v1/agents/plans/{plan['id']}/recover", json={"confirm": True})
         assert response.status_code == 409
