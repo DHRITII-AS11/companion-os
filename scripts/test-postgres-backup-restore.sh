@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Destructive integration test: uses uniquely named disposable databases only.
 set -euo pipefail
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 : "${PGHOST:?Set PGHOST}"
 : "${PGPORT:=5432}"
@@ -27,7 +28,7 @@ PGDATABASE="$source_db" psql --no-password -v ON_ERROR_STOP=1 -c \
   "CREATE TABLE backup_roundtrip (id integer PRIMARY KEY, payload text NOT NULL); INSERT INTO backup_roundtrip VALUES (7, 'verified restore payload');"
 
 backup="$tmp_dir/roundtrip.dump"
-PGDATABASE="$source_db" BACKUP_FILE="$backup" bash scripts/backup-postgres.sh
+PGDATABASE="$source_db" BACKUP_FILE="$backup" bash "$SCRIPT_DIR/backup-postgres.sh"
 test -s "$backup" && test -s "$backup.sha256"
 [[ "$(stat -c '%a' "$backup")" == "600" ]]
 [[ "$(stat -c '%a' "$backup.sha256")" == "600" ]]
@@ -39,7 +40,7 @@ if PGDATABASE="$source_db" BACKUP_FILE="$backup" bash scripts/backup-postgres.sh
 fi
 
 # A restore must name the exact target database as explicit confirmation.
-if PGDATABASE="$restore_db" BACKUP_FILE="$backup" CONFIRM_RESTORE=YES bash scripts/restore-postgres.sh; then
+if PGDATABASE="$restore_db" BACKUP_FILE="$backup" CONFIRM_RESTORE=YES bash "$SCRIPT_DIR/restore-postgres.sh"; then
   echo "Expected weak restore confirmation to fail" >&2
   exit 1
 fi
