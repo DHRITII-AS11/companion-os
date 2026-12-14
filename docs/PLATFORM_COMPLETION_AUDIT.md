@@ -57,7 +57,7 @@ At commit `2933d16f321458fed09ca9d815f8a6efc8bce56c`:
 
 - [ ] Audit ownership and cross-principal isolation for every private domain record, not only Daily OS. The product specification remains single-user; no public SaaS/RBAC claim is made.
 - [ ] Add end-to-end browser tests for the critical journeys above and accessibility smoke tests.
-- [ ] Add deterministic dependency locking and reproducible frontend/backend build instructions.
+- [x] Pin all frontend direct dependencies exactly to the committed npm lockfile and expose consistent Playwright scripts; retain the exact-version backend requirements lock and clean-environment CI installation. Backend artifact hashes remain a future supply-chain hardening item.
 - [ ] Reconcile README, API reference, architecture, implementation tracker and operations guide with the actual code and latest CI.
 - [ ] Preserve database migration upgrade/downgrade tests and document supported PostgreSQL versions.
 - [ ] Complete external security assessment, production backup/restore drill, monitoring/alerting and provider verification in the actual deployment environment.
