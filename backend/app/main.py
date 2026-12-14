@@ -622,26 +622,57 @@ def razorpay_verify(body:RazorpayVerifyRequest,db:Session=Depends(get_db),_=Depe
     return {"verified":True,"status":"paid","idempotent":False}
 
 @app.post("/api/v1/payments/razorpay/{order_id}/refunds")
-def razorpay_refund(order_id:str,body:RazorpayRefundRequest,db:Session=Depends(get_db),_=Depends(require_local_access)):
+def razorpay_refund(order_id: str, body: RazorpayRefundRequest, db: Session = Depends(get_db),
+                    principal=Depends(require_local_access)):
     if not body.confirm_refund:
-        raise HTTPException(400,"Explicit confirmation is required before issuing a refund.")
-    rows=db.scalars(select(Resource).where(Resource.resource_type=="payment")).all()
-    row=next((item for item in rows if item.payload.get("order_id")==order_id),None)
-    if not row: raise HTTPException(404,"Payment order not found.")
-    if row.payload.get("payment_status") not in {"paid","partially_refunded"} or not row.payload.get("payment_id"):
-        raise HTTPException(409,"Only captured payments can be refunded.")
-    total=int(row.payload.get("amount",0)); refunded=int(row.payload.get("refunded_amount",0)); remaining=total-refunded
-    amount=body.amount_inr*100 if body.amount_inr is not None else remaining
-    if amount<1 or amount>remaining:
-        raise HTTPException(400,"Refund amount exceeds the remaining captured amount.")
-    result=create_razorpay_refund(row.payload["payment_id"],amount)
-    if result.get("amount") != amount or result.get("payment_id") != row.payload["payment_id"]:
-        raise HTTPException(502,"Razorpay refund response does not match the requested payment and amount.")
-    refunds=list(row.payload.get("refunds",[]))
-    refunds.append({"refund_id":result["id"],"amount":result["amount"],"status":result["status"],"created_at":utc_iso()})
-    row.payload={**row.payload,"refunds":refunds,"last_refund_id":result["id"]}
-    db.commit()
-    return result
+        raise HTTPException(400, "Explicit confirmation is required before issuing a refund.")
+    from app.payments import (
+        reserve_refund_request, complete_refund_request,
+        mark_refund_request_unknown, mark_refund_request_failed,
+    )
+    refund_request, payment_row, idempotent = reserve_refund_request(
+        db,
+        owner_id=principal["user_id"],
+        order_id=order_id,
+        idempotency_key=body.idempotency_key,
+        amount_inr=body.amount_inr,
+    )
+    if idempotent:
+        if refund_request.status == "failed":
+            raise HTTPException(409, "This idempotency key refers to a failed refund. Use a new key after reviewing the failure.")
+        return {
+            "id": refund_request.provider_refund_id,
+            "payment_id": refund_request.payment_id,
+            "amount": refund_request.amount_minor,
+            "status": refund_request.provider_status or refund_request.status,
+            "request_id": refund_request.id,
+            "idempotent": True,
+            "reconciliation_required": refund_request.status in {"requested", "unknown", "review_required"},
+        }
+
+    try:
+        result = create_razorpay_refund(
+            refund_request.payment_id,
+            refund_request.amount_minor,
+            refund_request.idempotency_key,
+        )
+    except HTTPException as exc:
+        # A missing credential or local validation failure is definitive. A 502
+        # may mean the provider accepted the refund but the response was lost;
+        # keep the reservation until a signed webhook/manual reconciliation.
+        if exc.status_code in {422, 503}:
+            mark_refund_request_failed(db, refund_request.id, provider_status=f"http_{exc.status_code}")
+        else:
+            mark_refund_request_unknown(db, refund_request.id, provider_status=f"http_{exc.status_code}")
+        raise
+
+    completed = complete_refund_request(db, refund_request.id, result)
+    return {
+        **result,
+        "request_id": completed.id,
+        "idempotent": False,
+        "reconciliation_required": completed.status in {"requested", "unknown", "review_required"},
+    }
 
 @app.post("/api/v1/payments/razorpay/webhook")
 async def razorpay_webhook(request:Request,db:Session=Depends(get_db)):
