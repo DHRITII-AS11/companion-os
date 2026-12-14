@@ -48,6 +48,13 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
             "browser_poll_secret": poll_secret,
         })
         assert started.status_code == 202, started.text
+        unknown = client.post("/api/v1/identity/recovery", json={
+            "companion_id": "COS-UNKNOWN0000",
+            "browser_public_key": browser_public_b64,
+            "browser_poll_secret": "A" * 43,
+        })
+        assert unknown.status_code == started.status_code
+        assert unknown.json() == started.json()
         pending = client.get("/api/v1/identity/recovery/pending", headers=headers)
         assert pending.status_code == 200, pending.text
         challenge = pending.json()["challenges"][0]
