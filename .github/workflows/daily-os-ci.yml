@@ -100,7 +100,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-          printf 'localhost:5432:*:companion:companion\\n' > "$RUNNER_TEMP/companion-pgpass"
+          printf 'localhost:5432:*:companion:companion\n' > "$RUNNER_TEMP/companion-pgpass"
           chmod 600 "$RUNNER_TEMP/companion-pgpass"
           export PGPASSFILE="$RUNNER_TEMP/companion-pgpass"
           bash ../scripts/test-postgres-backup-restore.sh
