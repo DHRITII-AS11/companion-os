@@ -1,7 +1,7 @@
 name: Feature request
 description: Propose a user-centered improvement to Companion OS.
 title: "[Feature]: "
-labels: ["enhancement", "triage"]
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
