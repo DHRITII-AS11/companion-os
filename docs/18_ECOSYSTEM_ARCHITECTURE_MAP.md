@@ -44,9 +44,9 @@ P0 comprises COS-01 through COS-05 and COS-18. A P0 ecosystem is complete only w
 | Priority | Ecosystems | State |
 |---|---|---|
 | P0 | COS-01, COS-02, COS-03, COS-04, COS-05, COS-18 | IN PROGRESS — mapped; acceptance gates remain open |
-| P1 | COS-06, COS-07, COS-10, COS-13, COS-17 | NOT STARTED — mapped to existing owners |
-| P2 | COS-08, COS-09, COS-11, COS-12, COS-14 | NOT STARTED — mapped/deferred where scope is absent |
-| P3 | COS-15, COS-16 | NOT STARTED — mapped/deferred where scope is absent |
+| P1 | COS-06, COS-07, COS-10, COS-13, COS-17 | IMPLEMENTED-LOCAL BASELINE — acceptance and external provider verification remain open |
+| P2 | COS-08, COS-09, COS-11, COS-12, COS-14 | PARTIAL / RUNTIME-GATED — local workflow foundations exist; media runtime verification is external; COS-14 is deferred by current single-user product scope |
+| P3 | COS-15, COS-16 | PARTIAL — COS-15 local ledger/invoice foundations exist with Razorpay test-mode verification open; COS-16 marketplace is deferred pending an approved product and trust model |
 
 ## Implementation order
 
@@ -54,3 +54,29 @@ P0 comprises COS-01 through COS-05 and COS-18. A P0 ecosystem is complete only w
 2. Complete P0 Companion, Intelligence, Memory and Academy end-to-end journeys.
 3. Close P0 administration/operations release gates.
 4. Advance to P1, then P2, then P3. Do not mark a priority complete based on a document, endpoint count or isolated unit tests alone.
+
+
+## P1–P3 scope and completion boundary (December 2026)
+
+### P1 — local implementation and remaining acceptance
+
+- COS-06 Academic Game Arena has the track catalogue, hidden-test challenge submission, Docker-gated execution, interviews, daily challenge, mentor and evidence integration. Completion still requires the complete learner loop and target-machine sandbox/browser acceptance.
+- COS-07 Creator Studio has editable/versioned drafts, review/ready gates and credential-gated LinkedIn, YouTube and Instagram publishing. External publishing now reserves a draft atomically before the provider call; ambiguous provider failures lock the draft in `outcome_unknown` until an explicit reconciliation action, preventing blind duplicate posts. Provider account approval and live publish/reconcile checks remain external.
+- COS-10 Productivity has owner-scoped workspaces/tasks and persistent in-app notifications. Notification idempotency keys are now owner-namespaced; cross-principal regression coverage verifies that two principals may use the same client key without colliding or reading each other's notifications. Distributed scheduler/restart semantics remain unclaimed.
+- COS-13 Knowledge & Research has document ingestion, bounded OCR, chunk provenance, hybrid retrieval, source-grounded responses, quiz history and document-derived learning paths. Source quality, adversarial ingestion and retrieval evaluation still require acceptance.
+- COS-17 Notifications & Integrations has in-app notification workflows, OAuth adapters and Razorpay webhook foundations. Live provider credentials, OAuth app approvals and multi-instance delivery tests remain external gates. Push/email/SMS are not claimed.
+
+### P2 — local foundation versus external media runtime and product scope
+
+- COS-08 Video & Reels Studio has media/render workflow foundations, but it is not a complete nonlinear editor or a target-machine-validated export pipeline. Blender/FFmpeg/TTS/MFA execution, subtitle/audio sync, render recovery and visual QA are explicit external gates.
+- COS-09 3D & Creative Studio has character profiles, timelines, render jobs and a Three.js procedural fallback. Final authored assets, rig/morph-target validation, Blender export and phoneme-aligned lip sync are not represented as complete.
+- COS-11 Learn & Earn has career/portfolio and business workflow foundations. No guaranteed earning outcomes are implied; a verified skill-to-portfolio-to-opportunity journey still needs acceptance.
+- COS-12 Developer Studio has workspace/project, artifact, engineering sandbox and GitHub publishing foundations. Full multi-file project lifecycle, provenance, partial publish recovery and browser preview isolation remain acceptance gates.
+- COS-14 Social & Community is intentionally deferred. The product spec defines a personal single-user growth environment and excludes real-time multi-user collaboration. Do not build public feeds, messaging, follows, groups or community moderation until a separate product decision approves identity, privacy, moderation, abuse handling and operational scope.
+
+### P3 — finance boundary and marketplace deferral
+
+- COS-15 Finance & Business has an owner-scoped integer-minor-unit ledger, invoice state machine, usage quotas, subscription records and signed Razorpay webhook/refund foundations. It is an internal management ledger, not statutory accounting/tax software. Razorpay test-mode reconciliation remains an external gate.
+- COS-16 Marketplace is intentionally deferred. There is no approved buyer/seller model, listing lifecycle, entitlement model, fee/refund/dispute policy, fraud controls, moderation or marketplace-specific data model. Building checkout/listing placeholders would not constitute a safe marketplace.
+
+**Completion rule:** These descriptions distinguish shipped local code from acceptance and external dependencies. P1, P2 and P3 must not be reported as fully complete until the relevant end-to-end tests and external runtime/provider gates are evidenced. Scope-deferred ecosystems are not implementation failures; they require explicit product approval before work begins.
