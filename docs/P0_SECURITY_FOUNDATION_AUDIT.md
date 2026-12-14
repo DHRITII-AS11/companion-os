@@ -74,3 +74,8 @@ Do not report P0 complete until all blockers are closed with repeatable evidence
 ## Media-worker recovery hardening
 
 A startup recovery path previously marked every running media job failed, which could interrupt a render still active on another application instance during a rolling deployment. Recovery now requires a valid persisted `started_at` older than six hours; recent jobs and legacy jobs without a valid timestamp are left untouched for manual inspection. Regression coverage now checks stale jobs are recovered per principal while a recent active job remains running. The in-app notification scheduler independently uses conditional database claims, with stale-worker concurrency coverage in `backend/tests/test_phases_11_14.py`.
+
+
+## Platform account administration
+
+The master-credential boundary now exposes non-secret principal inventory (`GET /api/v1/auth/principals`) and principal activation/deactivation (`PATCH /api/v1/auth/principals/{handle}/status`). Status transitions increment `token_version`, invalidating previously issued sessions; the reserved `local` identity cannot be disabled through this endpoint. Both routes require a strong master API token distinct from the principal signing secret and are explicitly classified by the API route-auth coverage test. Account lifecycle regression coverage verifies listing, deactivation, token rejection, reactivation and protection of the reserved identity. Reviewer authorization remains a separate explicit `ACADEMY_REVIEWER_IDS` allowlist and still requires operational rotation controls.
