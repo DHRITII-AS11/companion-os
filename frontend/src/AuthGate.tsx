@@ -45,7 +45,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [recoveryPrivateKey,setRecoveryPrivateKey]=useState<CryptoKey|null>(null);
   const [recoveryPollSecret,setRecoveryPollSecret]=useState<string>("");
   const [resetToken,setResetToken]=useState("");
-  const [recovery,setRecovery]=useState<{challenge_id?:string;signature_payload?:string;message?:string}|null>(null);
+  const [recovery,setRecovery]=useState<{message?:string;expiresAt:number}|null>(null);
   const [devices,setDevices]=useState<Device[]>([]);
   const [history,setHistory]=useState<any[]>([]);
   const [showSecurity,setShowSecurity]=useState(false);
@@ -83,24 +83,25 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const pollSecret=btoa(String.fromCharCode(...pollSecretBytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
         const result=await request<any>("/api/v1/identity/recovery","POST",{companion_id:companionId.trim(),browser_public_key:publicKeyB64,browser_poll_secret:pollSecret});
         setRecoveryPrivateKey(keyPair.privateKey);setRecoveryPollSecret(pollSecret);setResetToken("");
-        setRecovery({challenge_id:result.challenge_id,signature_payload:result.signature_payload,message:"Waiting for approval on your trusted Android device."});
+        setRecovery({message:result.message,expiresAt:Date.now()+(result.expires_in??180)*1000});
         setNotice("Recovery request created. Keep this browser tab open while your trusted device approves it.");
       }
     }catch(err){setError(err instanceof Error?err.message:"Request failed");}finally{setBusy(false);}
   }
   useEffect(()=>{
-    if(!recovery?.challenge_id||!recoveryPrivateKey||resetToken)return;
+    if(!recovery||!recoveryPrivateKey||resetToken)return;
     let active=true;
     const poll=async()=>{try{
-      const result=await request<{algorithm:string;ciphertext:string}>("/api/v1/identity/recovery/"+encodeURIComponent(recovery.challenge_id!)+"/result","POST",{browser_poll_secret:recoveryPollSecret});
+      const result=await request<{algorithm:string;ciphertext:string}>("/api/v1/identity/recovery/result","POST",{browser_poll_secret:recoveryPollSecret});
       if(!active)return;
       const cipher=Uint8Array.from(atob(result.ciphertext),c=>c.charCodeAt(0));
       const plain=await crypto.subtle.decrypt({name:"RSA-OAEP",label:new TextEncoder().encode("companion-os-password-reset-v1")},recoveryPrivateKey,cipher);
       if(active){setResetToken(new TextDecoder().decode(plain));setNotice("Trusted device approved. Choose a new password to finish recovery.");}
     }catch{/* Pending or expired challenge: the UI remains safe and can be restarted. */}};
     const timer=window.setInterval(()=>void poll(),1800);void poll();
-    return()=>{active=false;window.clearInterval(timer);};
-  },[recovery?.challenge_id,recoveryPrivateKey,recoveryPollSecret,resetToken]);
+    const expiry=window.setTimeout(()=>{if(active&&!resetToken){setRecovery(null);setRecoveryPrivateKey(null);setRecoveryPollSecret("");setNotice("The recovery request window expired. If the account is eligible, try again.");}},Math.max(0,recovery.expiresAt-Date.now()));
+    return()=>{active=false;window.clearInterval(timer);window.clearTimeout(expiry);};
+  },[recovery?.expiresAt,recoveryPrivateKey,recoveryPollSecret,resetToken]);
   async function finishPasswordReset(){
     if(newPassword.length<12){setError("Use a password with at least 12 characters.");return;}
     setBusy(true);setError("");
@@ -128,7 +129,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   <form className="auth-form" onSubmit={submit}>{mode==="signup"&&<><div className="auth-field"><label htmlFor="auth-name">Full name</label><input id="auth-name" autoComplete="name" required maxLength={120} value={name} onChange={e=>setName(e.target.value)} placeholder="Your name"/></div><div className="auth-field"><label htmlFor="auth-phone">Phone number</label><input id="auth-phone" autoComplete="tel" required minLength={7} maxLength={24} value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+91…"/></div></>}
   {(mode==="login"||mode==="recover")&&<div className="auth-field"><label htmlFor="auth-id">Companion ID</label><input id="auth-id" autoComplete="username" required value={companionId} onChange={e=>setCompanionId(e.target.value)} placeholder="COS-XXXXXXXXXXXX"/></div>}
   {mode!=="recover"&&<div className="auth-field"><label htmlFor="auth-password">Password</label><input id="auth-password" type="password" autoComplete={mode==="login"?"current-password":"new-password"} required minLength={mode==="signup"?12:1} maxLength={256} value={password} onChange={e=>setPassword(e.target.value)} placeholder={mode==="signup"?"At least 12 characters":"Your password"}/></div>}
-  {error&&<div className="auth-error" role="alert">{error}</div>}{notice&&<div className="auth-success" role="status">{notice}</div>}{recovery?.challenge_id&&<div className="auth-note">Recovery request: <strong>{recovery.challenge_id}</strong><br/>{resetToken?"Approval received securely in this browser.":"Waiting for trusted-device approval. Keep this tab open."}</div>}
+  {error&&<div className="auth-error" role="alert">{error}</div>}{notice&&<div className="auth-success" role="status">{notice}</div>}{recovery&&<div className="auth-note">Trusted-device recovery request submitted.<br/>{resetToken?"Approval received securely in this browser.":"If the account is eligible, keep this tab open while a trusted device reviews the request."}</div>}
   {mode==="recover"&&resetToken&&<div className="auth-field"><label htmlFor="auth-new-password">New password</label><input id="auth-new-password" type="password" autoComplete="new-password" minLength={12} maxLength={256} required value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="At least 12 characters"/><button type="button" className="auth-submit" disabled={busy||newPassword.length<12} onClick={finishPasswordReset}>Set new password →</button></div>}
   <button className="auth-submit" disabled={busy}>{busy?"Please wait…":mode==="login"?"Sign in securely →":mode==="signup"?"Create my account →":"Request trusted-device recovery →"}</button></form>
   <div className="auth-foot">{mode==="login"?<>Forgot password? <button className="auth-link" onClick={()=>{setMode("recover");setError("");setNotice("");}}>Recover with trusted device</button></>:<button className="auth-link" onClick={()=>{setMode("login");setError("");setNotice("");}}>Back to sign in</button>}<br/>Phone numbers are not treated as verified identity proof. Passwords are never stored in this browser.</div></main></div>;
