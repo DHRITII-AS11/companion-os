@@ -84,6 +84,14 @@ jobs:
           DATABASE_URL: sqlite:///./ci_test.db
           SCHEDULER_ENABLED: "false"
         run: python -m pytest -q -rs tests/test_daily_os_migrations.py tests/test_schema_drift.py
+      - name: Run nullable ownership audit (SQLite)
+        env:
+          DATABASE_URL: sqlite:///./ci_test.db
+          SCHEDULER_ENABLED: "false"
+        run: |
+          python -m pytest -q -rs tests/test_nullable_ownership.py tests/test_schema_migrations.py
+          alembic upgrade head
+          python scripts/check_nullable_ownership.py
       - name: Run PostgreSQL migration and schema-drift integration suite
         env:
           DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
@@ -94,6 +102,7 @@ jobs:
           python -c "from sqlalchemy import create_engine; e=create_engine('$DATABASE_URL'); c=e.connect(); c.exec_driver_sql('DROP SCHEMA public CASCADE'); c.exec_driver_sql('CREATE SCHEMA public'); c.commit(); c.close(); e.dispose()"
           alembic upgrade head
           python scripts/check_schema_drift.py
+          python scripts/check_nullable_ownership.py
       - name: Run real PostgreSQL transaction concurrency tests
         env:
           DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
