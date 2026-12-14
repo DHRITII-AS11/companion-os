@@ -1,5 +1,6 @@
 """Regression coverage for browser-bound trusted-device password recovery."""
 import base64
+from datetime import date
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
@@ -158,7 +159,7 @@ def test_identity_login_rate_limit_is_enforced_before_account_lookup(monkeypatch
 
 @pytest.mark.parametrize("password", ["abcde", "123456789012345"])
 def test_identity_password_policy_accepts_five_to_fifteen_characters(password):
-    RegisterBody(name="Test User", phone_number="+911234567890", password=password)
+    RegisterBody(name="Test User", phone_number="+911234567890", date_of_birth=date(1995, 5, 17), password=password)
     LoginBody(companion_id="COS-ABCDEF123456", password=password)
     ResetBody(reset_token="R" * 40, new_password=password)
     encoded = password_hash(password)
@@ -173,3 +174,83 @@ def test_identity_password_policy_rejects_outside_five_to_fifteen_characters(pas
         LoginBody(companion_id="COS-ABCDEF123456", password=password)
     with pytest.raises(ValidationError):
         ResetBody(reset_token="R" * 40, new_password=password)
+
+
+def test_emergency_access_code_manual_review_and_private_browser_handoff(monkeypatch):
+    from app import trusted_device_routes
+    from app.models import EmergencyRecoveryCase
+    import secrets
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "T" * 48)
+    monkeypatch.setattr(settings, "recovery_admin_token", "R" * 48)
+    owner_id = "emergency-recovery-owner"
+    emergency_code = "EAC-" + secrets.token_urlsafe(24)
+    with SessionLocal() as db:
+        db.add(UserIdentity(id=owner_id, handle="cos-emergency123", display_name="Emergency Owner"))
+        db.flush()
+        db.add(AccountCredential(
+            owner_id=owner_id, password_hash=password_hash("OldPass1"),
+            phone_number="+911234567890", phone_verified=False,
+            date_of_birth_hash="a" * 64,
+            emergency_access_code_hash=trusted_device_routes.digest(emergency_code),
+        ))
+        db.commit()
+
+    browser_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_der = browser_key.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    poll_secret = secrets.token_urlsafe(32)
+    with TestClient(app) as client:
+        started = client.post("/api/v1/identity/emergency-recovery", json={
+            "companion_id": "COS-EMERGENCY123",
+            "emergency_access_code": emergency_code,
+            "statement": "I lost my password and trusted phone. I can verify account ownership through my previous workspace history.",
+            "browser_public_key": base64.b64encode(public_der).decode(),
+            "browser_poll_secret": poll_secret,
+        })
+        assert started.status_code == 202, started.text
+
+        headers = {"X-Recovery-Admin-Token": "R" * 48, "X-Recovery-Reviewer": "security-reviewer"}
+        queue = client.get("/api/v1/identity/emergency-recovery/reviewer/cases", headers=headers)
+        assert queue.status_code == 200, queue.text
+        case = next(item for item in queue.json()["cases"] if item["companion_id"] == "COS-EMERGENCY123")
+        assert case["emergency_code_verified"] is True
+        assert "date_of_birth" not in str(queue.json()).lower()
+        assert "emergency_access_code" not in str(queue.json()).lower()
+
+        decision = client.post("/api/v1/identity/emergency-recovery/reviewer/decision", headers=headers, json={
+            "case_id": case["case_id"], "decision": "approve",
+            "note": "Ownership evidence reviewed and independently verified.",
+        })
+        assert decision.status_code == 200, decision.text
+
+        delivered = client.post("/api/v1/identity/emergency-recovery/result", json={
+            "browser_poll_secret": poll_secret,
+        })
+        assert delivered.status_code == 200, delivered.text
+        raw_token = browser_key.decrypt(
+            base64.b64decode(delivered.json()["ciphertext"]),
+            padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),
+                         algorithm=hashes.SHA256(),
+                         label=b"companion-os-password-reset-v1"),
+        ).decode()
+        reset = client.post("/api/v1/identity/password/reset", json={
+            "reset_token": raw_token, "new_password": "NewPass2",
+        })
+        assert reset.status_code == 200, reset.text
+
+        replay = client.post("/api/v1/identity/emergency-recovery/result", json={
+            "browser_poll_secret": poll_secret,
+        })
+        assert replay.status_code == 404
+
+
+def test_emergency_recovery_reviewer_requires_dedicated_secret(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "recovery_admin_token", "R" * 48)
+    with TestClient(app) as client:
+        response = client.get("/api/v1/identity/emergency-recovery/reviewer/cases")
+    assert response.status_code == 403
