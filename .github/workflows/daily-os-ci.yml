@@ -53,6 +53,18 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact tested revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA" || {
+            echo "::error::Checked out $ACTUAL_SHA but expected exact source head $EXPECTED_SHA"
+            exit 1
+          }
+          echo "Verified exact source revision: $ACTUAL_SHA"
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
@@ -102,6 +114,18 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact tested revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA" || {
+            echo "::error::Checked out $ACTUAL_SHA but expected exact source head $EXPECTED_SHA"
+            exit 1
+          }
+          echo "Verified exact source revision: $ACTUAL_SHA"
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
