@@ -1,6 +1,6 @@
 # Companion OS — Operator Setup and External Prerequisites
 
-This document lists the runtime dependencies and credentials that are intentionally not bundled in the source archive. The application keeps core dependencies in `backend/requirements.txt` and optional feature dependencies in separate files.
+This document lists the runtime dependencies and credentials that are intentionally not bundled in the source archive. The application keeps a human-maintained range-based source manifest in `backend/requirements.txt`, an exact-version CI/development lock in `backend/requirements-lock.txt`, and optional feature dependencies in separate files.
 
 ## 1. Backend installation
 
@@ -9,7 +9,7 @@ cd backend
 python -m venv .venv
 # Activate the environment, then:
 pip install -r requirements-lock.txt
-# Use requirements.txt only when the generated lock is not present.
+# CI installs this exact lock; requirements-dev.txt is a range-based convenience manifest for source-only setups.
 ```
 
 Optional feature groups:
@@ -50,7 +50,7 @@ npm run build
 npm run dev
 ```
 
-Set `VITE_API_BASE_URL` to the backend URL. The committed `package-lock.json` is authoritative; use `npm ci` rather than floating dependency resolution. The application uses React, Vite, TypeScript, Three.js, Monaco Editor and Mermaid.
+Set `VITE_API_BASE_URL` to the backend URL. Production builds require this variable to be an absolute HTTPS API origin; missing or non-HTTPS configuration fails visibly rather than falling back to localhost. The committed `package-lock.json` and exact versions in `package.json` are authoritative; use `npm ci` rather than floating dependency resolution. Run browser checks with `npm run test:e2e`. The application uses React, Vite, TypeScript, Three.js, Monaco Editor and Mermaid.
 
 ## 4. Docker code sandbox
 
