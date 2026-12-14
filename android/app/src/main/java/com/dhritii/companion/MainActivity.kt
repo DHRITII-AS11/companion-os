@@ -27,7 +27,7 @@ import android.util.Base64
  *
  * The account password is exchanged only with the configured HTTPS Companion API.
  * The device private key never leaves Android Keystore; every pairing/recovery
- * signature is gated by a fresh system biometric/device-credential prompt.
+ * signature is gated by a per-operation strong-biometric CryptoObject prompt.
  */
 class MainActivity : FragmentActivity() {
     private val keyStore by lazy { TrustedDeviceKeyStore() }
