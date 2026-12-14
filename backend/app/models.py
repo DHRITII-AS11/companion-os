@@ -1,6 +1,6 @@
 """Persistent resources, conversations, memories and workflow execution records."""
 from datetime import datetime, timezone
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, JSON, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base, SHARED_RESOURCE_TYPES
 
@@ -96,16 +96,16 @@ class PaymentRefundRequest(Base):
         Index("ix_payment_refund_owner_payment_status", "owner_id", "payment_resource_id", "status"),
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT"), nullable=False, index=True)
-    payment_resource_id: Mapped[int] = mapped_column(ForeignKey("resources.id", ondelete="RESTRICT"), nullable=False, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="RESTRICT", name="fk_payment_refund_owner_identity"), nullable=False, index=True)
+    payment_resource_id: Mapped[int] = mapped_column(ForeignKey("resources.id", ondelete="RESTRICT", name="fk_payment_refund_resource"), nullable=False, index=True)
     payment_id: Mapped[str] = mapped_column(String(128), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
     amount_minor: Mapped[int] = mapped_column(Integer, nullable=False)
-    status: Mapped[str] = mapped_column(String(24), default="requested", nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="requested", server_default="requested", nullable=False)
     provider_refund_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     provider_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, server_default=func.now(), nullable=False)
 
 
 class UserIdentity(Base):
