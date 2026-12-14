@@ -393,6 +393,9 @@ def reset_password(body:ResetBody,db:Session=Depends(get_db)):
         db.rollback()
         raise HTTPException(404,"Account credential not found")
     credential.password_hash=password_hash(body.new_password)
+    # Rotate the Emergency Access Code after every successful password reset.
+    new_emergency_code = "EAC-" + secrets.token_urlsafe(24)
+    credential.emergency_access_code_hash = digest(new_emergency_code)
     identity.token_version+=1
     # A successful reset invalidates any other outstanding reset grants for
     # this account, not only the grant used in this request.
@@ -402,7 +405,7 @@ def reset_password(body:ResetBody,db:Session=Depends(get_db)):
         PasswordResetGrant.consumed_at.is_(None),
     ).values(consumed_at=now()).execution_options(synchronize_session=False))
     db.commit()
-    return {"password_reset":True,"sessions_revoked":True}
+    return {"password_reset":True,"sessions_revoked":True,"emergency_access_code":new_emergency_code}
 
 
 class RecoveryResultBody(BaseModel):
