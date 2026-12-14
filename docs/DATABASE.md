@@ -63,3 +63,26 @@ TEST_POSTGRES_CONCURRENCY_DATABASE_URL='postgresql+psycopg://USER:PASSWORD@HOST:
 ```
 
 The dedicated CI step runs this suite against PostgreSQL 16 after applying the current Alembic head. The tests create uniquely named temporary tables and drop them afterward. They validate PostgreSQL transaction semantics; they do not substitute for the separate payment/refund and notification-specific concurrency acceptance tests.
+
+
+## Nullable ownership audit (DB-05)
+
+`resources.owner_id` remains nullable only because platform-shared records exist. The reviewed shared resource allowlist is:
+
+- `course`, `lesson`, `feed_item`, `challenge`
+- `intel_item`, `integration`, `knowledge_document`
+
+Every other resource type must have an owner. Alembic revision `0014_nullable_resource_owner_guard` backfills legacy ownerless private resource rows to the reserved `local` principal and adds database constraint `ck_resources_null_owner_shared_type`. The constraint rejects any new ownerless row outside the allowlist, including writes that bypass the ORM.
+
+The only other nullable `owner_id` is `security_audit_events.owner_id`. It intentionally uses `ON DELETE SET NULL` so minimal security metadata survives principal deletion and can represent unauthenticated requests; it contains no request bodies, tokens or passwords.
+
+Run the audit after migrations:
+
+```bash
+cd backend
+alembic upgrade head
+python scripts/check_nullable_ownership.py
+python -m pytest -q tests/test_nullable_ownership.py tests/test_schema_migrations.py
+```
+
+CI runs the audit against SQLite and PostgreSQL. Any unreviewed nullable owner column, unapproved ownerless resource type, missing database check constraint or incorrect security-audit foreign-key action fails the gate.
