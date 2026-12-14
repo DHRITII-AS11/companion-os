@@ -210,6 +210,27 @@ class AccountCredential(Base):
     password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
     phone_number: Mapped[str] = mapped_column(String(24), nullable=False)
     phone_verified: Mapped[bool] = mapped_column(default=False, nullable=False)
+    date_of_birth_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    emergency_access_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    recovery_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+class EmergencyRecoveryCase(Base):
+    """Auditable manual ownership-review case; never stores DOB or raw recovery secrets."""
+    __tablename__ = "emergency_recovery_cases"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="CASCADE"), nullable=False, index=True)
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    emergency_code_verified: Mapped[bool] = mapped_column(default=False, nullable=False)
+    browser_public_key: Mapped[str] = mapped_column(Text, nullable=False)
+    browser_poll_secret_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    encrypted_reset_authorization: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    handoff_delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewer_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
 class TrustedDevice(Base):

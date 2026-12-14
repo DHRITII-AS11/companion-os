@@ -3,7 +3,9 @@ package com.dhritii.companion
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.security.keystore.KeyInfo
 import android.util.Base64
+import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.Signature
@@ -20,19 +22,26 @@ class TrustedDeviceKeyStore(private val alias: String = DEFAULT_ALIAS) {
                 .setDigests(KeyProperties.DIGEST_SHA256)
                 .setUserAuthenticationRequired(true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                spec.setUserAuthenticationParameters(
-                    30,
-                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
-                )
+                // A per-operation CryptoObject signature requires BIOMETRIC_STRONG.
+                // DEVICE_CREDENTIAL cannot be combined with a CryptoObject prompt.
+                spec.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
             } else {
                 // API 28–29 support the validity-window API but not the newer auth-type API.
                 @Suppress("DEPRECATION")
-                spec.setUserAuthenticationValidityDurationSeconds(30)
+                spec.setUserAuthenticationValidityDurationSeconds(0)
             }
             generator.initialize(spec.build())
             generator.generateKeyPair()
         }
         val certificate = store.getCertificate(alias) ?: error("Device key certificate unavailable")
+        val privateKey = store.getKey(alias, null) as? java.security.PrivateKey
+            ?: error("Device private key unavailable")
+        val keyInfo = KeyFactory.getInstance(privateKey.algorithm, ANDROID_KEY_STORE)
+            .getKeySpec(privateKey, KeyInfo::class.java)
+        if (!keyInfo.isInsideSecureHardware) {
+            store.deleteEntry(alias)
+            error("This device cannot protect trusted-device keys in secure hardware. Pairing is disabled.")
+        }
         return Base64.encodeToString(certificate.publicKey.encoded, Base64.NO_WRAP)
     }
 
@@ -51,6 +60,6 @@ class TrustedDeviceKeyStore(private val alias: String = DEFAULT_ALIAS) {
 
     companion object {
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
-        private const val DEFAULT_ALIAS = "dhritii.trusted-device.p256.v1"
+        private const val DEFAULT_ALIAS = "dhritii.trusted-device.p256.v2"
     }
 }

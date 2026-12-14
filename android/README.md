@@ -27,9 +27,8 @@ gradle -p android assembleDebug --max-workers=2
 
 ## Pair this device
 
-1. In the web app, open **Security → Generate pairing payload**.
-2. Copy the short-lived JSON payload (valid for three minutes).
-3. Paste it into the Android app's pairing field. The scanner can also consume a QR containing the same JSON.
+1. In the web app, open **Security → Generate pairing payload**. The browser renders a QR locally and also displays the JSON payload.
+2. Scan the QR in the Android app, or paste the JSON into the pairing field. The payload is valid for three minutes.
 4. Select **Approve pairing with biometrics** and complete the system prompt.
 5. The app sends the public key and a signature over the server challenge. The backend marks the device trusted only after proof verification.
 
@@ -39,18 +38,18 @@ The pairing payload is a one-time bearer secret. Do not post it, send it to thir
 
 1. Sign in on the Android app with the same Companion ID.
 2. Select **Check recovery requests**.
-3. Choose the pending request and approve it using the system biometric/device credential prompt.
+3. Choose the pending request and approve it using the strong-biometric prompt.
 4. The app signs the server-provided challenge with the Android Keystore key and sends only the signature.
 5. The backend encrypts the reset authorization for the requesting browser. The Android app never receives the raw reset token.
 
 ## Security properties
 
-- P-256 private key is generated and retained in Android Keystore; it is never exported.
-- Pairing and recovery signatures require local system authentication.
+- P-256 private key is generated and retained in hardware-backed Android Keystore; software-backed keys are rejected and the private key is never exported.
+- Pairing and recovery signatures require per-operation strong biometric authentication through a CryptoObject.
 - API traffic requires HTTPS; redirects are not followed, preventing downgrade to cleartext HTTP.
 - Passwords are not persisted by the app; bearer access tokens remain in process memory.
 - Device ID is persisted locally so it remains stable across app restarts.
-- Android 9–10 use the compatible biometric-only CryptoObject prompt; Android 11+ supports strong biometrics or device credential.
+- Android 9+ requires an enrolled strong biometric for each signing operation; device-credential fallback is intentionally disabled because CryptoObject-backed signing cannot safely use that fallback.
 
 ## Remaining device acceptance
 

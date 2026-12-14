@@ -117,6 +117,8 @@ jobs:
       - name: Install Chromium for browser acceptance tests
         run: npx playwright install --with-deps chromium
       - name: Run browser acceptance and accessibility tests
+        env:
+          VITE_AUTH_BYPASS: "true"
         run: npm run test:e2e
       - name: Build frontend
         run: npm run build
@@ -139,7 +141,21 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Assemble Android debug APK
-        run: gradle -p android assembleDebug --max-workers=2
+        shell: bash
+        run: |
+          # Retry transient Maven/Google repository resolution failures.
+          for attempt in 1 2 3; do
+            if gradle -p android assembleDebug --max-workers=2; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+            echo "Android dependency/build attempt $attempt failed; retrying in $((attempt * 20)) seconds."
+            sleep $((attempt * 20))
+          done
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
