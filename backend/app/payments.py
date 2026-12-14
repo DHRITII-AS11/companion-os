@@ -120,6 +120,18 @@ def reserve_refund_request(
 
 def complete_refund_request(db: Session, request_id: int, result: dict) -> PaymentRefundRequest:
     """Attach provider identity and immediately account for already-processed refunds."""
+    # Read the immutable payment FK first, then lock payment -> refund request.
+    # Webhooks use the same lock order, preventing a payment/refund deadlock.
+    request_probe = db.scalar(select(PaymentRefundRequest).where(
+        PaymentRefundRequest.id == request_id
+    ))
+    if request_probe is None:
+        raise HTTPException(404, "Refund reservation was not found.")
+    payment = db.scalar(select(Resource).where(
+        Resource.id == request_probe.payment_resource_id
+    ).with_for_update())
+    if payment is None:
+        raise HTTPException(409, "The payment record is missing; refund requires manual reconciliation.")
     request = db.scalar(select(PaymentRefundRequest).where(
         PaymentRefundRequest.id == request_id
     ).with_for_update())
@@ -130,10 +142,6 @@ def complete_refund_request(db: Session, request_id: int, result: dict) -> Payme
         request.provider_status = "mismatch"
         db.commit()
         raise HTTPException(502, "Razorpay refund response does not match the reserved payment and amount.")
-
-    payment = db.scalar(select(Resource).where(Resource.id == request.payment_resource_id).with_for_update())
-    if payment is None:
-        raise HTTPException(409, "The payment record is missing; refund requires manual reconciliation.")
 
     if request.provider_refund_id and request.provider_refund_id != result["id"]:
         request.status = "review_required"
