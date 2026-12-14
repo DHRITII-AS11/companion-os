@@ -72,7 +72,10 @@ class RenameBody(BaseModel):
     name: str = Field(min_length=1,max_length=100)
 
 @router.post("/register",status_code=201)
-def register(body:RegisterBody,db:Session=Depends(get_db)):
+def register(body:RegisterBody,request:Request,db:Session=Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    if not consume_shared_rate_limit("identity-register-ip:"+digest(ip), 5, 3600):
+        raise HTTPException(429,"Too many account creation attempts. Try again later.")
     # Phone is a contact attribute, not verified identity proof.
     companion_id="COS-"+secrets.token_hex(6).upper()
     identity=UserIdentity(id=secrets.token_urlsafe(24),handle=companion_id.casefold(),display_name=body.name.strip(),is_active=True)
@@ -89,8 +92,12 @@ def register(body:RegisterBody,db:Session=Depends(get_db)):
     return issue(identity)
 
 @router.post("/login")
-def login(body:LoginBody,db:Session=Depends(get_db)):
-    identity=db.scalar(select(UserIdentity).where(UserIdentity.handle==body.companion_id.strip().casefold(),UserIdentity.is_active.is_(True)))
+def login(body:LoginBody,request:Request,db:Session=Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    handle = body.companion_id.strip().casefold()
+    if not consume_shared_rate_limit("identity-login-ip:"+digest(ip), 30, 300) or not consume_shared_rate_limit("identity-login-account:"+digest(ip+":"+handle), 8, 300):
+        raise HTTPException(429,"Too many sign-in attempts. Try again later.")
+    identity=db.scalar(select(UserIdentity).where(UserIdentity.handle==handle,UserIdentity.is_active.is_(True)))
     credential=db.get(AccountCredential,identity.id) if identity else None
     if credential is None or not password_check(body.password,credential.password_hash):
         raise HTTPException(401,"Invalid Companion ID or password")
