@@ -48,6 +48,10 @@ The current repository already contains a substantial implementation:
 7. Every accepted work package needs implementation, tests, documentation and a recorded verification result.
 8. A passing unit suite or a generated UI is not proof of end-to-end completion.
 
+## Product ecosystem mapping
+
+The 18 proposed ecosystems are mapped to existing source owners and scope boundaries in `docs/18_ECOSYSTEM_ARCHITECTURE_MAP.md`. Priority order is P0 → P1 → P2 → P3. P0 includes COS-01–05 and COS-18; it remains in progress until its security, AI/Companion/Memory, Academy and operational acceptance gates pass.
+
 ## Current execution state
 
 - [x] Created isolated feature branch from `main`.
@@ -55,3 +59,4 @@ The current repository already contains a substantial implementation:
 - [x] Establish source-backed architectural and persistence inventory in `docs/REPOSITORY_INVENTORY.md`.
 - [ ] Finish runtime OpenAPI route export, full component/migration/test enumeration and raw SQL authorization audit.
 - [ ] Implement and verify the P0 security findings before advancing to feature work.
+- [x] Map all 18 proposed ecosystems to existing modules and identify deferred/undefined scope without creating duplicate implementations.
