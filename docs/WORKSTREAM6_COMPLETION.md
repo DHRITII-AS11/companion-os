@@ -100,13 +100,13 @@ Implemented:
 - Playwright runner is pinned to an exact version.
 - Frontend direct dependencies and development dependencies in `frontend/package.json` are pinned to exact versions matching the committed `frontend/package-lock.json`; floating `latest` and semver ranges were removed.
 - Added stable `npm run test:e2e` and `npm run test:e2e:ui` scripts so local and CI browser acceptance use the same declared commands.
-- Frontend CI resolves direct dependencies to exact versions, generates `package-lock.json`, installs from it with `npm ci`, and commits the generated lock on the source branch after successful browser/build checks.
-- Backend CI builds an exact-version `requirements-lock.txt` in a clean Python 3.11 virtual environment, creates a second clean environment from that lock, and runs backend compilation/tests from the lock-installed environment. The generated lock is committed together with the frontend lock after both test jobs pass.
+- Frontend CI installs the committed exact-version dependency graph with `npm ci`; `package.json` direct dependencies match the lockfile root exactly.
+- Backend CI installs the committed exact-version `requirements-lock.txt` on Python 3.11 before compilation and tests. The Dev Container uses the same backend lock and frontend `npm ci` command.
 - Setup, API, security, architecture, operations, database, data-lifecycle, sandbox and workstream completion boundaries are documented.
 - Documentation explicitly distinguishes code/CI verification from external provider, runtime and production acceptance.
 
 Reproducibility boundary:
-- The backend lock pins exact package versions but does not yet include artifact hashes. The frontend lock records registry integrity hashes for resolved packages. The CI validates installation from the exact-version lock; hash-verified backend supply-chain enforcement remains a future hardening layer.
+- The backend lock pins exact package versions but does not yet include artifact hashes. The frontend lock records registry integrity hashes for resolved packages. CI enforces both committed lockfiles; hash-verified backend supply-chain enforcement remains a future hardening layer.
 
 ## Required CI commands and gates
 
