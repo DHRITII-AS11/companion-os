@@ -273,6 +273,7 @@ def test_database_rejects_orphan_owner_rows_for_every_private_table(migration_da
         "INSERT INTO business_ledger_entries (owner_id, entry_type, amount_minor, currency, category, description, source, occurred_at, created_at) VALUES ('missing-principal', 'income', 100, 'INR', 'test', 'orphan', 'test', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
         "INSERT INTO notifications (owner_id, event_key, category, title, message, status, scheduled_at, created_at, updated_at) VALUES ('missing-principal', 'orphan-event', 'reminder', 'orphan', 'orphan', 'scheduled', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
         "INSERT INTO security_audit_events (owner_id, request_id, method, route, status_code, client_fingerprint, created_at) VALUES ('missing-principal', 'orphan-request', 'GET', '/test', 200, 'fingerprint', CURRENT_TIMESTAMP)",
+        "INSERT INTO payment_refund_requests (owner_id, payment_resource_id, payment_id, idempotency_key, amount_minor, status, created_at, updated_at) VALUES ('missing-principal', 1, 'pay_orphan', 'orphan-refund-request-0001', 100, 'requested', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
     ]
     with engine.connect() as connection:
         if connection.dialect.name == "sqlite":
