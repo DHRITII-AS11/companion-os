@@ -140,7 +140,8 @@ def test_master_principal_administration_lists_accounts_and_revokes_disabled_ses
                               headers=master, json={"is_active": True})
         assert enabled.status_code == 200 and enabled.json()["token_version"] > account["token_version"]
         protected = admin.patch("/api/v1/auth/principals/local/status", headers=master, json={"is_active": False})
-        assert protected.status_code == 409        assert admin.get("/api/v1/security/admin-audit").status_code == 403
+        assert protected.status_code == 409
+        assert admin.get("/api/v1/security/admin-audit").status_code == 403
         audit = admin.get("/api/v1/security/admin-audit", headers=master)
         assert audit.status_code == 200
         assert any(row["route"] == "/api/v1/auth/principals" and row["owner_id"] is None
