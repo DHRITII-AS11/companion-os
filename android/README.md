@@ -45,7 +45,7 @@ The pairing payload is a one-time bearer secret. Do not post it, send it to thir
 
 ## Security properties
 
-- P-256 private key is generated and retained in Android Keystore; it is never exported.
+- P-256 private key is generated and retained in hardware-backed Android Keystore; software-backed keys are rejected and the private key is never exported.
 - Pairing and recovery signatures require per-operation strong biometric authentication through a CryptoObject.
 - API traffic requires HTTPS; redirects are not followed, preventing downgrade to cleartext HTTP.
 - Passwords are not persisted by the app; bearer access tokens remain in process memory.
