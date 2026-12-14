@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import mermaid from "mermaid";
 import { Activity, AudioLines, Bot, CheckCircle2, Code2, GitBranch, Lightbulb, Mic, Play, Send, Sparkles, Target, Trophy, UploadCloud } from "lucide-react";
-import { api } from "../api";
+import { api, API_BASE_URL } from "../api";
 import Companion3D from "./Companion3D";
 import EngineeringWorkspaceAdapters from "./EngineeringWorkspaceAdapters";
 import AlgorithmVisualizer from "./AlgorithmVisualizer";
@@ -11,7 +11,7 @@ import IncidentLab from "./IncidentLab";
 type Track={id:string;title:string;description:string;languages:string[];workspace:string};
 type Topic={id:string;title:string;concepts:string[];problem_ids:string[];progression?:Record<string,string[]>};
 type Problem={id:string;track_id:string;title:string;difficulty:string;application:string;statement:string;prerequisites:string[];patterns:string[];starter_code:Record<string,string>;test_count:number;visible_tests:any[];requirements:string[];constraints:string[];evaluation_mode:string;approach_comparison:any[]};
-const API=import.meta.env.VITE_API_BASE_URL||"http://127.0.0.1:8000";
+const API=API_BASE_URL;
 
 function Flowchart({source}:{source:string}){
  const host=useRef<HTMLDivElement>(null);
