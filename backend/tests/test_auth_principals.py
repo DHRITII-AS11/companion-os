@@ -89,3 +89,28 @@ def test_token_rotation_revokes_previous_token(monkeypatch):
     assert new_token != old_token
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {old_token}"}).status_code == 401
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code == 200
+
+
+def test_principal_provisioning_rolls_back_identity_when_academy_seed_fails(monkeypatch):
+    from sqlalchemy import select
+    from app.models import Resource
+    import app.academy as academy
+
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+
+    def fail_seed(*args, **kwargs):
+        raise RuntimeError("simulated curriculum seed failure")
+
+    monkeypatch.setattr(academy, "seed_academy", fail_seed)
+    isolated_client = TestClient(app, raise_server_exceptions=False)
+    response = isolated_client.post(
+        "/api/v1/auth/principals",
+        headers={"Authorization": f"Bearer {'M' * 48}"},
+        json={"handle": "atomic-provision-failure", "display_name": "Atomic Provision Failure"},
+    )
+    assert response.status_code == 500
+
+    with SessionLocal() as db:
+        assert db.scalar(select(UserIdentity).where(UserIdentity.handle == "atomic-provision-failure")) is None
+        assert db.scalars(select(Resource).where(Resource.owner_id.is_not(None), Resource.resource_type == "workspace")).all() == []
