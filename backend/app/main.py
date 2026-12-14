@@ -642,14 +642,20 @@ def razorpay_verify(body:RazorpayVerifyRequest,db:Session=Depends(get_db),_=Depe
     ).with_for_update())
     if not row: raise HTTPException(404,"Payment order not found.")
     if not verify_razorpay_signature(body.order_id,body.payment_id,body.signature): raise HTTPException(400,"Payment signature verification failed.")
-    if row.payload.get("payment_status")=="paid": return {"verified":True,"status":"paid","idempotent":True}
+    current_payment_status=row.payload.get("payment_status")
+    if current_payment_status in {"paid","partially_refunded","refunded"}:
+        return {"verified":True,"status":current_payment_status,"idempotent":True}
     provider_state=fetch_razorpay_payment(body.payment_id,body.order_id)
     if provider_state.get("amount") != row.payload.get("amount") or provider_state.get("currency") != "INR":
         raise HTTPException(400,"Captured payment amount or currency does not match the local order.")
     if not provider_state["captured"]:
         row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":provider_state["status"]};db.commit()
         return {"verified":True,"status":provider_state["status"],"captured":False}
-    row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":"paid","verified_at":utc_iso()};row.status="completed"
+    refunded=int(row.payload.get("refunded_amount",0))
+    total=int(row.payload.get("amount",0))
+    reconciled_status="refunded" if refunded>=total and refunded>0 else "partially_refunded" if refunded>0 else "paid"
+    row.payload={**row.payload,"payment_id":body.payment_id,"payment_status":reconciled_status,"verified_at":utc_iso()}
+    row.status=reconciled_status if refunded>0 else "completed"
     if row.owner_id:
         ledger = db.scalar(select(BusinessLedgerEntry).where(BusinessLedgerEntry.source == "razorpay", BusinessLedgerEntry.external_ref == body.payment_id))
         if not ledger:
@@ -788,15 +794,18 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
         and entity.get("currency") == "INR"
     )
     if payment_row and event_type in {"payment.captured", "order.paid"} and amount_matches:
+        refunded = int(payment_row.payload.get("refunded_amount", 0))
+        total = int(payment_row.payload.get("amount", 0))
+        reconciled_status = "refunded" if refunded >= total and refunded > 0 else "partially_refunded" if refunded > 0 else "paid"
         payment_row.payload = {
             **payment_row.payload,
             "payment_id": payment_id or payment_row.payload.get("payment_id"),
-            "payment_status": "paid",
+            "payment_status": reconciled_status,
             "webhook_verified": True,
             "webhook_event_id": event_id,
             "verified_at": utc_iso(),
         }
-        payment_row.status = "completed"
+        payment_row.status = reconciled_status if refunded > 0 else "completed"
         if payment_row.owner_id and payment_id:
             ledger = db.scalar(select(BusinessLedgerEntry).where(
                 BusinessLedgerEntry.owner_id == payment_row.owner_id,
@@ -825,14 +834,15 @@ async def razorpay_webhook(request: Request, db: Session = Depends(get_db)):
         }
         payment_row.status = "review_required"
     elif payment_row and event_type == "payment.failed":
-        payment_row.payload = {
-            **payment_row.payload,
-            "payment_id": payment_id,
-            "payment_status": "failed",
-            "webhook_verified": True,
-            "webhook_event_id": event_id,
-        }
-        payment_row.status = "failed"
+        if payment_row.payload.get("payment_status") not in {"paid", "partially_refunded", "refunded"}:
+            payment_row.payload = {
+                **payment_row.payload,
+                "payment_id": payment_id,
+                "payment_status": "failed",
+                "webhook_verified": True,
+                "webhook_event_id": event_id,
+            }
+            payment_row.status = "failed"
 
     subscription_status = {
         "subscription.activated": "active",
