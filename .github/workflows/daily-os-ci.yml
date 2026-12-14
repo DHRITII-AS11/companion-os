@@ -8,6 +8,7 @@ on:
       - "frontend/**"
       - "docs/**"
       - "scripts/**"
+      - ".devcontainer/**"
       - ".github/workflows/daily-os-ci.yml"
   pull_request:
     paths:
