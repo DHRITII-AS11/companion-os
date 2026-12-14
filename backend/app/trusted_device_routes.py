@@ -69,6 +69,10 @@ class RecoveryApproveBody(BaseModel):
 class ResetBody(BaseModel):
     reset_token: str = Field(min_length=32,max_length=128)
     new_password: str = Field(min_length=5,max_length=15)
+class RecoveryCodeResetBody(BaseModel):
+    companion_id: str = Field(min_length=8, max_length=40)
+    recovery_code: str = Field(min_length=20, max_length=120)
+    new_password: str = Field(min_length=5, max_length=15)
 class RenameBody(BaseModel):
     name: str = Field(min_length=1,max_length=100)
 
@@ -82,9 +86,10 @@ def register(body:RegisterBody,request:Request,db:Session=Depends(get_db)):
     identity=UserIdentity(id=secrets.token_urlsafe(24),handle=companion_id.casefold(),display_name=body.name.strip(),is_active=True)
     db.add(identity); db.flush()
     emergency_code = "EAC-" + secrets.token_urlsafe(24)
+    recovery_code = "COS-RC-" + secrets.token_urlsafe(24)
     dob_digest = hmac.new(settings.principal_token_secret.encode(), b"companion-dob-v1|" + body.date_of_birth.isoformat().encode(), hashlib.sha256).hexdigest()
     db.add(AccountCredential(owner_id=identity.id,password_hash=password_hash(body.password),phone_number=body.phone_number.strip(),phone_verified=False,
-                             date_of_birth_hash=dob_digest,emergency_access_code_hash=digest(emergency_code)))
+                             date_of_birth_hash=dob_digest,emergency_access_code_hash=digest(emergency_code),recovery_code_hash=digest(recovery_code)))
     try: db.commit()
     except IntegrityError as exc: db.rollback(); raise HTTPException(409,"Could not allocate Companion ID; retry registration") from exc
     db.info["principal_id"]=identity.id
@@ -95,6 +100,7 @@ def register(body:RegisterBody,request:Request,db:Session=Depends(get_db)):
         db.info.pop("principal_id",None)
     response = issue(identity)
     response["emergency_access_code"] = emergency_code  # shown once; only its hash is persisted
+    response["recovery_code"] = recovery_code  # separate single-use password recovery credential
     return response
 
 @router.post("/login")
@@ -372,6 +378,45 @@ def recovery_approve(body:RecoveryApproveBody,db:Session=Depends(get_db),princip
     db.commit()
     return {"approved":True,"handoff":"encrypted-for-requesting-browser","expires_in":300}
 
+@router.post("/recovery/code/reset")
+def reset_with_recovery_code(body: RecoveryCodeResetBody, request: Request, db: Session = Depends(get_db)):
+    """Single-use offline recovery code resets the password without phone, email or device."""
+    ip = request.client.host if request.client else "unknown"
+    handle = body.companion_id.strip().casefold()
+    if not consume_shared_rate_limit("identity-recovery-code-ip:" + digest(ip), 5, 300) or not consume_shared_rate_limit(
+        "identity-recovery-code-account:" + digest(ip + ":" + handle), 5, 900
+    ):
+        raise HTTPException(429, "Too many recovery attempts. Try again later.")
+    identity = db.scalar(select(UserIdentity).where(UserIdentity.handle == handle, UserIdentity.is_active.is_(True)))
+    credential = db.get(AccountCredential, identity.id) if identity else None
+    if credential is None or not credential.recovery_code_hash or not hmac.compare_digest(
+        credential.recovery_code_hash, digest(body.recovery_code)
+    ):
+        raise HTTPException(401, "Invalid Companion ID or recovery code")
+    old_hash = credential.recovery_code_hash
+    consumed = db.execute(update(AccountCredential).where(
+        AccountCredential.owner_id == identity.id,
+        AccountCredential.recovery_code_hash == old_hash,
+    ).values(recovery_code_hash=None).execution_options(synchronize_session=False))
+    if consumed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(410, "Recovery code has already been used")
+    new_recovery_code = "COS-RC-" + secrets.token_urlsafe(24)
+    new_emergency_code = "EAC-" + secrets.token_urlsafe(24)
+    credential = db.get(AccountCredential, identity.id)
+    credential.password_hash = password_hash(body.new_password)
+    credential.recovery_code_hash = digest(new_recovery_code)
+    credential.emergency_access_code_hash = digest(new_emergency_code)
+    identity.token_version += 1
+    db.execute(update(PasswordResetGrant.__table__).where(
+        PasswordResetGrant.owner_id == identity.id,
+        PasswordResetGrant.consumed_at.is_(None),
+    ).values(consumed_at=now()).execution_options(synchronize_session=False))
+    db.commit()
+    return {"password_reset": True, "sessions_revoked": True,
+            "recovery_code": new_recovery_code, "emergency_access_code": new_emergency_code}
+
+
 @router.post("/password/reset")
 def reset_password(body:ResetBody,db:Session=Depends(get_db)):
     grant=db.scalar(select(PasswordResetGrant).where(PasswordResetGrant.token_hash==digest(body.reset_token)))
@@ -405,7 +450,9 @@ def reset_password(body:ResetBody,db:Session=Depends(get_db)):
         PasswordResetGrant.consumed_at.is_(None),
     ).values(consumed_at=now()).execution_options(synchronize_session=False))
     db.commit()
-    return {"password_reset":True,"sessions_revoked":True,"emergency_access_code":new_emergency_code}
+    new_recovery_code = "COS-RC-" + secrets.token_urlsafe(24)
+    credential.recovery_code_hash = digest(new_recovery_code)
+    return {"password_reset":True,"sessions_revoked":True,"emergency_access_code":new_emergency_code,"recovery_code":new_recovery_code}
 
 
 class RecoveryResultBody(BaseModel):
