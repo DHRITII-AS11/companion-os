@@ -91,3 +91,62 @@ def test_agent_plan_recovery_refuses_a_live_execution_lease():
         response = client.post(f"/api/v1/agents/plans/{plan['id']}/recover", json={"confirm": True})
         assert response.status_code == 409
         assert "has not expired" in response.json()["detail"]
+
+
+def test_agent_plan_cancellation_is_terminal_and_cannot_cancel_running_execution():
+    with TestClient(app) as client:
+        proposed = client.post("/api/v1/agents/plans", json={
+            "agent_key": "research",
+            "objective": "Review project resources before deciding the next research action.",
+            "steps": [{"tool": "resource.search", "arguments": {"query": "project"}}],
+        }).json()
+
+        cancelled = client.post(f"/api/v1/agents/plans/{proposed['id']}/cancel")
+        assert cancelled.status_code == 200
+        assert cancelled.json()["status"] == "cancelled"
+
+        execute = client.post(
+            f"/api/v1/agents/plans/{proposed['id']}/execute",
+            json={"confirm": True},
+        )
+        assert execute.status_code == 409
+        assert "Cancelled plans" in execute.json()["detail"]
+
+        running = client.post("/api/v1/agents/plans", json={
+            "agent_key": "research",
+            "objective": "Inspect current project resources without starting duplicate work.",
+            "steps": [{"tool": "resource.search", "arguments": {"query": "project"}}],
+        }).json()
+        with SessionLocal() as db:
+            row = db.get(Resource, running["id"])
+            row.status = "running"
+            row.payload = {
+                **row.payload,
+                "execution_started_at": datetime.now(timezone.utc).isoformat(),
+            }
+            db.commit()
+
+        denied = client.post(f"/api/v1/agents/plans/{running['id']}/cancel")
+        assert denied.status_code == 409
+        assert "Only proposed or blocked" in denied.json()["detail"]
+        current = client.get(f"/api/v1/agents/plans/{running['id']}")
+        assert current.status_code == 200
+        assert current.json()["status"] == "running"
+
+
+def test_agent_plan_checkpoint_edit_rejects_terminal_states():
+    with TestClient(app) as client:
+        plan = client.post("/api/v1/agents/plans", json={
+            "agent_key": "research",
+            "objective": "Inspect project resources before proposing a follow-up action.",
+            "steps": [{"tool": "resource.search", "arguments": {"query": "project"}}],
+        }).json()
+        step_id = plan["steps"][0]["step_id"]
+        cancelled = client.post(f"/api/v1/agents/plans/{plan['id']}/cancel")
+        assert cancelled.status_code == 200
+
+        edited = client.patch(
+            f"/api/v1/agents/plans/{plan['id']}/steps/{step_id}",
+            json={"arguments": {"query": "different project"}},
+        )
+        assert edited.status_code == 409
