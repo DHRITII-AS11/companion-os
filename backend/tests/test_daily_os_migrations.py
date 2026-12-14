@@ -16,6 +16,21 @@ from app.config import settings
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
 
+def _permit_legacy_ownerless_resource_rows(connection):
+    """Model a pre-DB-05 database while exercising historical backfill migrations."""
+    if connection.dialect.name == "sqlite":
+        connection.exec_driver_sql("PRAGMA ignore_check_constraints=ON")
+    else:
+        connection.exec_driver_sql(
+            "ALTER TABLE resources DROP CONSTRAINT IF EXISTS ck_resources_null_owner_shared_type"
+        )
+
+
+def _restore_legacy_resource_checks(connection):
+    if connection.dialect.name == "sqlite":
+        connection.exec_driver_sql("PRAGMA ignore_check_constraints=OFF")
+
+
 @pytest.fixture
 def migration_database(tmp_path, monkeypatch):
     url = os.getenv("TEST_MIGRATION_DATABASE_URL")
@@ -67,6 +82,7 @@ def test_populated_legacy_database_backfills_events_once(migration_database):
     config, engine = migration_database
     command.upgrade(config, "0001_initial_schema")
     with engine.begin() as connection:
+        _permit_legacy_ownerless_resource_rows(connection)
         connection.execute(text(
             "INSERT INTO resources (resource_type, title, status, payload, created_at, updated_at) "
             "VALUES (:kind, :title, :status, :payload, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
@@ -78,6 +94,7 @@ def test_populated_legacy_database_backfills_events_once(migration_database):
                        '"outcome":"completed","skill_tags":["python"],'
                        '"occurred_at":"2026-01-01T12:00:00+00:00"}',
         })
+        _restore_legacy_resource_checks(connection)
     command.upgrade(config, "head")
     with engine.connect() as connection:
         count = connection.execute(text("SELECT COUNT(*) FROM daily_activity_events")).scalar_one()
@@ -101,6 +118,7 @@ def test_partial_normalized_store_still_backfills_every_legacy_row(migration_dat
     # Simulate an adopted normalized table from before principal ownership existed.
     id_type = "SERIAL" if engine.dialect.name == "postgresql" else "INTEGER"
     with engine.begin() as connection:
+        _permit_legacy_ownerless_resource_rows(connection)
         connection.exec_driver_sql(
             "CREATE TABLE daily_activity_events ("
             f"id {id_type} PRIMARY KEY, source VARCHAR(48) NOT NULL, "
@@ -131,6 +149,7 @@ def test_partial_normalized_store_still_backfills_every_legacy_row(migration_dat
                        '"occurred_at":"2026-01-01T12:00:00+00:00"}',
         })
 
+        _restore_legacy_resource_checks(connection)
     command.upgrade(config, "head")
     with engine.connect() as connection:
         rows = connection.execute(text(
@@ -156,6 +175,7 @@ def test_user_ownership_migration_backfills_legacy_rows_to_local_and_adds_constr
     config, engine = migration_database
     command.upgrade(config, "0004_user_identity_registry")
     with engine.begin() as connection:
+        _permit_legacy_ownerless_resource_rows(connection)
         connection.execute(text(
             "INSERT INTO resources (resource_type, title, status, payload, created_at, updated_at) "
             "VALUES ('learner_profile', 'legacy profile', 'active', '{}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
@@ -173,6 +193,7 @@ def test_user_ownership_migration_backfills_legacy_rows_to_local_and_adds_constr
             "(source, activity_type, action, outcome, skill_tags, difficulty, idempotency_key, occurred_at, recorded_at, schema_version) "
             "VALUES ('quiz', 'quiz', 'legacy-owner', 'passed', '[]', 'unknown', 'legacy-key', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)"
         ))
+        _restore_legacy_resource_checks(connection)
     command.upgrade(config, "head")
     with engine.connect() as connection:
         assert connection.execute(text(
