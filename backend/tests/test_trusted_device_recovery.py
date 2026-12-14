@@ -62,7 +62,7 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
         assert "reset_token" not in approved.json()
 
         wrong_proof = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
-                                  json={"browser_poll_secret": "wrong-secret-value-that-is-long-enough"})
+                                  json={"browser_poll_secret": "wrong-secret-value-that-is-long-enough-to-pass-minimum-length"})
         assert wrong_proof.status_code == 404
 
         delivered = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
