@@ -2,6 +2,19 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
+
+def _seed_catalog_as_master(client, monkeypatch):
+    """Exercise the production master-only seed boundary without weakening learner auth."""
+    from app.config import settings
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    response = client.post("/api/v1/academy/courses/catalog/seed",
+                           headers={"Authorization": "Bearer " + "M" * 48}, json={})
+    assert response.status_code == 200, response.text
+    # Continue the legacy-local learner assertions in the test environment.
+    monkeypatch.setattr(settings, "api_token", "")
+
+
 def _lesson(title="Binary search foundations", order=0):
     return {
         "title": title,
@@ -385,13 +398,12 @@ def test_curriculum_blueprint_exposes_provisional_graph_and_validation():
 
 
 
-def test_practice_sheet_endpoint_does_not_leak_answer_keys_before_submission():
+def test_practice_sheet_endpoint_does_not_leak_answer_keys_before_submission(monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
 
     with TestClient(app) as client:
-        seeded = client.post("/api/v1/academy/courses/catalog/seed", json={})
-        assert seeded.status_code == 200, seeded.text
+        _seed_catalog_as_master(client, monkeypatch)
         courses = client.get("/api/v1/academy/courses")
         course = next(item for item in courses.json() if item["title"] == "Backend Engineering & API Development")
         detail = client.get(f"/api/v1/academy/courses/{course['id']}")
@@ -416,8 +428,7 @@ def test_academy_file_evidence_upload_is_owner_scoped_and_records_analysis(monke
     import app.llm as llm
     monkeypatch.setattr(llm, "model_is_configured", lambda: False)
     with TestClient(app) as client:
-        seeded = client.post("/api/v1/academy/courses/catalog/seed", json={})
-        assert seeded.status_code == 200
+        _seed_catalog_as_master(client, monkeypatch)
         courses = client.get("/api/v1/academy/courses").json()
         course = next(item for item in courses if item["title"] == "Backend Engineering & API Development")
         lessons = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"]
@@ -452,7 +463,7 @@ def test_academy_instructor_can_download_and_review_submitted_evidence(monkeypat
     monkeypatch.setattr(llm, "model_is_configured", lambda: False)
     monkeypatch.setattr(settings, "academy_reviewer_ids", "local")
     with TestClient(app) as client:
-        client.post("/api/v1/academy/courses/catalog/seed", json={})
+        _seed_catalog_as_master(client, monkeypatch)
         course = next(item for item in client.get("/api/v1/academy/courses").json()
                       if item["title"] == "Backend Engineering & API Development")
         lesson = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"][0]
