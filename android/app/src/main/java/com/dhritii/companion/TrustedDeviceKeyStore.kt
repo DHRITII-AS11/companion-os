@@ -20,14 +20,13 @@ class TrustedDeviceKeyStore(private val alias: String = DEFAULT_ALIAS) {
                 .setDigests(KeyProperties.DIGEST_SHA256)
                 .setUserAuthenticationRequired(true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                spec.setUserAuthenticationParameters(
-                    30,
-                    KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL
-                )
+                // A per-operation CryptoObject signature requires BIOMETRIC_STRONG.
+                // DEVICE_CREDENTIAL cannot be combined with a CryptoObject prompt.
+                spec.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
             } else {
                 // API 28–29 support the validity-window API but not the newer auth-type API.
                 @Suppress("DEPRECATION")
-                spec.setUserAuthenticationValidityDurationSeconds(30)
+                spec.setUserAuthenticationValidityDurationSeconds(0)
             }
             generator.initialize(spec.build())
             generator.generateKeyPair()
