@@ -290,6 +290,11 @@ def test_refund_requires_confirmation_and_webhook_reconciles_partial_refund(monk
         signature = hmac.new(b"refund-hook-secret", body, hashlib.sha256).hexdigest()
         response = client.post("/api/v1/payments/razorpay/webhook", content=body, headers={"X-Razorpay-Signature":signature,"X-Razorpay-Event-Id":"evt_refund_"+suffix})
         assert response.status_code == 200 and response.json()["matched_refund_payment"] is True
+        # A delayed duplicate capture event must not revert the refunded balance.
+        capture_body = json.dumps({"event":"payment.captured","payload":{"payment":{"entity":{"id":payment_id,"order_id":order_id,"status":"captured","amount":9900,"currency":"INR"}}}}).encode()
+        capture_signature = hmac.new(b"refund-hook-secret", capture_body, hashlib.sha256).hexdigest()
+        stale_capture = client.post("/api/v1/payments/razorpay/webhook", content=capture_body, headers={"X-Razorpay-Signature":capture_signature,"X-Razorpay-Event-Id":"evt_stale_capture_"+suffix})
+        assert stale_capture.status_code == 200
     with SessionLocal() as db:
         row = next(item for item in db.query(Resource).filter_by(resource_type="payment").all() if item.payload.get("order_id")==order_id)
         assert row.payload["refunded_amount"] == 2500
