@@ -295,6 +295,10 @@ def test_refund_requires_confirmation_and_webhook_reconciles_partial_refund(monk
         capture_signature = hmac.new(b"refund-hook-secret", capture_body, hashlib.sha256).hexdigest()
         stale_capture = client.post("/api/v1/payments/razorpay/webhook", content=capture_body, headers={"X-Razorpay-Signature":capture_signature,"X-Razorpay-Event-Id":"evt_stale_capture_"+suffix})
         assert stale_capture.status_code == 200
+        failed_body = json.dumps({"event":"refund.failed","payload":{"refund":{"entity":{"id":"rfnd_"+suffix,"payment_id":payment_id,"amount":2500,"status":"failed","notes":{"companion_refund_idempotency_key":"refund-test-"+suffix}}}}}).encode()
+        failed_signature = hmac.new(b"refund-hook-secret", failed_body, hashlib.sha256).hexdigest()
+        stale_failure = client.post("/api/v1/payments/razorpay/webhook", content=failed_body, headers={"X-Razorpay-Signature":failed_signature,"X-Razorpay-Event-Id":"evt_stale_refund_failure_"+suffix})
+        assert stale_failure.status_code == 200
     with SessionLocal() as db:
         row = next(item for item in db.query(Resource).filter_by(resource_type="payment").all() if item.payload.get("order_id")==order_id)
         assert row.payload["refunded_amount"] == 2500
