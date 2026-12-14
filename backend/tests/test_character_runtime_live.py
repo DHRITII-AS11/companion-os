@@ -55,12 +55,24 @@ def test_blender_generates_rigged_glb_with_animation_and_morph_targets(tmp_path)
     assert output.with_suffix(".blend").is_file()
     gltf = _glb_json(output)
     assert gltf.get("skins"), "Exported GLB must include a rig skin"
-    assert gltf.get("animations"), "Exported GLB must include named animation clips"
     assert any(
-        primitive.get("targets")
+        "JOINTS_0" in primitive.get("attributes", {})
+        and "WEIGHTS_0" in primitive.get("attributes", {})
         for mesh in gltf.get("meshes", [])
         for primitive in mesh.get("primitives", [])
-    ), "Exported GLB must include facial morph targets"
+    ), "At least one exported mesh must be weighted to the rig skeleton"
+    animation_names = {item.get("name", "") for item in gltf.get("animations", [])}
+    assert animation_names and any("Idle" in name for name in animation_names), (
+        f"Exported GLB must include the idle animation clip; found {sorted(animation_names)}"
+    )
+    morph_target_counts = [
+        len(primitive.get("targets", []))
+        for mesh in gltf.get("meshes", [])
+        for primitive in mesh.get("primitives", [])
+    ]
+    assert max(morph_target_counts, default=0) >= 8, (
+        "Exported GLB must include multiple facial morph targets, not only a static face"
+    )
 
 
 def test_ffmpeg_encodes_a_valid_mp4_container(tmp_path):
