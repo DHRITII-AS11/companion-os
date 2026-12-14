@@ -71,10 +71,11 @@ jobs:
           COMPANION_RUN_LIVE_SANDBOX_TESTS: "1"
         run: python -m pytest -q tests/test_sandbox_live.py
       - name: Install Blender and FFmpeg runtime
-        run: sudo apt-get update && sudo apt-get install -y blender ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y blender ffmpeg python3-numpy
       - name: Verify real Blender rig export and FFmpeg encoding
         env:
           COMPANION_RUN_CHARACTER_RUNTIME_TESTS: "1"
+          PYTHONPATH: /usr/lib/python3/dist-packages
         run: python -m pytest -q tests/test_character_runtime_live.py
       - name: Install optional scanned-PDF OCR runtime
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core
