@@ -24,6 +24,9 @@ At commit `2933d16f321458fed09ca9d815f8a6efc8bce56c`:
 ### P1 — Core learning and intelligence loops
 
 - [ ] Verify the full learning loop: goal/profile → recommendation → real lesson/challenge → assessed outcome → evidence → skill-state update → rescheduled next action.
+- [x] Add owner-namespaced notification idempotency and cross-principal regression coverage for identical client idempotency keys.
+- [x] Reserve external creator publication with an atomic state transition before provider calls; ambiguous provider failures enter an `outcome_unknown` state and require explicit reconciliation rather than blind retry.
+- [ ] Complete end-to-end browser acceptance for the learning loop, creator provider recovery and multi-instance scheduler behavior.
 - [x] Add optional scanned-PDF OCR through PyMuPDF/Pillow/Tesseract, bounded to six image pages, three seconds per page and three million rendered pixels per page; preserve page-level extraction provenance and return explicit 503/413/422 errors.\n- [ ] Verify OCR quality, language packs and throughput on the supported target machine and representative learner scans.
 - [ ] Keep open-response quiz scoring advisory unless a validated semantic grader is available; clearly label keyword-coverage feedback and prevent it from being treated as verified mastery.
 - [x] Add canonical URL normalization, tracking-parameter removal, cross-feed deduplication/source attribution, Atom/RSS date parsing and publication-recency/freshness ranking. Independent fact verification remains explicitly unclaimed.
@@ -34,6 +37,11 @@ At commit `2933d16f321458fed09ca9d815f8a6efc8bce56c`:
 - [x] Add live CI execution for Python, C and JavaScript Docker containers; verify non-root UID, read-only submitted source, disabled Python network and real compiler/runtime output.\n- [ ] Complete target-machine verification of CPU, memory, process, wall-clock/kill cleanup, image provenance and production worker isolation; CI does not replace this.
 - [x] Add live CI coverage for C, Python and JavaScript execution; SQL read-only authorizer and mutation rejection are covered by backend tests.\n- [ ] Add explicit live negative tests for missing compiler/runtime images, malicious source and sandbox timeout cleanup.
 - [ ] Validate Project Forge artifact editing, multi-file execution, test-result persistence, evidence lineage and partial GitHub publish recovery.
+- [ ] Validate Video & Reels Studio export, audio/subtitle synchronization, render retry and cleanup on supported target hardware; local render-job code is not proof of runtime completeness.
+- [ ] Validate 3D character assets, rig/morph targets, authored animation clips and speech alignment in the actual Three.js/Blender/FFmpeg environment.
+- [ ] Complete the Learn & Earn skill → verified portfolio → opportunity journey without implying guaranteed income.
+- [ ] Complete Developer Studio project delivery, provenance, multi-file execution and preview isolation.
+- [ ] Keep Social & Community deferred until a separate approved product scope, identity/privacy model and moderation/threat design exist.
 - [ ] Validate agent plan approval, step checkpointing, cancellation, retry and recovery. Durable distributed workers/leases remain a separate infrastructure capability; do not describe in-process work as distributed autonomous execution.
 - [ ] Verify interactive workspace adapters in a real browser and test iframe/preview isolation.
 
@@ -48,6 +56,7 @@ At commit `2933d16f321458fed09ca9d815f8a6efc8bce56c`:
 ### P4 — Business, proactive and analytics workflows
 
 - [ ] Test billing end-to-end in Razorpay test mode: order, signature verification, captured payment, webhook replay, subscription activation/renewal/cancellation, refund and ledger reconciliation.
+- [ ] Keep Marketplace deferred until buyer/seller roles, listings, entitlements, fees, refunds, disputes, fraud controls and moderation are explicitly approved; no marketplace capability is currently claimed.
 - [x] Verify invoice draft → issued → paid/void transition guards, exactly-once income posting and currency-separated integer-minor-unit summaries in backend regression tests; keep the ledger explicitly separate from statutory accounting/tax compliance.
 - [ ] Verify scheduler restart/retry behavior and duplicate prevention across multiple application instances. In-app notification delivery is the implemented baseline; external push/email/SMS are optional adapters, not assumed.
 - [x] Add browser acceptance coverage for explicit consent opt-in/out, retention preference updates, scoped JSON export and confirmed behavioural-data erasure; backend tests cover retention cleanup and owner boundaries.
@@ -76,3 +85,8 @@ At commit `2933d16f321458fed09ca9d815f8a6efc8bce56c`:
 A workstream is complete only when its real user workflow is connected to persistence, validation, permissions, error handling, UI, tests and current documentation. A passing unit test, placeholder screen, generated plan, self-reported status or credential-gated code path alone is not sufficient.
 
 Deployment-specific actions (real credentials, provider approval, target-machine media/Docker verification, infrastructure monitoring, restore drills and independent security review) must be reported separately. They cannot be represented as completed by repository CI.
+
+
+## P1–P3 implementation notes
+
+The ecosystem map in `docs/18_ECOSYSTEM_ARCHITECTURE_MAP.md` is the authoritative boundary between local implementation and unverified completion. P1 has substantial local code across Arena, Creator Studio, Productivity, Knowledge & Research and Integrations, but full journey/browser/provider acceptance remains open. P2 media and 3D features remain runtime-gated; Learn & Earn and Developer Studio remain end-to-end acceptance work; Social & Community is outside the current single-user product scope. P3 finance has local ledger/invoice/payment foundations with Razorpay test-mode verification open; Marketplace is deferred pending product approval and a trust/moderation model.
