@@ -89,6 +89,7 @@ class RazorpaySubscriptionCancelRequest(BaseModel):
 
 class RazorpayRefundRequest(BaseModel):
     confirm_refund: bool = False
+    idempotency_key: str = Field(min_length=16, max_length=160, pattern=r"^[A-Za-z0-9._:-]+$")
     amount_inr: int | None = Field(default=None, ge=1, le=100000)
 
 
