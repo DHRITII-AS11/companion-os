@@ -68,7 +68,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         const spki=await crypto.subtle.exportKey("spki",keyPair.publicKey);
         const publicKeyB64=btoa(String.fromCharCode(...new Uint8Array(spki)));
         const pollSecretBytes=crypto.getRandomValues(new Uint8Array(32));
-        const pollSecret=btoa(String.fromCharCode(...pollSecretBytes)).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+        const pollSecret=btoa(String.fromCharCode(...pollSecretBytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
         const result=await request<any>("/api/v1/identity/recovery","POST",{companion_id:companionId.trim(),browser_public_key:publicKeyB64,browser_poll_secret:pollSecret});
         setRecoveryPrivateKey(keyPair.privateKey);setRecoveryPollSecret(pollSecret);setResetToken("");
         setRecovery({challenge_id:result.challenge_id,signature_payload:result.signature_payload,message:"Waiting for approval on your trusted Android device."});
