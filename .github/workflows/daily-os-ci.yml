@@ -101,6 +101,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Verify user-experience contracts
         run: node scripts/verify-ux-contract.mjs
+      - name: Disable blocked Microsoft apt feed on hosted runner
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
       - name: Install Chromium for browser acceptance tests
         run: npx playwright install --with-deps chromium
       - name: Run browser acceptance and accessibility tests
