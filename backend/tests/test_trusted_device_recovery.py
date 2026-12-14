@@ -69,11 +69,11 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
         })
         assert replay_approval.status_code == 410
 
-        wrong_proof = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
+        wrong_proof = client.post("/api/v1/identity/recovery/result",
                                   json={"browser_poll_secret": "bad-" + "proof-" + "x" * 48})
         assert wrong_proof.status_code == 404
 
-        delivered = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
+        delivered = client.post("/api/v1/identity/recovery/result",
                                 json={"browser_poll_secret": poll_secret})
         assert delivered.status_code == 200, delivered.text
         assert delivered.json()["algorithm"] == "RSA-OAEP-256"
@@ -86,7 +86,7 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
         ).decode()
         assert len(raw_token) >= 32
 
-        replay = client.post("/api/v1/identity/recovery/" + challenge["challenge_id"] + "/result",
+        replay = client.post("/api/v1/identity/recovery/result",
                              json={"browser_poll_secret": poll_secret})
         assert replay.status_code == 404
 
