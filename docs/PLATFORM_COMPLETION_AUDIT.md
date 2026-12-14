@@ -107,3 +107,41 @@ The following repository changes are now present on `feature/companion-os-modula
 
 **Current release status:** implementation and acceptance coverage have advanced, but P1–P3 are not release-approved. Do not merge until exact-head backend, PostgreSQL migration, frontend build and browser acceptance checks pass, and all external provider/target-machine gates are explicitly reported.
 
+## Database completion register — 14 December 2026
+
+This register consolidates the database work discussed across the security, migration, finance, privacy and operations workstreams. It separates repository controls from deployment-only verification.
+
+### Already implemented in the feature branch
+
+- [x] SQLAlchemy persistence for resources, conversations/messages, memories, workflows/steps, identity registry, activity/consent history, business ledger, notifications, webhook inbox, security audit metadata and shared rate-limit buckets.
+- [x] Principal-aware ORM SELECT/UPDATE/DELETE criteria, Session.get identity-map protection, owner assignment for new rows, parent checks for message/workflow-step children, and immutable shared catalogue resources.
+- [x] Fail-closed registry test: every mapped model with an owner_id must appear in the principal-scope policy.
+- [x] Alembic migration chain with fresh-install, legacy activity backfill, identity registry, legacy owner backfill, owner foreign keys and business/proactive/security tables.
+- [x] PostgreSQL and SQLite migration execution in CI; migration suite covers fresh upgrade/downgrade round trip, legacy backfill and identity/ownership adoption.
+- [x] Database uniqueness for activity idempotency, ledger external references and notification event keys; indexes for owner/time, owner/type and notification due-state lookups.
+- [x] SQLite foreign-key enforcement in test connections and explicit reset handling for migration-added constraints.
+- [x] Database-backed fixed-window rate limiting, readiness checks for connectivity and Alembic head alignment, and production fail-closed behavior.
+- [x] Integer-minor-unit ledger amounts and owner-scoped financial records.
+- [x] PostgreSQL custom-format backup with SHA-256 sidecar; restore requires explicit destructive confirmation and validates the dump format.
+- [x] Restore script now requires the checksum sidecar and verifies it before invoking pg_restore.
+- [x] Migration regression now asserts owner foreign keys across all private owner-bearing tables and database uniqueness constraints for activity, ledger and notification idempotency.
+
+### Remaining database engineering work
+
+- [ ] Exact-head CI: pass the full backend suite, SQLite migration suite, PostgreSQL migration integration, frontend/browser suite and live Blender/FFmpeg gate. A previous Blender run failed because Blender-bundled Python lacked NumPy; CI now installs python3-numpy and exposes the distro package path. This dependency fix and the new migration assertions still require a green exact-head run.
+- [ ] Migration drift control: add a repeatable Alembic autogenerate/schema-diff gate against ORM metadata, with reviewed exceptions for intentionally migration-only constraints. Ensure CI fails when model metadata and migration head drift.
+- [ ] PostgreSQL constraint matrix: extend integration tests to exercise rejected orphan-owner inserts, uniqueness conflicts under concurrent transactions, FK delete behavior, JSON payload round trips, timezone-aware timestamps and transaction rollback—not only schema inspection.
+- [ ] Ownership nullability policy: document which tables intentionally allow null owners (shared catalogue resources and nullable audit actor) versus private rows that must always have an owner. Backfill and tighten private-table nullability only after proving legacy adoption is safe; do not make shared catalogue rows non-null.
+- [ ] Database-level tenant defense: assess PostgreSQL row-level security as a second boundary only if application code can reliably set and clear principal context per transaction/connection. Do not enable RLS until pooled-connection leakage, background jobs, migrations and trusted admin paths have dedicated tests.
+- [ ] Raw SQL/Core audit: finish a repository-wide inventory of text(), exec_driver_sql, Core table DML, engine connections, direct SessionLocal and background sessions. Every bypass of ORM criteria must be classified as fixed system SQL, migration code, reviewer/admin operation or principal-scoped worker, with a negative test where tenant data is accessible.
+- [ ] Concurrency/idempotency: test race conditions for payment verification/refund reservation, notification claims, activity ingestion and upsert paths on PostgreSQL using concurrent transactions. Database unique constraints must be the final arbiter, not only preflight SELECTs.
+- [ ] Query/index review: collect representative EXPLAIN (ANALYZE, BUFFERS) plans for Academy/activity timelines, memory retrieval, resource type/owner lookups, notifications due for delivery and ledger reports. Add indexes only when supported by measured plans and include migration cost.
+- [ ] Connection management: document supported PostgreSQL major versions, connection pool sizing, pool timeout/recycle/pre-ping behavior, worker-count budget and optional PgBouncer transaction-pooling compatibility. Validate production TLS certificate verification and secret rotation in the actual environment.
+- [ ] Retention and deletion: prove retention cleanup is bounded, owner-scoped, restart-safe and transactionally consistent across normalized activity rows and legacy Resource copies; document backup retention and deletion limitations caused by immutable audit/financial records.
+- [ ] Backup/restore automation: test backup and restore scripts with a disposable PostgreSQL service, including missing checksum, corrupted dump, wrong database, failed restore and post-restore Alembic/readiness checks. Run an isolated production-like restore drill and record measured RPO/RTO.
+- [ ] Operations/observability: add database pool saturation, connection failure, migration lag, slow-query and backup-age monitoring with actionable alerts; define retention and access control for DB logs without recording credentials or user content.
+- [ ] Supply-chain hardening: pin/hash backend dependency artifacts and verify migration/runtime tooling versions; current requirements lock is exact-version but artifact hashes remain open.
+
+### Database release gates
+
+Do not mark the database workstream complete until exact-head CI is green, schema-drift and PostgreSQL constraint/concurrency tests are implemented, all tenant-bypass call sites are classified, and a production-like backup/restore drill has passed. Database RLS is an evaluation item, not an assumed requirement for the current single-user product boundary. Cloudflare and Render remain out of scope.
