@@ -1,4 +1,4 @@
-"""Transparent, deterministic longitudinal analytics (not an ML prediction claim)."""
+"""Transparent, descriptive longitudinal analytics; predictive forecasts are intentionally disabled."""
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
@@ -45,6 +45,5 @@ def growth_insights(db: Session) -> dict:
         "workflow_count": workflow_count,
         "memory_count": db.query(Memory).count(),
         "top_resource_types": [{"type": k, "count": v} for k, v in by_type.most_common(5)],
-        "forecast": {"method": "7-day moving average of explicitly dated activity", "next_7_day_estimate": round(sum(values[-7:]) / 7 * 7, 1), "confidence": "low" if active_days < 5 else "moderate", "warning": "Descriptive projection only; sparse activity is not evidence of future behaviour."},
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
