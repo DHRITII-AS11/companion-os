@@ -50,7 +50,7 @@ npm run build
 npm run dev
 ```
 
-Set `VITE_API_BASE_URL` to the backend URL. Production builds require this variable to be an absolute HTTPS API origin; missing configuration fails visibly rather than falling back to localhost. The committed `package-lock.json` and exact versions in `package.json` are authoritative; use `npm ci` rather than floating dependency resolution. Run browser checks with `npm run test:e2e`. The application uses React, Vite, TypeScript, Three.js, Monaco Editor and Mermaid.
+Set `VITE_API_BASE_URL` to the backend URL. Production builds require this variable to be an absolute HTTPS API origin; missing or non-HTTPS configuration fails visibly rather than falling back to localhost. The committed `package-lock.json` and exact versions in `package.json` are authoritative; use `npm ci` rather than floating dependency resolution. Run browser checks with `npm run test:e2e`. The application uses React, Vite, TypeScript, Three.js, Monaco Editor and Mermaid.
 
 ## 4. Docker code sandbox
 
