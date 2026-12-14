@@ -303,3 +303,87 @@ def test_scheduler_delivery_claim_is_safe_against_stale_workers():
         delivered = verify.get(Notification, notification_id)
         assert delivered.status == "delivered"
         assert delivered.attempts == 1
+
+
+
+def test_stage5_business_analytics_and_notifications_are_principal_scoped(monkeypatch):
+    from app.config import settings
+    from app.models import ActivityConsent, UserIdentity
+
+    monkeypatch.setattr(settings, "environment", "staging")
+    monkeypatch.setattr(settings, "api_token", "")
+    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
+    suffix = uuid.uuid4().hex[:12]
+    alpha_id, beta_id = "s5-alpha-" + suffix, "s5-beta-" + suffix
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id=alpha_id, handle=alpha_id, display_name="Stage 5 Alpha"),
+            UserIdentity(id=beta_id, handle=beta_id, display_name="Stage 5 Beta"),
+        ])
+        db.commit()
+        db.add_all([
+            BusinessLedgerEntry(owner_id=alpha_id, entry_type="income", amount_minor=11100,
+                currency="INR", category="alpha", description="Alpha private revenue",
+                source="manual", external_ref="alpha-" + suffix, occurred_at=now),
+            BusinessLedgerEntry(owner_id=beta_id, entry_type="income", amount_minor=22200,
+                currency="INR", category="beta", description="Beta private revenue",
+                source="manual", external_ref="beta-" + suffix, occurred_at=now),
+            Resource(owner_id=alpha_id, resource_type="business_invoice", title="Alpha invoice",
+                status="issued", payload={"invoice_number": "A-" + suffix, "amount_minor": 11100, "currency": "INR"}),
+            Resource(owner_id=beta_id, resource_type="business_invoice", title="Beta invoice",
+                status="issued", payload={"invoice_number": "B-" + suffix, "amount_minor": 22200, "currency": "INR"}),
+            Notification(owner_id=alpha_id, event_key="alpha-" + suffix, category="learning",
+                title="Alpha notice", message="Private alpha notice", status="delivered", scheduled_at=now),
+            Notification(owner_id=beta_id, event_key="beta-" + suffix, category="learning",
+                title="Beta notice", message="Private beta notice", status="delivered", scheduled_at=now),
+            ActivityConsent(owner_id=alpha_id, analytics_enabled=True, retention_days=90, policy_version="1"),
+            ActivityConsent(owner_id=beta_id, analytics_enabled=True, retention_days=90, policy_version="1"),
+            ActivityEvent(owner_id=alpha_id, source="academy", activity_type="assessment",
+                action="alpha-assessment", outcome="passed", skill_tags=["alpha-skill"], score=91,
+                difficulty="intermediate", occurred_at=now, idempotency_key="alpha-" + suffix),
+            ActivityEvent(owner_id=beta_id, source="academy", activity_type="assessment",
+                action="beta-assessment", outcome="passed", skill_tags=["beta-skill"], score=72,
+                difficulty="intermediate", occurred_at=now, idempotency_key="beta-" + suffix),
+        ])
+        db.commit()
+        alpha_invoice = db.scalar(select(Resource).where(Resource.owner_id == alpha_id,
+            Resource.resource_type == "business_invoice"))
+        beta_invoice = db.scalar(select(Resource).where(Resource.owner_id == beta_id,
+            Resource.resource_type == "business_invoice"))
+        alpha_notice = db.scalar(select(Notification).where(Notification.owner_id == alpha_id))
+        beta_notice = db.scalar(select(Notification).where(Notification.owner_id == beta_id))
+        alpha_invoice_id, beta_invoice_id = alpha_invoice.id, beta_invoice.id
+        alpha_notice_id, beta_notice_id = alpha_notice.id, beta_notice.id
+
+    from app.security import issue_principal_token
+    alpha_token, beta_token = issue_principal_token(alpha_id), issue_principal_token(beta_id)
+    with TestClient(app) as client:
+        alpha_headers = {"Authorization": "Bearer " + alpha_token}
+        beta_headers = {"Authorization": "Bearer " + beta_token}
+
+        alpha_ledger = client.get("/api/v1/business/ledger", headers=alpha_headers).json()
+        beta_ledger = client.get("/api/v1/business/ledger", headers=beta_headers).json()
+        assert [row["description"] for row in alpha_ledger] == ["Alpha private revenue"]
+        assert [row["description"] for row in beta_ledger] == ["Beta private revenue"]
+
+        alpha_invoices = client.get("/api/v1/business/invoices", headers=alpha_headers).json()
+        beta_invoices = client.get("/api/v1/business/invoices", headers=beta_headers).json()
+        assert [row["invoice_number"] for row in alpha_invoices] == ["A-" + suffix]
+        assert [row["invoice_number"] for row in beta_invoices] == ["B-" + suffix]
+        assert client.post(f"/api/v1/business/invoices/{beta_invoice_id}/transition",
+            headers=alpha_headers, json={"status": "paid"}).status_code == 404
+
+        alpha_notifications = client.get("/api/v1/proactive/notifications", headers=alpha_headers).json()
+        beta_notifications = client.get("/api/v1/proactive/notifications", headers=beta_headers).json()
+        assert [row["title"] for row in alpha_notifications] == ["Alpha notice"]
+        assert [row["title"] for row in beta_notifications] == ["Beta notice"]
+        assert client.post(f"/api/v1/proactive/notifications/{beta_notice_id}/read",
+            headers=alpha_headers).status_code == 404
+
+        alpha_analytics = client.get("/api/v1/analytics/personal?days=30", headers=alpha_headers).json()
+        beta_analytics = client.get("/api/v1/analytics/personal?days=30", headers=beta_headers).json()
+        assert alpha_analytics["evidence"]["event_count"] == 1
+        assert beta_analytics["evidence"]["event_count"] == 1
+        assert alpha_analytics["skill_evidence"][0]["skill"] == "alpha-skill"
+        assert beta_analytics["skill_evidence"][0]["skill"] == "beta-skill"
