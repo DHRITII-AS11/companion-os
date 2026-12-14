@@ -24,6 +24,7 @@ LATER_MIGRATIONS = {
     "notifications",
     "security_audit_events",
     "rate_limit_buckets",
+    "payment_refund_requests",
 }
 
 
