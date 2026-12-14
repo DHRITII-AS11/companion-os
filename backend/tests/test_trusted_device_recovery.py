@@ -102,17 +102,17 @@ def test_recovery_authorization_is_encrypted_for_browser_and_delivered_once(monk
         assert replay.status_code == 404
 
         reset = client.post("/api/v1/identity/password/reset", json={
-            "reset_token": raw_token, "new_password": "New" + "Password" + "2" * 12,
+            "reset_token": raw_token, "new_password": "NewPass2",
         })
         assert reset.status_code == 200, reset.text
         assert reset.json()["sessions_revoked"] is True
         reused = client.post("/api/v1/identity/password/reset", json={
-            "reset_token": raw_token, "new_password": "Another" + "Password" + "3" * 12,
+            "reset_token": raw_token, "new_password": "Another3",
         })
         assert reused.status_code == 410
 
         login = client.post("/api/v1/identity/login", json={
-            "companion_id": "COS-RECOVERY123", "password": "New" + "Password" + "2" * 12,
+            "companion_id": "COS-RECOVERY123", "password": "NewPass2",
         })
         assert login.status_code == 200, login.text
 
@@ -151,7 +151,7 @@ def test_identity_login_rate_limit_is_enforced_before_account_lookup(monkeypatch
     with TestClient(app) as client:
         response = client.post("/api/v1/identity/login", json={
             "companion_id": "COS-NOT-FOUND",
-            "password": "incorrect-password",
+            "password": "bad-pass-123",
         })
     assert response.status_code == 429
 
