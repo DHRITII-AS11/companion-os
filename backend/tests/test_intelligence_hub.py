@@ -79,3 +79,28 @@ def test_agent_operations_endpoint_is_read_only_and_available():
         response = client.get('/api/v1/intelligence/agents/operations')
         assert response.status_code == 200
         assert 'execution_policy' in response.json()
+
+
+def test_intelligence_hub_rejects_credentials_in_metadata_and_artifacts():
+    with TestClient(app) as client:
+        node = client.post("/api/v1/intelligence/knowledge-graph/nodes", json={
+            "key": "credential-test-node",
+            "label": "Credential test",
+            "metadata": {"provider_api_key": "must-not-persist"},
+        })
+        assert node.status_code == 422
+
+        project = client.post("/api/v1/resources/project", json={
+            "title": "Credential metadata test",
+            "payload": {"description": "private project"},
+        })
+        assert project.status_code == 200
+        artifact = client.post(
+            f"/api/v1/intelligence/projects/{project.json()['id']}/artifacts",
+            json={
+                "artifact_type": "design",
+                "name": "Credential-bearing artifact",
+                "metadata": {"client_secret": "must-not-persist"},
+            },
+        )
+        assert artifact.status_code == 422
