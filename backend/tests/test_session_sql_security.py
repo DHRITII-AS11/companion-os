@@ -81,28 +81,49 @@ def test_orm_queries_and_bulk_mutations_remain_tenant_scoped():
 
 def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
     """Runtime app code must not add unreviewed SQL text or raw DB connections."""
-    allowed_driver_sql = {"security_ops.py"}
-    allowed_engine_connect = {"security_ops.py"}
     violations = []
+    allowed_sql = {
+        "SELECT 1",
+        "SELECT version_num FROM alembic_version",
+    }
 
-    for path in APP_ROOT.rglob("*.py"):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
+    class Visitor(ast.NodeVisitor):
+        def __init__(self, path):
+            self.path = path
+            self.function = None
+
+        def visit_FunctionDef(self, node):
+            previous = self.function
+            self.function = node.name
+            self.generic_visit(node)
+            self.function = previous
+
+        def visit_AsyncFunctionDef(self, node):
+            previous = self.function
+            self.function = node.name
+            self.generic_visit(node)
+            self.function = previous
+
+        def visit_Call(self, node):
             func = node.func
+            relative = str(self.path.relative_to(APP_ROOT))
             if isinstance(func, ast.Name) and func.id == "text":
-                violations.append(f"{path.relative_to(APP_ROOT)}:{node.lineno}: sqlalchemy.text()")
+                violations.append(f"{relative}:{node.lineno}: sqlalchemy.text()")
             if isinstance(func, ast.Attribute) and func.attr == "exec_driver_sql":
-                if path.name not in allowed_driver_sql:
-                    violations.append(f"{path.relative_to(APP_ROOT)}:{node.lineno}: exec_driver_sql")
-                elif not node.args or not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
-                    violations.append(f"{path.relative_to(APP_ROOT)}:{node.lineno}: non-literal driver SQL")
+                if relative != "security_ops.py" or self.function != "readiness_status":
+                    violations.append(f"{relative}:{node.lineno}: unapproved exec_driver_sql")
+                elif not node.args or not isinstance(node.args[0], ast.Constant) or node.args[0].value not in allowed_sql:
+                    violations.append(f"{relative}:{node.lineno}: non-allowlisted driver SQL")
             if isinstance(func, ast.Attribute) and func.attr == "connect":
                 owner = func.value
-                if isinstance(owner, ast.Name) and owner.id == "engine" and path.name not in allowed_engine_connect:
-                    violations.append(f"{path.relative_to(APP_ROOT)}:{node.lineno}: engine.connect()")
-            if isinstance(func, ast.Attribute) and func.attr == "connection":
-                violations.append(f"{path.relative_to(APP_ROOT)}:{node.lineno}: direct Session.connection()")
+                if isinstance(owner, ast.Name) and owner.id == "engine":
+                    if relative != "security_ops.py" or self.function != "readiness_status":
+                        violations.append(f"{relative}:{node.lineno}: unapproved engine.connect()")
+            if isinstance(func, ast.Attribute) and func.attr in {"connection", "get_bind", "raw_connection"}:
+                violations.append(f"{relative}:{node.lineno}: direct connection escape hatch ({func.attr})")
+            self.generic_visit(node)
+
+    for path in APP_ROOT.rglob("*.py"):
+        Visitor(path).visit(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
 
     assert not violations, "Unreviewed database escape hatch(s): " + "; ".join(violations)
