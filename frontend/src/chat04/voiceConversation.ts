@@ -30,6 +30,7 @@ export type SpeechOutputCallbacks = {
   onError?: (error: unknown) => void;
   onMetadata?: (metadata: CharacterSpeechMetadata) => void;
   onFallback?: (reason: string) => void;
+  onBufferingDelay?: (delayMs: number) => void;
 };
 
 export type VoiceConversationCallbacks = {
@@ -463,6 +464,9 @@ export class VoiceConversationController {
       },
       onMetadata: (metadata) => {
         if (turn === this.turn && !this.disposed) this.callbacks.onSpeechMetadata?.(metadata);
+      },
+      onBufferingDelay: (delayMs) => {
+        if (turn === this.turn && !this.disposed) this.recordMetric("audio_buffering_delay_ms", delayMs);
       },
       onFallback: (reason) => {
         if (turn === this.turn && !this.disposed) this.callbacks.onSpeechFallback?.(reason);
