@@ -88,6 +88,7 @@ export function createCompanionStateProjector({ maxTasks = 256, maxEvents = 512 
         request = { ...request, requestedSequence: Math.max(request.requestedSequence, detail.sequence) };
       }
       pending.set(detail.task_id, request);
+      rememberEvent(detail.event_id);
       return { status: "gap", afterSequence: cursor.sequence, ...request, taskId: detail.task_id };
     }
 
