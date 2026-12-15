@@ -50,6 +50,7 @@ Until the WS-01 asset is generated, reviewed and integrated through its accepted
 - Public landing asserts the companion preview region is present without mounting the authenticated workspace.
 - Hero integration asserts the existing `.avatar-stage` mounts when the preview enters view.
 - Reduced-motion test asserts the static accessible preview is used and no WebGL canvas is mounted.
+- Simulated WebGL failure test verifies truthful landing-specific fallback text and accessible labeling.
 - Existing route/history/workspace tests remain in place.
 
 ## 7. Phase 3 exit criteria
