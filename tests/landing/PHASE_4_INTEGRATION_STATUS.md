@@ -1,7 +1,7 @@
 # WS-07 Phase 4 — Cross-Workstream Composition and E2E
 
 **Status: IN PROGRESS — Wave A composition coverage expanded; Waves B–E remain integration-blocked.**  
-**Base:** Chat 00 PR #69 head `c61e87b832c79e5fd54131fb871b58bba4a3557e`.  
+**Base:** Chat 00 PR #75 head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`.  
 **Owned paths:** `tests/landing/**`, `frontend/tests/landing/**` only.  
 **Contract baseline:** Landing v1.0.0; no schema change is introduced.
 
@@ -13,8 +13,8 @@ Move from isolated producer-interface integration (Phase 3) to cross-workstream 
 
 | Wave | Scope | Required producer dependency | Status |
 |---|---|---|---|
-| A | Real application composition: central router registration, principal authentication, guest fail-closed behavior, cross-principal isolation, task admission/idempotency, execution denial, event replay, empty capability projection and approval fail-closed behavior | Chat 00 composition PR #69 + Chat 03 router | **Expanded — test authored; execution pending** |
-| B | Guest-to-Landing actor/session boundary and guest A0 restrictions | Chat 06 trusted actor resolver integrated by Chat 00; current PR #69 explicitly keeps Landing principal-only | Blocked on producer integration; continue other waves |
+| A | Real application composition: central router registration, principal authentication, guest fail-closed behavior, cross-principal isolation, task admission/idempotency, execution denial, event replay, empty capability projection and approval fail-closed behavior | Chat 00 composition PR #75 + Chat 03 router | **Expanded — test authored; execution pending** |
+| B | Guest-to-Landing actor/session boundary and guest A0 restrictions | Chat 06 trusted actor resolver integrated by Chat 00; current PR #75 explicitly keeps Landing principal-only | Blocked on producer integration; continue other waves |
 | C | Real Landing browser flow: shell, task state, stream/reconnect, responsive/accessibility and existing workspace regression | Chat 02 stable public route and Chat 00 central route composition | Pending stable combined frontend candidate |
 | D | Capability discovery through trusted server metadata, with UI visibility never treated as execution permission | Chat 05 projection + Chat 03 canonical registry/policy endpoint | Pending shared endpoint/registry binding |
 | E | Companion/voice presentation integration: real task/voice state projection, expression/viseme event compatibility, reduced motion and fallback | Chat 01 renderer/asset adapter + Chat 02 stage + Chat 04 speech events | Partial producer slices; full composition pending |
@@ -24,7 +24,7 @@ Move from isolated producer-interface integration (Phase 3) to cross-workstream 
 ### Wave A — actual central application composition
 
 Added and expanded `tests/landing/integration/test_ws00_composition.py`:
-- Uses the real `app.main:app` composition root from Chat 00 PR #69, not a test-only FastAPI instance.
+- Uses the real `app.main:app` composition root from Chat 00 PR #75, not a test-only FastAPI instance.
 - Confirms the Landing session, conversation and task routes are registered on the application.
 - Confirms unauthenticated Landing access returns 401.
 - Confirms a `Guest` authorization scheme is not silently promoted to a principal; it returns 401 while the Landing actor bridge remains intentionally principal-only.
@@ -41,7 +41,7 @@ Added `tests/landing/run_phase4_composition.sh` as a repeatable focused runner.
 
 ## Integration constraints verified from producer branches
 
-- Chat 00 PR #69 is a one-file composition-root integration based on Chat 03 PR #44. It registers the Landing router and startup recovery hook; it explicitly keeps Landing principal-only until Chat 06's trusted guest actor resolver is integrated.
+- Chat 00 PR #75 is a one-file composition-root integration based on Chat 03's Phase 4 producer candidate. It registers the Landing router and startup recovery hook; it explicitly keeps Landing principal-only until Chat 06's trusted guest actor resolver is integrated.
 - Chat 06 guest lifecycle/data routes exist in separate PR ancestry (#55 → #59); they are not yet the Landing actor resolver and are not assumed to grant Landing access.
 - Chat 05 PR #54 provides capability-card projection, but its description says the shared Landing runtime capability endpoint/response envelope is not yet available for live HTTP wiring.
 - Chat 02's hero branch (#42) is a separate stacked frontend lineage; a merged real application/browser candidate is not yet established.
@@ -49,7 +49,7 @@ Added `tests/landing/run_phase4_composition.sh` as a repeatable focused runner.
 
 ## Verification
 
-- The Wave A test and runner are authored. The test stubs only the background model worker for deterministic HTTP composition coverage; security dependencies, API handlers, database persistence and event stream remain real.
+- The Wave A test and runner are authored. The test stubs only the background model worker for deterministic HTTP composition coverage; security dependencies, API handlers, database persistence and event stream remain real. A separate lifespan test also exercises Chat 00's startup recovery callback handoff into the event loop without performing external model work.
 - **Not executed in a full checkout.** No passing test count or CI result is claimed.
 - The exact Chat 00 base commit has not supplied a passing WS-07 Phase 4 run; the new PR must be validated on its exact head.
 - Existing backend CI discovery for root `tests/landing/**` remains a known gap; the focused runner is provided pending Chat 00 shared CI integration.
@@ -72,7 +72,7 @@ Added `tests/landing/run_phase4_composition.sh` as a repeatable focused runner.
 
 ### Wave A compatibility defect
 
-The Chat 00 composition candidate (PR #69) mounts the WS-03 Landing router on the real application. The same candidate still carries a WS-03 backend test named `test_landing_router_is_not_registered_until_central_composition_approval` whose stated assertion expects `GET /api/v1/landing/capabilities` to return 404. That expectation is incompatible with the composition change. WS-07 previously reported this mismatch to Chat 00 on the earlier PR #61 candidate (comment ID 7727936266). The same stale producer assertion is still present in the newer PR #69 candidate, whose description records it as a known CI blocker. WS-07 does not modify producer-owned backend tests or composition code.
+The Chat 00 composition candidate (PR #75) mounts the WS-03 Landing router on the real application. The same candidate still carries a WS-03 backend test named `test_landing_router_is_not_registered_until_central_composition_approval` whose stated assertion expects `GET /api/v1/landing/capabilities` to return 404. That expectation is incompatible with the composition change. WS-07 previously reported this mismatch to Chat 00 on the earlier PR #61 candidate (comment ID 7727936266). The same stale producer assertion is still present in the newer PR #75 candidate, whose description records it as a known CI blocker. WS-07 does not modify producer-owned backend tests or composition code.
 
 ### Current dependency re-check
 
@@ -80,7 +80,7 @@ The Chat 00 composition candidate (PR #69) mounts the WS-03 Landing router on th
 - Chat 05 PR #54 supplies frontend capability normalization/projection and a frontend E2E test, but no integrated trusted Landing capability endpoint/registry binding was evidenced in its changed-file set. Wave D cannot be tested end-to-end without the canonical producer endpoint and policy binding.
 - Chat 02 PR #42 remains a separate hero integration branch; it does not establish the stable, integrated Landing application flow required by Wave C.
 - Chat 01 PR #63 and Chat 04 PR #47 remain separate producer branches; their work does not establish a composed Landing stage/voice event path for Wave E.
-- PR #67 exact head `7854cbf574730f75d0ef3d361e4366a4e07e7abe` has no associated GitHub Actions `pull_request` workflow runs at this check. The Phase 4 runner has not been executed in a full checkout in this environment.
+- PR #74 exact head `7854cbf574730f75d0ef3d361e4366a4e07e7abe` has no associated GitHub Actions `pull_request` workflow runs at this check. The Phase 4 runner has not been executed in a full checkout in this environment.
 
 ## Phase 4 disposition
 
@@ -103,12 +103,12 @@ These assertions are authored against the actual `app.main:app` and real persist
 
 ### Dependency state rechecked
 
-- Chat 00 PR #69 is **closed without being merged** (GitHub reports `merged=false`). Its composition commit is therefore not established as an accepted shared integration base. PR #67 remains based on its exact branch head for review only.
+- Chat 00 PR #75 is **closed without being merged** (GitHub reports `merged=false`). Its composition commit is therefore not established as an accepted shared integration base. PR #74 remains based on its exact branch head for review only.
 - Chat 06 PR #55/#59 still describe guest trial lifecycle/data isolation; their stated scope excludes guest-to-Landing actor resolution and enabling guest access to AI/domain capabilities. Wave B remains blocked.
 - Chat 02 PR #40 establishes the public landing application architecture and PR #42 adds the hero/Companion stage, but both remain open/unmerged and on their own stacked frontend lineage. No combined backend+frontend application candidate was found for Wave C.
 - Chat 05 PR #54 provides frontend capability metadata projection, while Chat 03 PR #44 exposes a fail-closed/empty capability seam. A trusted, live registry-to-Landing endpoint integration was not found; Wave D remains blocked.
 - Chat 01 PR #63 and Chat 04 PR #47 remain separate producer implementations. No combined route-to-stage-to-renderer-to-speech E2E application was found; Wave E remains blocked.
-- The superseded PR #67 had no associated GitHub Actions `pull_request` run. Current PR #74 also has no exact-head run because the shared workflow does not trigger on root `tests/landing/**` changes. Exact-head test execution remains pending.
+- The superseded PR #74 had no associated GitHub Actions `pull_request` run. Current PR #74 also has no exact-head run because the shared workflow does not trigger on root `tests/landing/**` changes. Exact-head test execution remains pending.
 
 ### Phase 4 disposition
 
@@ -136,11 +136,29 @@ The capability empty-catalogue and approval-issuer fail-closed assertions are in
 
 The Wave A HTTP test now also attempts to reuse an idempotency key with a different request body (expected 409), and attempts task cancellation, event-stream access, and approval access as a second principal (expected 404 for each). This strengthens the actual composition-root test beyond read-only cross-principal isolation. The same-owner task is then cancelled and its accepted/cancelled events are checked through the real SSE route.
 
-The superseded PR #67 was based on the earlier PR #61 branch and was closed after the suite was ported. Current PR #74 is based directly on Chat 00 PR #69 head `c61e87b832c79e5fd54131fb871b58bba4a3557e`; no blind retarget or merge of divergent histories was performed.
+The superseded PR #74 was based on the earlier PR #61 branch and was closed after the suite was ported. Current PR #74 is based directly on Chat 00 PR #75 head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; no blind retarget or merge of divergent histories was performed.
 
 
 ## Current composition candidate port — 2026-12-15
 
-The Phase 4 test suite has been ported onto a fresh WS-07 branch based directly on Chat 00 PR #69 head `c61e87b832c79e5fd54131fb871b58bba4a3557e`. This avoids the divergent-history problem of the superseded PR #61 base; the new branch contains only WS-07-owned `tests/landing/**` files atop the current composition candidate.
+The Phase 4 test suite has been ported onto a fresh WS-07 branch based directly on Chat 00 PR #75 head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`. This avoids the divergent-history problem of the superseded PR #61 base; the new branch contains only WS-07-owned `tests/landing/**` files atop the current composition candidate.
 
-PR #69's own backend CI run `49494324988` completed with failure. Its PR description identifies the known stale WS-03 pre-composition assertion that still expects the registered Landing capabilities route to return 404. WS-03 owns that test and must reconcile it with the now-mounted router while preserving authentication/authorization coverage. The WS-07 Phase 4 root test path is also not included in the current shared CI workflow's path filters or backend pytest invocation; the focused runner remains the explicit test command until Chat 00 integrates it into CI. No test pass is claimed.
+PR #75's own backend CI run `49494324988` completed with failure. Its PR description identifies the known stale WS-03 pre-composition assertion that still expects the registered Landing capabilities route to return 404. WS-03 owns that test and must reconcile it with the now-mounted router while preserving authentication/authorization coverage. The WS-07 Phase 4 root test path is also not included in the current shared CI workflow's path filters or backend pytest invocation; the focused runner remains the explicit test command until Chat 00 integrates it into CI. No test pass is claimed.
+
+
+## Current Chat 00 composition v4 port — 2026-12-15
+
+The Phase 4 suite has been ported onto a fresh WS-07 branch based directly on Chat 00 PR #75 head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`. This supersedes the PR #74 test candidate based on closed Chat 00 PR #69. The new branch contains only WS-07-owned `tests/landing/**` files atop the current composition v4 candidate.
+
+### Additional Wave A implementation
+
+Added a second real-app lifespan test that replaces the recovery worker boundary with a deterministic callback, then verifies the callback supplied by Chat 00's actual lifespan is handed off through `call_soon_threadsafe` and `asyncio.to_thread`. It verifies the owner/task identifiers arrive at the worker callback without making a provider call or mutating unrelated application state.
+
+### New producer interface availability
+
+- Chat 00 PR #75 now composes the latest advertised WS-03 Phase 4 gateway head and registers startup recovery. Landing remains principal-only; Wave B is still gated on Chat 06's trusted actor resolver.
+- Chat 06 PR #73 adds registered-principal public registration/login/password recovery, but its stated scope does not implement guest-to-Landing actor resolution. It is not treated as satisfying Wave B.
+- Chat 01 PR #76 adds authoritative renderer state projection and sequence-gap reconciliation on top of its renderer stack. It is not yet composed with Chat 02's Landing stage and Chat 04's speech runtime in a single application candidate; Wave E remains partially available but not end-to-end.
+- Chat 00's PR #75 exact-head CI is the current backend composition verification source. WS-07's root `tests/landing/**` suite is still omitted from the shared CI workflow trigger and pytest invocation, so the focused runner remains necessary until the CI owner integrates it.
+
+No approval, merge, or release action is performed.
