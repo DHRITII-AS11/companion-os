@@ -1,67 +1,59 @@
 # Companion OS Landing — Phase 3 Hero and Companion Integration
 
 **Phase:** 3 — Landing Hero / 3D Companion Presentation  
-**Status:** Implementation submitted for exact-head validation  
+**Status:** Visual refinements committed; final acceptance pending exact-head CI and human visual review  
 **Branch:** `feat/landing-phase3-hero-companion`  
 **Parent:** `feat/landing-phase2-architecture` at `42b2e1f80dcdaca8f4a3fb68aee272d06ab06f8d`  
 **Workstream:** Chat 02 — Landing Experience
 
 ## 1. Objective
 
-Turn the Phase 2 public landing introduction into a responsive hero composition and integrate the repository's existing Three.js Companion viewer as its visual focal point.
+Deliver a responsive public landing hero with a prominent presentation of the existing Companion renderer, clear product positioning, and capability discovery without duplicating other workstreams or implying unimplemented functionality.
 
-This phase is a presentation/integration task. It does not author a new character, alter the renderer, claim final character-art approval, or connect agent/voice execution.
+## 2. Existing renderer integration
 
-## 2. Existing implementation reused
-
-- Landing imports the existing `frontend/src/components/Companion3D.tsx` through a landing-only adapter.
+- Landing imports the existing `frontend/src/components/Companion3D.tsx` through `LandingCompanionStage.tsx`.
 - The existing Three.js scene, procedural fallback, GLTFLoader, AnimationMixer, morph-target and speech-event implementation remain owned by WS-01.
 - No second Three.js renderer, GLB loader, animation system, character persistence path or backend endpoint is introduced.
-- The landing adapter has no new props or events to impose on the renderer.
+- Landing adapter lazily mounts the renderer, respects reduced motion, and adapts WebGL failure copy for public-page context.
+- The current visible preview still reflects the renderer/asset currently available on the branch. The final WS-01 holographic character asset is not claimed as delivered or approved.
 
-## 3. Landing-owned implementation
+## 3. Visual-review fixes in this revision
 
-- Replace the centered text-only intro with a responsive two-column hero: product message/actions and companion visual preview.
-- Add an isolated visual frame, preview label, ambient ring treatment and caption using Phase 1 design tokens.
-- Keep the hero CTA pointed at the existing authenticated workspace entry.
-- Lazy-mount the renderer when the preview approaches the viewport, then disconnect the observer.
-- Respect `prefers-reduced-motion` by rendering an accessible static presentation and not mounting WebGL.
-- Preserve the renderer's WebGL creation failure fallback and adapt its workspace-specific fallback copy to truthful public-landing messaging.
-- Keep all new CSS under `.cos-landing__*`; do not restyle workspace `.avatar-stage` usage.
+- Strengthened the desktop hero hierarchy and enlarged the Companion visual stage.
+- Reduced excessive vertical whitespace between the hero, platform, capability and closing sections.
+- Replaced the single capability placeholder panel with four responsive discovery cards: Learn, Build, Create and Explore.
+- Each card routes to the existing authenticated workspace overview. Descriptions are ecosystem categories, not claims that a particular feature is enabled for every account.
+- Added a clear access qualification: available tools and workflows depend on workspace access.
+- Preserved the approved dark / Sakura-accent visual direction and landing-only CSS namespace.
+- Added responsive one-column/two-column capability layouts and reduced-motion-safe hover behavior.
 
-## 4. Explicit acceptance boundary
+## 4. Ownership and safety
 
-This integration does **not** claim that the final approved holographic character is ready.
-
-The Phase 0 WS-01 audit records that the existing procedural character is a starter model and that visual approval, real asset inspection, browser/device profiling and licensing checks require separate evidence. WS-01 PR #37 is independently developing its technology proof-of-concept and must retain ownership of Blender scripts, generated GLB/manifest, renderer internals and asset validation.
-
-Until the WS-01 asset is generated, reviewed and integrated through its accepted contract, the landing visual is only the existing renderer's current preview/fallback. The label therefore says “visual preview”, not “live”, “production-ready” or “approved final character”.
-
-## 5. Safety and ownership
-
+- No changes to `Companion3D.tsx`, Blender sources/assets, Character Studio backend, voice, intelligence, capability registry, authentication, guest permissions, APIs or database.
 - No agent activity, progress, success, availability or execution state is simulated.
-- No chat, speech recognition, TTS, guest session, auth, model loading URL or private profile data is added.
-- No untrusted asset URL is introduced.
-- No changes are made to `Companion3D.tsx`, Blender sources, Character Studio backend, voice, intelligence, capability registry or authentication.
-- No merge to `main`; this PR is stacked on Phase 2.
+- No public chat, speech recognition, TTS, guest session or private profile data is added.
+- No merge to `main`; PR remains stacked on Phase 2.
 
-## 6. Tests added
+## 5. Automated coverage
 
-- Public landing asserts the companion preview region is present without mounting the authenticated workspace.
-- Hero integration asserts the existing `.avatar-stage` mounts when the preview enters view.
-- Reduced-motion test asserts the static accessible preview is used and no WebGL canvas is mounted.
-- Simulated WebGL failure test verifies truthful landing-specific fallback text and accessible labeling.
-- Existing route/history/workspace tests remain in place.
+- Public landing renders without mounting the authenticated workspace.
+- Semantic section navigation and legacy workspace routes remain covered.
+- Existing Companion renderer mounts when the preview approaches the viewport.
+- Reduced-motion mode renders an accessible static presentation without WebGL.
+- Simulated WebGL failure verifies truthful fallback copy and accessible labeling.
+- Capability discovery renders four cards and routes them to the existing workspace entry.
 
-## 7. Phase 3 exit criteria
+## 6. Phase 3 exit criteria
 
-- [x] Landing hero composition includes the existing Companion3D renderer via an isolated adapter.
-- [x] Renderer implementation remains untouched and under WS-01 ownership.
-- [x] Responsive hero styles are scoped to the landing.
-- [x] Reduced-motion and existing no-WebGL fallback paths are respected.
-- [x] Browser tests cover renderer mount and reduced-motion behavior.
-- [ ] Exact-head CI, TypeScript build, Playwright and accessibility checks pass.
-- [ ] Rendered desktop/mobile visual review is completed.
-- [ ] WS-01 generated asset/manifest contract is available and integrated after its independent acceptance.
+- [x] Responsive landing hero uses the existing Companion3D renderer through an isolated adapter.
+- [x] Renderer internals remain untouched and under WS-01 ownership.
+- [x] Desktop/mobile visual hierarchy and vertical rhythm refined from human screenshot feedback.
+- [x] Capability discovery cards added without fabricating availability or backend behavior.
+- [x] Reduced-motion and WebGL fallback paths retained.
+- [x] Playwright coverage extended for capability discovery.
+- [ ] Exact-head CI for the latest visual-refinement commit passes.
+- [ ] Human re-review of the updated desktop and mobile preview is completed.
+- [ ] WS-01 final character asset/manifest is generated, independently accepted and integrated through its owned contract.
 
-**Phase decision:** implementation is in place. Phase 3 is not accepted until exact-head automated checks pass. Final character asset and cross-workstream visual acceptance remain separate dependencies.
+**Decision:** Landing-owned visual fixes are implemented. Do not mark Phase 3 fully accepted until the latest exact-head CI and human re-review pass. Final character-art acceptance remains a WS-01 dependency and cannot be substituted by landing CSS.
