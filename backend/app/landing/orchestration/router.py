@@ -265,6 +265,11 @@ def create_task(conversation_id: str, body: TaskCreate, request: Request, backgr
                 idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
                 db: Session = Depends(get_db), actor=Depends(require_local_access)):
     actor_id = _principal(actor)
+    if body.execution_preference != "suggest_only":
+        raise HTTPException(
+            409,
+            "Capability execution is not enabled for landing v1; submit with suggest_only",
+        )
     if not consume_shared_rate_limit(
         f"landing-task:{actor_id}",
         max(10, int(settings.rate_limit_requests)),
