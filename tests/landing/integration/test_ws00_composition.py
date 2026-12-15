@@ -145,6 +145,13 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
             assert replay.status_code == 200, replay.text
             assert replay.json()["data"]["task"]["task_id"] == task_id
 
+            conflicting_replay = client.post(
+                f"/api/v1/landing/conversations/{conversation_id}/tasks",
+                headers={**owner_headers, "Idempotency-Key": idempotency_key},
+                json={**task_request, "message": "Different payload with the same idempotency key."},
+            )
+            assert conflicting_replay.status_code == 409
+
             owner_task = client.get(
                 f"/api/v1/landing/tasks/{task_id}",
                 headers=owner_headers,
@@ -163,6 +170,25 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
                 headers=other_headers,
             )
             assert cross_principal_task.status_code == 404
+
+            cross_principal_cancel = client.post(
+                f"/api/v1/landing/tasks/{task_id}/cancel",
+                headers=other_headers,
+            )
+            assert cross_principal_cancel.status_code == 404
+
+            cross_principal_events = client.get(
+                f"/api/v1/landing/tasks/{task_id}/events?after=0",
+                headers=other_headers,
+            )
+            assert cross_principal_events.status_code == 404
+
+            cross_principal_approval = client.post(
+                f"/api/v1/landing/tasks/{task_id}/approvals/not-issued",
+                headers=other_headers,
+                json={"decision": "approve", "plan_revision": 1},
+            )
+            assert cross_principal_approval.status_code == 404
 
             cancelled = client.post(
                 f"/api/v1/landing/tasks/{task_id}/cancel",
