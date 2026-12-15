@@ -255,6 +255,31 @@ data: {"event_id":"UUID","event_version":1,"task_id":"UUID","conversation_id":"U
 - No secrets, private prompts, raw retrieved documents, model reasoning or sensitive tool arguments in event payloads.
 - Stream closure does not cancel the task.
 
+## 8. Event type and payload catalogue
+
+The following payload fields are required unless marked optional. Every payload is scoped to the event envelope's task and conversation; IDs must match that task's authoritative snapshot.
+
+| Event type | Required payload | Meaning |
+|---|---|---|
+| `task.accepted` | `status_version`, `accepted_at` | Task admission persisted |
+| `task.plan.proposed` | `plan_revision`, `summary`, `step_count` | User-visible plan revision is available |
+| `task.approval.required` | `approval_id`, `step_id`, `plan_revision`, `capability_id`, `effect_summary`, `risk_tier`, `expires_at` | Exact step awaits approval |
+| `task.approval.decided` | `approval_id`, `decision`, `status` | Approval was accepted/rejected/invalidated |
+| `task.step.started` | `step_id`, `sequence`, `label` | Step execution began |
+| `task.step.progress` | `step_id`, `message`; optional `progress_percent` | Safe progress update; percent is advisory |
+| `task.step.completed` | `step_id`, `status=succeeded`, `summary`, `evidence[]` | Adapter result verified |
+| `task.step.failed` | `step_id`, `status=failed`, `code`, `summary`, `retryable` | Step failed with safe classification |
+| `task.step.reconciling` | `step_id`, `reason_code` | Side-effect outcome is unknown and being reconciled |
+| `task.verification.completed` | `step_id`, `status`, `summary` | Authoritative verification completed |
+| `task.completed` | `status_version`, `summary` | All required steps verified successful |
+| `task.partially_completed` | `status_version`, `summary`, `completed_steps`, `blocked_steps` | Some verified work completed; required work remains |
+| `task.failed` | `status_version`, `code`, `summary` | Task cannot safely continue |
+| `task.cancelled` | `status_version`, `completed_side_effects` | Cancellation completed; committed effects remain |
+| `task.rejected` | `status_version`, `code`, `summary` | Admission or policy rejected the task |
+| `task.degraded` | `mode`, `reason_code`, `user_message` | A declared lower-assurance mode is active |
+
+No event contains chain-of-thought, hidden prompts, raw retrieval chunks, access tokens, raw capability arguments or sensitive provider payloads. `progress_percent` must not imply a guaranteed completion estimate.
+
 ## 8. Capability discovery
 
 ### `GET /capabilities`
