@@ -106,6 +106,17 @@ def test_a2_a3_require_plan_bound_one_time_approval(tier):
     assert claims["target_effect_digest"] == "sha256:" + "a" * 64
 
 
+def test_executor_idempotency_key_is_bound_to_target_effect_digest():
+    service, _approvals, executor = configured_service()
+    service.invoke(object(), invocation())
+    service.invoke(object(), invocation(target_effect_digest="sha256:" + "b" * 64))
+    keys = [call[1]["idempotency_key"] for call in executor.calls]
+    assert len(keys) == 2
+    assert keys[0] != keys[1]
+    assert keys[0].startswith("sha256:")
+    assert keys[1].startswith("sha256:")
+
+
 def test_invalid_approval_denies_before_executor_call():
     service, approvals, executor = configured_service(tier="A2", approval_allowed=False)
     with pytest.raises(PermissionError, match="approval"):
