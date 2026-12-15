@@ -26,3 +26,17 @@ Character Studio can queue MP4 renders as persistent `media_job` records. Jobs c
 The companion now accepts a `companion-interrupt` event that cancels active browser speech or pauses the current audio timeline, clears viseme cues and transitions the avatar to a listening/idle state. The built-in push-to-talk flow dispatches this event as soon as interim speech recognition results arrive. Browser speech recognition availability and microphone permissions remain browser-dependent; this is turn-taking interruption support, not a continuously running neural VAD/full-duplex streaming stack.
 
 The browser SpeechRecognition push-to-talk flow also consumes native `onspeechstart` / `onspeechend` events when the browser exposes them, dispatching voice-activity state to the companion. This is browser-provided VAD feedback; it does not claim a custom neural VAD or streaming audio transport.
+
+
+## Dynamic capability-card interaction
+
+The existing 3D renderer observes the Chat 05 capability explorer's semantic card
+markup through delegated pointer, keyboard-focus and activation listeners. Hover and
+focus on selectable cards trigger a brief pointing/curious response; activating the
+Explore button triggers a present/friendly response. Unavailable cards and cards
+without an Explore action are ignored. Leaving the card restores idle presentation.
+
+This is a presentation-only consumer adapter. Chat 05 continues to own card rendering,
+catalogue metadata and explorer selection. The renderer does not navigate, authorize,
+execute capabilities or change task state. Authoritative task state, voice activity
+and reduced-motion preferences take precedence.
