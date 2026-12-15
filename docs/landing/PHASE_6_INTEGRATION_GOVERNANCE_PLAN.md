@@ -210,3 +210,55 @@ Run 49485172881 has successful `companion-glb` and `backend-tests` jobs. `fronte
 - [ ] Create and verify the integration candidate manifest; then Chat 00 Phase 6 acceptance.
 
 **Disposition remains BLOCKED.** The first concrete producer failure is now diagnosed and assigned to its owner; producer coordination has been initiated. No source code outside Chat 00 ownership was changed, no PR was merged or retargeted, and no approval was requested. Phase 6 cannot be marked complete until the runtime candidate and exact-SHA integration evidence exist.
+
+
+## 12. Latest producer refresh and Chat 00 integration slice — 2026-12-15
+
+### 12.1 Fresh exact-head status
+
+| PR | Workstream | Exact head | Mergeable | Exact-head PR workflow | Finding |
+|---|---|---|---|---|---|
+| #37 | WS-01 renderer | `43389d7712d6e6d07060bd12caad2aef5f003251` | true | 49485172881 — FAILURE | Five browser projects fail on the untrusted cue-provenance assertion; owner notified in comment 7727606085. |
+| #44 | WS-03 gateway | `40f3d75168b138ea20020382e552c5000d2bbf27` | true | 49491676366 — IN PROGRESS at inspection | Producer branch now mergeable; exact-head CI still running. |
+| #47 | WS-04 voice | `3466afc44d3b16e2e8602f4ca6f87ed2ca5aef3f` | true | 49490765731 — SUCCESS | CI passed; UI transcript handshake and physical-device acceptance remain separate gates. |
+| #49 | WS-01 model | `f36491d503d386037a6e8277ee67593decdfd111` | true | 49490720844 — IN PROGRESS at inspection | GLB generation/validation job passed; remaining jobs not yet complete. |
+| #54 | WS-05 capability discovery | `8e8bd6268fbf708d65e29e64bbfd480f44ce12ce` | true | 49491109808 — IN PROGRESS at inspection | Frontend job passed; backend job still running. |
+| #55 | WS-06 guest session | `fba080eb21318a6b51552baf8bf17bc82b28ca3c` | true | 49490258003 — FAILURE | Backend: 335 passed, 4 skipped, 1 failed; guest quota exhaustion test returns true on second consume after limit reached. Owner notified in comment 7727684957. |
+| #57 | WS-07 contract conformance | `43e2e7a6fed8db13029980acd193bdec280a6638` | true | No exact-head PR workflow run returned | Owner asked to trigger/attach exact-head CI in comment 7727685606. |
+| #61 | Chat 00 composition root | `4b757d06061aed68bbc1f5774cc6392a102da14c` | true | 49491791806 — QUEUED at inspection | Adds router registration and startup recovery on a branch based on current #44 head. Draft integration PR; no merge. |
+
+#54's current head and workflow were refreshed after earlier inventory; #55 and #57 are newly surfaced runtime/conformance slices. PR #60 was closed as a superseded draft after #61 was recreated from the latest #44 head. No PR was merged.
+
+### 12.2 Chat 00-owned composition-root implementation
+
+Created draft PR #61: `feat/chat00-phase6-ws03-composition-integration-v2` → `feat/landing-ws03-intelligence-gateway`.
+
+- Registers `app.landing.orchestration.router` in the FastAPI composition root.
+- Keeps Landing endpoints principal-only; guest access is fail-closed until WS-06 trusted actor resolution is integrated.
+- Calls the WS-03 persisted informational task recovery hook after migrations and tenant initialization. Recovery work is scheduled onto the event loop; no capability is invoked.
+- Keeps canonical capability execution disabled/fail-closed.
+
+Commit: `4b757d06061aed68bbc1f5774cc6392a102da14c`. Exact-head workflow run 49491791806 was queued at inspection. PR #61 is not merged or accepted; runtime startup behavior must be validated by its exact-head CI and integration tests.
+
+### 12.3 Newly diagnosed WS-06 failure
+
+PR #55 run 49490258003: frontend passed. Backend failed only `tests/test_guest_trials.py::test_guest_quota_consumption_is_atomic_and_never_exceeds_limit`. After the quota is consumed and committed, the next consume attempt incorrectly returns `True`. The suite reported 335 passed, 4 skipped and 1 failed. This is an authorization/quota correctness blocker; guest runtime cannot be integrated until fixed and reverified. Finding assigned to Chat 06 in PR comment 7727684957.
+
+### 12.4 Current Phase 6 blockers
+
+- [x] Discover and record the active WS-05 capability PR #54.
+- [x] Discover and record the WS-06 guest runtime PR #55 and its exact quota failure.
+- [x] Discover and record WS-07 conformance implementation PR #57.
+- [x] Implement Chat 00-owned WS-03 route registration and startup recovery in draft PR #61.
+- [ ] #37 provenance-test correction and green exact-head CI.
+- [ ] #44 exact-head CI completion and #61 exact-head CI success.
+- [ ] #49 exact-head CI completion and WS-01 stacked renderer/model acceptance evidence.
+- [ ] #54 exact-head CI completion and capability projection contract verification.
+- [ ] #55 quota atomicity fix and green exact-head CI; then trusted guest resolver integration with #44/#61.
+- [ ] #57 exact-head CI and execution against the integrated candidate SHA.
+- [ ] #47 UI transcript handshake and physical-device evidence.
+- [ ] Reconcile remaining WS-02 stacks and run cross-workstream browser/runtime suites.
+- [ ] Produce final candidate manifest with exact included source SHAs and successful verification runs.
+- [ ] Chat 00 Phase 6 acceptance.
+
+**Disposition remains BLOCKED.** A real Chat 00-owned composition-root integration slice is now committed and submitted as draft PR #61, and additional producer workstreams have appeared. Phase 6 cannot be completed while WS-01 has a failing exact-head suite, WS-06 quota enforcement fails, producer workflows remain pending, and no integrated candidate has passed WS-07 conformance/E2E. No approvals or merges were requested/performed.
