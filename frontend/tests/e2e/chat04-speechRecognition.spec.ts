@@ -29,6 +29,7 @@ test.describe("Chat 04 speech recognition adapter",()=>{
   expect(seen[2]).toEqual({finalText:"Hello world",interimText:"",locale:"en-IN"});
   session?.stop();expect(fake.stopped).toBe(true);
  });
+ test("retains unchanged interim hypotheses when a later result changes",()=>{const fake=new FakeRecognition(),seen:any[]=[];startSpeechRecognition("en-IN",{onTranscript:value=>seen.push(value)},targetWith(fake));fake.emit([{isFinal:false,transcript:"hello"}],0);fake.emit([{isFinal:false,transcript:"hello"},{isFinal:true,transcript:"world"}],1);expect(seen[1]).toEqual({finalText:"world",interimText:"hello",locale:"en-IN"});});
  test("normalizes permission errors and closes the session",()=>{
   const fake=new FakeRecognition(),errors:string[]=[],ended:any[]=[];
   const callbacks:SpeechRecognitionCallbacks={onError:value=>errors.push(value),onEnd:value=>ended.push(value)};
