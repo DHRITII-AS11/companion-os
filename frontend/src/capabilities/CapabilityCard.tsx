@@ -1,4 +1,5 @@
 import type { CapabilityCardModel } from "./types";
+import "./capabilityCards.css";
 
 export type CapabilityCardProps = {
   capability: CapabilityCardModel;
