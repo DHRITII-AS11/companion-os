@@ -185,3 +185,13 @@ Owner coordination comments were posted to #37, #44 and #57 (IDs `7728402607`, `
 - Latest governance documentation changes are committed on `docs/landing-phase7-security-ai-governance`; exact-head CI must be refreshed after these commits.
 - Phase 7 remains **IN PROGRESS / NOT ACCEPTED**. Outstanding producer-owned evidence: WS-03 current green CI and prompt/retrieval/capability denial tests; WS-04 transcript/provenance/device evidence; WS-05 trusted projection evidence; WS-06 guest A0/token/quota evidence; WS-07 independent integrated security/conformance/E2E. Chat 00 still needs full route/SQL inventory, PostgreSQL multi-connection quota tests and secret-canary scanning.
 - Phase 6 remains **BLOCKED**. No approval, merge, security certification or release disposition is claimed.
+
+
+### Phase 7 follow-through — latest refresh
+
+- Phase 7 governance PR #71 exact-head run `49500791380` passed on head `b105215833e306d633b7257c9d91064456cb1345`. New audit/plan commits follow that head and need their own exact-head CI refresh.
+- Chat 00 updated `.github/workflows/daily-os-ci.yml` on PR #75 (workflow commit `ac14d149f5cea2dd7a652064968c3f8e610de87d`) to include root `tests/landing/**` path filters and a conditional WS-07 composition integration job.
+- WS-03 PR #44 advanced to `c1ba46aaeb70ca16ea0a5439385f65accb54ac33`; exact-head run `49501619410` failed (16 failed / 419 passed / 4 skipped; frontend passed). Log evidence includes Landing presentation test signature mismatch and task recovery count mismatch. Owner remediation comment `7729292325`.
+- WS-07 PR #78 Wave A composition E2E head `a6d47132666de964d1e3e6293aa479624b9fdac2` has no exact-head run. It still targets old PR #75 base `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; owner asked to sync to the new shared CI base (comment `7729293278`).
+- WS-07 PR #79 Wave C frontend browser conformance head `123d0d03792e86dc6eeb37767f56e390d3fa6deb`, run `49502041367` was IN PROGRESS at last refresh; frontend-only result does not establish integrated E2E.
+- Phase 6 remains BLOCKED. Phase 7 remains IN PROGRESS / NOT ACCEPTED. No approval, merge, deployment, or release action was taken.
