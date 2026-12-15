@@ -221,12 +221,13 @@ class MCPConnectionManager:
             parsed = urlparse(server.endpoint)
             if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
                 raise ValueError("MCP server endpoints must be trusted HTTPS URLs")
+            if any(not isinstance(binding, MCPToolBinding) for binding in server.allowed_tools):
+                raise ValueError("MCP tool bindings are invalid")
             tool_names = [binding.server_tool_name for binding in server.allowed_tools]
             if (len(set(tool_names)) != len(tool_names)
-                    or any(not isinstance(binding, MCPToolBinding)
-                           or not _ID.fullmatch(binding.server_tool_name)
+                    or any(not _ID.fullmatch(binding.server_tool_name)
                            or not _ID.fullmatch(binding.canonical_tool_id)
-                           or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9]*)", binding.canonical_tool_version)
+                           or not re.fullmatch(r"(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)", binding.canonical_tool_version)
                            for binding in server.allowed_tools)):
                 raise ValueError("MCP tool bindings are invalid or duplicated")
             self._servers[server.server_id] = server
