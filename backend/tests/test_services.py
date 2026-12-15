@@ -213,7 +213,7 @@ def test_model_chat_reply_validates_contract_and_carries_memory_context(monkeypa
     monkeypatch.setattr(settings, "ai_base_url", "https://provider.example/v1")
     monkeypatch.setattr("app.llm.complete_json", lambda *args, **kwargs: {"reply":"Let's build this in small verified steps.","intent":"engineering","entities":["Python"],"suggested_actions":["Define acceptance criteria"]})
     with SessionLocal() as db:
-        db.add(Memory(category="skill", content="The user is learning Python", importance=5, tags=["python"]))
+        db.add(Memory(owner_id="local", category="skill", content="The user is learning Python", importance=5, tags=["python"]))
         db.commit()
         result = model_chat_reply(db, "Help me build a Python API", [{"role":"user","content":"I am learning backend development"}])
         assert result["response_mode"] == "configured-model"
