@@ -337,12 +337,16 @@ export class VoiceConversationController {
 
   private startOutput(text: string, turn: number): void {
     this.stopOutput();
-    const output = this.options.speak(text, this.options.locale, {
+    let output: SpeechOutputSession | null = null;
+    let finishedSynchronously = false;
+    let failedSynchronously = false;
+    const callbacks: SpeechOutputCallbacks = {
       onStart: () => {
         if (turn === this.turn && !this.disposed) this.setState("speaking");
       },
       onEnd: () => {
         if (turn !== this.turn || this.disposed) return;
+        finishedSynchronously = true;
         this.output = null;
         this.setState("listening");
       },
@@ -354,13 +358,23 @@ export class VoiceConversationController {
       },
       onError: () => {
         if (turn !== this.turn || this.disposed) return;
+        failedSynchronously = true;
         this.output = null;
         this.callbacks.onError?.("speech-output-failed");
         this.setState("listening");
       },
-    });
-    this.output = output;
-    if (!output) {
+    };
+
+    try {
+      output = this.options.speak(text, this.options.locale, callbacks);
+    } catch {
+      failedSynchronously = true;
+      this.callbacks.onError?.("speech-output-failed");
+      this.setState("listening");
+    }
+
+    this.output = finishedSynchronously || failedSynchronously ? null : output;
+    if (!output && !failedSynchronously) {
       this.callbacks.onError?.("speech-output-failed");
       this.setState("listening");
     }
