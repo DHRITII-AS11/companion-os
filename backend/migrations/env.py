@@ -5,6 +5,7 @@ from app.config import settings
 from app.db import Base
 from app import models  # noqa: F401 - register all ORM metadata
 from app import guest_models  # noqa: F401 - register guest trial tables
+from app import auth_models  # noqa: F401 - register principal credential tables
 
 config = context.config
 if config.config_file_name is not None:

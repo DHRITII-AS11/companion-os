@@ -24,6 +24,9 @@ LATER_MIGRATIONS = {
     "notifications",
     "security_audit_events",
     "rate_limit_buckets",
+    # These credential tables depend on user_identities from a later migration.
+    "principal_credentials",
+    "email_action_tokens",
 }
 
 
