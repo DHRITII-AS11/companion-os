@@ -118,6 +118,68 @@ def get_conversation(conversation_id: str, request: Request,
     }, _request_id(request))
 
 
+def _process_task(actor_id: str, task_id: str) -> None:
+    """Process an admitted task in principal-scoped transactions."""
+    with SessionLocal() as db:
+        db.info["principal_id"] = actor_id
+        row = get_owned_task(db, actor_id, task_id)
+        if row.status != "accepted":
+            return
+        payload = dict(row.payload)
+        payload["status_version"] = int(payload.get("status_version", 1)) + 1
+        payload["updated_at"] = now()
+        append_event(payload, "task.step.progress", {"phase": "planning"})
+        row.status = "planning"
+        row.payload = payload
+        db.commit()
+        try:
+            response = synthesize_response(db=db, actor_id=actor_id, message=str(row.title))
+            db.expire_all()
+            row = get_owned_task(db, actor_id, task_id)
+            if row.status == "cancelled":
+                return
+            payload = dict(row.payload)
+            stamp = now()
+            status = "completed" if response["model"]["status"] == "configured" else "partially_completed"
+            payload["status_version"] = int(payload.get("status_version", 1)) + 1
+            payload["updated_at"] = stamp
+            payload["completed_at"] = stamp
+            append_event(payload, "task.completed" if status == "completed" else "task.degraded",
+                         {"status": status, "evidence_count": len(response["evidence"])})
+            row.status = status
+            row.payload = payload
+            conversation = db.scalar(select(Resource).where(
+                Resource.resource_type == CONVERSATION_TYPE,
+                Resource.payload["conversation_id"].as_string() == payload["conversation_id"],
+                Resource.owner_id == actor_id,
+            ))
+            if conversation is not None:
+                conversation_payload = dict(conversation.payload)
+                messages = list(conversation_payload.get("messages", []))
+                messages.append({
+                    "message_id": payload["assistant_message_id"], "role": "assistant",
+                    "content": response["text"], "created_at": stamp,
+                    "evidence": response["evidence"], "limitations": response["limitations"],
+                    "actions_performed": [],
+                })
+                conversation.payload = {**conversation_payload, "messages": messages[-200:],
+                                        "updated_at": stamp, "last_task_id": task_id}
+            db.commit()
+        except Exception:
+            db.rollback()
+            failed = get_owned_task(db, actor_id, task_id)
+            if failed.status in {"completed", "partially_completed", "cancelled"}:
+                return
+            failed_payload = dict(failed.payload)
+            failed_payload["status_version"] = int(failed_payload.get("status_version", 1)) + 1
+            failed_payload["updated_at"] = now()
+            failed_payload["completed_at"] = failed_payload["updated_at"]
+            append_event(failed_payload, "task.failed", {"code": "PROCESSING_FAILED"})
+            failed.status = "failed"
+            failed.payload = failed_payload
+            db.commit()
+
+
 @router.post("/conversations/{conversation_id}/tasks")
 def create_task(conversation_id: str, body: TaskCreate, request: Request, background_tasks: BackgroundTasks,
                 idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -216,7 +278,7 @@ def stream_task_events(task_id: str, request: Request, after: int = 0,
                 terminal = row.status in {"completed", "partially_completed", "failed", "cancelled", "rejected"}
             for event in events:
                 cursor = event["sequence"]
-                yield f"id: {cursor}\\nevent: {event['type']}\\ndata: {json.dumps(event, separators=(',', ':'))}\\n\\n"
+                yield f"id: {cursor}\nevent: {event['type']}\\ndata: {json.dumps(event, separators=(',', ':'))}\\n\\n"
             if terminal and not events:
                 break
             if not events:
