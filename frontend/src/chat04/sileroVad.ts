@@ -127,7 +127,7 @@ export async function startSileroVoiceActivityDetection(
         autoGainControl: true,
       },
     }),
-    onSpeechStart: () => {
+    onSpeechRealStart: () => {
       if (!stopped) callbacks.onSpeechStart?.();
     },
     onSpeechEnd: (audio: Float32Array) => {
