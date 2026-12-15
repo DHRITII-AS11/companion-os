@@ -20,7 +20,7 @@ class FakeRecognition {
   speechStart() { this.onspeechstart?.(); }
   speechEnd() { this.onspeechend?.(); }
   result(text: string) {
-    this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: text } }] });
+    this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: text, confidence: 0.87 } }] });
   }
 }
 function recognitionTarget(fake: FakeRecognition): Window {
@@ -57,6 +57,9 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
 
     expect(controller.currentState).toBe("awaiting_confirmation");
     expect(controller.pendingText).toBe("Explain vector databases");
+    expect(controller.transcript.confidence).toBe(0.87);
+    expect(controller.transcript.captureStartedAt).toBeGreaterThan(0);
+    expect(controller.transcript.lastResultAt).toBeGreaterThan(0);
     expect(readyTranscripts).toEqual(["Explain vector databases"]);
     expect(await controller.confirmTranscript("Explain vector databases simply")).toBe(true);
     expect(submitted).toEqual(["Explain vector databases simply"]);
