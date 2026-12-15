@@ -286,11 +286,11 @@ Phase 1 retains them for backward compatibility but defines a versioned envelope
 ### State payload
 
 ```ts
+// WS-01 presentation states align with the frozen Landing v1.0.0 contract
+// (docs/landing/CONTRACT_DECISIONS.md, COS-C06).
 type CompanionState =
-  | "idle" | "greeting" | "listening" | "understanding"
-  | "thinking" | "planning" | "speaking" | "executing"
-  | "approval_required" | "verifying" | "completed"
-  | "failed" | "interrupted";
+  | "idle" | "listening" | "planning" | "working"
+  | "awaiting_approval" | "speaking" | "degraded" | "error";
 
 type CompanionStateEventV1 = {
   version: 1;
@@ -325,6 +325,26 @@ type CompanionSpeechEventV1 = {
   visemes: VisemeCueV1[];
 };
 ```
+
+### Contract alignment with Landing v1.0.0
+
+The Landing v1.0.0 contract baseline is maintained by Chat 00 in PR #39. WS-01 does not define a competing task/event API. The companion state is a presentation projection derived from authoritative task snapshots and task events:
+
+| Landing task state / event | Companion presentation state |
+|---|---|
+| `accepted`, `planning`, `task.plan.proposed` | `planning` |
+| `executing`, `verifying`, step started/progress/completed | `working` |
+| `awaiting_approval`, `task.approval.required` | `awaiting_approval` |
+| assistant audio playback / response narration | `speaking` |
+| `task.degraded` or a permitted safe fallback | `degraded` |
+| `failed`, `rejected`, `cancelled` | `error` or `idle` according to terminal presentation policy |
+| no active task | `idle` |
+
+The avatar must never author task status, event sequence, approval state or execution outcome. Fine-grained statuses such as `completed`, `failed`, `verifying` and `interrupted` remain task/event semantics, not additional companion-state enum values. The state adapter consumes the server-authoritative snapshot/event stream described by `docs/landing/API_CONTRACTS.md`; it does not replace that transport.
+
+WS-01 speech cues retain the `cue_source` values in the shared contract (`forced_alignment`, `estimated_phoneme`, `estimated_grapheme`, `browser_boundary`). `companion:speech.v1` is a renderer-facing presentation adapter, not a new landing API event envelope. It must preserve source provenance and correlation with the corresponding task/audio interaction.
+
+**Conformance status:** the shared v1.0.0 baseline is frozen by Chat 00; WS-01 runtime conformance and cross-workstream sign-off remain outstanding and are tracked as an exit gate, not claimed complete by this architecture document.
 
 ### Event rules
 
