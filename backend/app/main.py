@@ -327,7 +327,7 @@ def conversation_detail(conversation_id:int,db:Session=Depends(get_db),_=Depends
 @app.get("/api/v1/memory")
 def list_memories(limit:int=100,db:Session=Depends(get_db),_=Depends(require_local_access)):
     rows=db.scalars(select(Memory).order_by(Memory.created_at.desc()).limit(min(max(limit,1),250))).all()
-    return [{"id":r.id,"category":r.category,"content":r.content,"importance":r.importance,"tags":r.tags or [],"created_at":r.created_at.isoformat()} for r in rows]
+    return [{"id":r.id,"category":r.category,"content":r.content,"importance":r.importance,"tags":r.tags or [],"source_type":r.source_type,"source_ref":r.source_ref,"confidence":r.confidence,"created_at":r.created_at.isoformat(),"updated_at":r.updated_at.isoformat() if r.updated_at else None} for r in rows]
 
 @app.post("/api/v1/memory")
 def create_memory(body:MemoryCreate,db:Session=Depends(get_db),_=Depends(require_local_access)):
@@ -337,11 +337,13 @@ def create_memory(body:MemoryCreate,db:Session=Depends(get_db),_=Depends(require
     if duplicate:
         duplicate.importance=max(duplicate.importance,body.importance)
         duplicate.tags=list(dict.fromkeys([*(duplicate.tags or []),*(tag.strip()[:64] for tag in body.tags if tag.strip())]))[:30]
+        if body.source_ref and not duplicate.source_ref:
+            duplicate.source_ref=body.source_ref.strip()[:240]
         db.commit();db.refresh(duplicate);row=duplicate;created=False
     else:
-        row=Memory(category=body.category,content=body.content.strip(),importance=body.importance,tags=list(dict.fromkeys(t.strip()[:64] for t in body.tags if t.strip()))[:30])
+        row=Memory(category=body.category,content=body.content.strip(),importance=body.importance,tags=list(dict.fromkeys(t.strip()[:64] for t in body.tags if t.strip()))[:30],source_type="user_explicit",source_ref=body.source_ref.strip()[:240] if body.source_ref else None,confidence=1.0)
         db.add(row);db.commit();db.refresh(row);created=True
-    return {"id":row.id,"category":row.category,"content":row.content,"importance":row.importance,"tags":row.tags,"created":created}
+    return {"id":row.id,"category":row.category,"content":row.content,"importance":row.importance,"tags":row.tags,"source_type":row.source_type,"source_ref":row.source_ref,"confidence":row.confidence,"created_at":row.created_at.isoformat(),"updated_at":row.updated_at.isoformat() if row.updated_at else None,"created":created}
 
 @app.patch("/api/v1/memory/{memory_id}")
 def update_memory(memory_id:int,body:MemoryUpdate,db:Session=Depends(get_db),_=Depends(require_local_access)):
@@ -352,7 +354,7 @@ def update_memory(memory_id:int,body:MemoryUpdate,db:Session=Depends(get_db),_=D
     if "tags" in data: data["tags"]=list(dict.fromkeys(t.strip()[:64] for t in data["tags"] if t.strip()))[:30]
     for key,value in data.items(): setattr(row,key,value)
     db.commit();db.refresh(row)
-    return {"id":row.id,"category":row.category,"content":row.content,"importance":row.importance,"tags":row.tags}
+    return {"id":row.id,"category":row.category,"content":row.content,"importance":row.importance,"tags":row.tags,"source_type":row.source_type,"source_ref":row.source_ref,"confidence":row.confidence,"updated_at":row.updated_at.isoformat() if row.updated_at else None}
 
 @app.delete("/api/v1/memory/{memory_id}")
 def delete_memory(memory_id:int,db:Session=Depends(get_db),_=Depends(require_local_access)):
