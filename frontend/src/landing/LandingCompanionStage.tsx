@@ -41,6 +41,32 @@ export default function LandingCompanionStage() {
     return () => observer.disconnect();
   }, []);
 
+  // Add landing-context semantics without changing the shared renderer.
+  // Its workspace fallback mentions chat, which is not exposed on this public page.
+  useEffect(() => {
+    if (!isNearViewport || reducedMotion) return;
+    const element = host.current;
+    if (!element) return;
+
+    const adaptRenderer = () => {
+      const viewport = element.querySelector<HTMLElement>(".avatar-stage");
+      if (!viewport) return;
+      viewport.setAttribute("role", "img");
+      if (viewport.classList.contains("avatar-stage-fallback")) {
+        viewport.setAttribute("aria-label", "3D Companion preview is unavailable in this browser.");
+        const fallbackMessage = "3D preview unavailable in this browser.";
+        if (viewport.textContent !== fallbackMessage) viewport.textContent = fallbackMessage;
+      } else {
+        viewport.setAttribute("aria-label", "Animated 3D Companion visual preview.");
+      }
+    };
+
+    adaptRenderer();
+    const observer = new MutationObserver(adaptRenderer);
+    observer.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, [isNearViewport, reducedMotion]);
+
   return (
     <div
       ref={host}
