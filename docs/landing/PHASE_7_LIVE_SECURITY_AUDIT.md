@@ -221,3 +221,11 @@ Implemented on Chat 00 PR #77:
 Current Chat 00 PR #77 head: `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`; exact-head workflow `49502942253` is queued/in progress at this checkpoint. Do not mark the concurrency finding closed until this exact run passes. The test is gated by `RUN_POSTGRES_RATE_LIMIT_TESTS=1` and asserts that it is actually running on PostgreSQL.
 
 SEC-FIND-001 remains **OPEN / implementation added, CI pending**. Guest-specific WS-06 quota coverage remains a separate dependency and is not inferred from the platform limiter test.
+
+
+## 11. WS-07 browser CI and latest Chat 00 exact-head runs
+
+- WS-07 PR #79 head `123d0d03792e86dc6eeb37767f56e390d3fa6deb`, exact-head workflow `49502041367`: **SUCCESS** for both backend and frontend jobs. This validates the frontend-only public Landing browser conformance slice on its own Chat 02 branch; it is not a combined Chat 00 backend + Chat 02 frontend application E2E result.
+- Chat 00 PR #77 head `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`, workflow `49502942253`: IN PROGRESS at this checkpoint. Its PostgreSQL multi-connection quota regression and full regression suite are not yet counted as passed.
+- Phase 7 governance PR #71 latest head `b4a23893b27dd6a56539455608729a989c52b126`, workflow `49503077516`: IN PROGRESS at this checkpoint. The earlier exact-head workflow `49500791380` passed on the prior head only.
+- WS-07 PR #78 Wave A remains unverified: head `a6d47132666de964d1e3e6293aa479624b9fdac2` still targets the prior #75 base. Chat 00 requested synchronization to the new workflow-enabled #75 head in comment `7729293278`; no owner push/synchronization is assumed.
