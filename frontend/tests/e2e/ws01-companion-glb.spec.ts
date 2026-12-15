@@ -47,6 +47,9 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Idle");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Talk_Demo");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Wave");
+  await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Present");
+  await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Point");
+  await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Think");
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_aa");
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_ee");
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_oh");
