@@ -77,3 +77,20 @@ standalone GLB validator also checks that every required expression target survi
 glTF export, preventing a visually incomplete face from passing CI. The existing
 Companion3D expression dispatcher consumes these morph names without adding a second
 facial animation runtime or changing the voice/lip-sync ownership boundary.
+
+
+## Phase 5 — articulated body animation library
+
+The existing named runtime actions are authored as multi-joint poses rather than a
+single upper-arm rotation. Idle includes a subtle head, torso and shoulder cycle;
+wave coordinates the upper arm, forearm, wrist and finger chains; present uses both
+arms and hands; point articulates the right arm and keeps the index finger extended;
+think combines a head tilt with a raised left hand. Each action keys a deterministic
+neutral pose at its start/end so stale transforms do not leak between clips.
+
+The GLB validator now checks that each required body clip actually animates its
+contracted joints, validates channel sampler references, and verifies that the talk
+demo drives the Mouth_Visemes weight channel. The browser acceptance suite checks
+that the full named action set is available to the existing Three.js runtime and
+continues to exercise gesture dispatch. No new animation runtime or workstream
+ownership boundary is introduced.
