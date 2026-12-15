@@ -27,13 +27,13 @@ Added and expanded `tests/landing/integration/test_ws00_composition.py`:
 - Uses the real `app.main:app` composition root from Chat 00 PR #75, not a test-only FastAPI instance.
 - Confirms the Landing session, conversation and task routes are registered on the application.
 - Confirms unauthenticated Landing access returns 401.
-- Confirms a `Guest` authorization scheme is not silently promoted to a principal; it returns 401 while the Landing actor bridge remains intentionally principal-only.
+- Confirms malformed `Guest` tokens, JWT-shaped guest credentials and guest-session-like Bearer credentials are not promoted to principals; all return 401 while the Landing actor bridge remains intentionally principal-only.
 - Creates a real principal token and exercises the mounted session/conversation endpoints.
 - Confirms a second principal cannot read the first principal's conversation (404 non-disclosure).
 - Confirms authenticated callers cannot request `execute_allowed` (409 fail-closed).
 - Confirms the composed capability endpoint exposes an empty catalogue while trusted registry wiring is absent.
 - Confirms approval attempts fail closed (409) while no approval issuer is configured.
-- Exercises real informational task admission, same-key/same-body idempotent replay, same-key/different-body 409 conflict, owner task retrieval, cross-principal task/cancel/events/approval 404 non-disclosure, task cancellation, and authenticated SSE accepted/cancelled event replay with strictly increasing sequence IDs.
+- Exercises real informational task admission, missing/malformed Idempotency-Key rejection (422), same-key/same-body idempotent replay, same-key/different-body 409 conflict, owner task retrieval, cross-principal task/cancel/events/approval 404 non-disclosure, task cancellation, and authenticated SSE accepted/cancelled event replay with strictly increasing sequence IDs.
 - Stubs only the background model worker in this composition test to avoid provider/network dependencies; auth, route handlers, persistence, policy denials and SSE remain real. Worker lifecycle is separately exercised by the Phase 3 producer-boundary suite.
 - Cleans up the test-owned principal identities and Landing resources.
 
@@ -179,3 +179,8 @@ Added a separate test-only contribution on the Chat 02 public Landing + hero can
 - The tests live under `frontend/tests/landing/**`, WS-07's owned frontend test path. They do not change Chat 02 components/styles or Chat 01 renderer code.
 - Exact-head workflow run `49498490678` was created for the PR #79 frontend path and was still in progress at this status update.
 - This advances frontend-only Wave C conformance. It does not close Wave C: the real browser suite is based on Chat 02's PR #42 branch and is not yet running against the Chat 00 composed backend candidate in one integrated branch.
+
+
+### Latest Wave A security-boundary extension
+
+The composition test now also sends three guest-shaped authorization values (including JWT-shaped and Bearer guest-session-like values) and expects 401 for each. Task admission also verifies missing and malformed `Idempotency-Key` values return 422 before testing valid replay and conflict behavior.
