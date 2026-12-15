@@ -38,8 +38,8 @@ def test_hybrid_memory_retrieval_blends_local_embedding_scores(monkeypatch):
     from app.models import Memory
 
     with SessionLocal() as db:
-        first = Memory(category="project", content="Building a local speech companion", importance=3, tags=["voice"])
-        second = Memory(category="learning", content="Studying binary search algorithms", importance=3, tags=["dsa"])
+        first = Memory(owner_id="local", category="project", content="Building a local speech companion", importance=3, tags=["voice"])
+        second = Memory(owner_id="local", category="learning", content="Studying binary search algorithms", importance=3, tags=["dsa"])
         db.add_all([first, second]); db.commit(); db.refresh(first); db.refresh(second)
         monkeypatch.setenv("COMPANION_EMBEDDING_MODEL", "/local/test-model")
         monkeypatch.setattr(services, "_semantic_memory_scores", lambda _query, _rows: {first.id: 0.95, second.id: -0.2})
@@ -54,7 +54,7 @@ def test_memory_semantic_retrieval_does_not_return_unrelated_negative_similarity
     from app.models import Memory
 
     with SessionLocal() as db:
-        row = Memory(category="project", content="Building a local speech companion", importance=3, tags=["voice"])
+        row = Memory(owner_id="local", category="project", content="Building a local speech companion", importance=3, tags=["voice"])
         db.add(row); db.commit(); db.refresh(row)
         monkeypatch.setenv("COMPANION_EMBEDDING_MODEL", "/local/test-model")
         monkeypatch.setattr(services, "_semantic_memory_scores", lambda _query, _rows: {row.id: -0.7})
