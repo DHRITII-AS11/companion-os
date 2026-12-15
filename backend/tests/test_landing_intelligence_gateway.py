@@ -90,3 +90,92 @@ def test_gateway_rejects_model_citations_not_present_in_authorized_context():
         assert result["model"]["status"] == "degraded"
         assert result["evidence"]
         assert all(item["source_ref"] != "knowledge:999:secret" for item in result["evidence"])
+
+
+def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
+    from fastapi import FastAPI
+    from app.db import SessionLocal, get_db
+    from app.models import Resource, UserIdentity
+    from app.security import require_local_access
+    from app.landing.orchestration.router import router
+
+    owner_id = "landing-api-owner"
+    other_id = "landing-api-other"
+    with SessionLocal() as db:
+        for user_id in (owner_id, other_id):
+            if db.get(UserIdentity, user_id) is None:
+                db.add(UserIdentity(id=user_id, handle=user_id, display_name=user_id))
+        db.commit()
+
+    actor = {"user_id": owner_id, "display_name": "Owner"}
+
+    def override_actor():
+        return actor
+
+    def override_db():
+        with SessionLocal() as db:
+            db.info["principal_id"] = actor["user_id"]
+            yield db
+
+    monkeypatch.setattr(
+        "app.landing.orchestration.router.synthesize_response",
+        lambda **kwargs: {
+            "text": "Grounded test response", "evidence": [], "limitations": [],
+            "model": {"status": "configured", "latency_ms": 1}, "actions_performed": [],
+        },
+    )
+    test_app = FastAPI()
+    test_app.include_router(router)
+    test_app.dependency_overrides[require_local_access] = override_actor
+    test_app.dependency_overrides[get_db] = override_db
+
+    with TestClient(test_app) as client:
+        created = client.post("/api/v1/landing/conversations", json={"title": "Lifecycle"})
+        assert created.status_code == 200
+        conversation_id = created.json()["data"]["conversation_id"]
+
+        headers = {"Idempotency-Key": "landing-test-idempotency-001"}
+        submitted = client.post(
+            f"/api/v1/landing/conversations/{conversation_id}/tasks",
+            json={"message": "Test the task lifecycle."}, headers=headers,
+        )
+        assert submitted.status_code == 200
+        task_id = submitted.json()["data"]["task"]["task_id"]
+
+        replay = client.post(
+            f"/api/v1/landing/conversations/{conversation_id}/tasks",
+            json={"message": "Test the task lifecycle."}, headers=headers,
+        )
+        assert replay.status_code == 200
+        assert replay.json()["data"]["task"]["task_id"] == task_id
+
+        conflict = client.post(
+            f"/api/v1/landing/conversations/{conversation_id}/tasks",
+            json={"message": "Different request."}, headers=headers,
+        )
+        assert conflict.status_code == 409
+
+        task = client.get(f"/api/v1/landing/tasks/{task_id}")
+        assert task.status_code == 200
+        assert task.json()["data"]["task"]["status"] == "completed"
+
+        events = client.get(f"/api/v1/landing/tasks/{task_id}/events?after=0")
+        assert events.status_code == 200
+        assert "task.accepted" in events.text
+        assert "task.completed" in events.text
+
+        conversation = client.get(f"/api/v1/landing/conversations/{conversation_id}")
+        assert conversation.status_code == 200
+        assert any(item["role"] == "assistant" for item in conversation.json()["data"]["messages"])
+
+        actor["user_id"] = other_id
+        denied = client.get(f"/api/v1/landing/tasks/{task_id}")
+        assert denied.status_code == 404
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = owner_id
+        db.query(Resource).filter(
+            Resource.owner_id == owner_id,
+            Resource.resource_type.in_(["landing_task", "landing_conversation"]),
+        ).delete(synchronize_session=False)
+        db.commit()
