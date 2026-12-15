@@ -1,7 +1,8 @@
 # Phase 3 — Repository/Git Governance Acceptance
 
-**Status:** IN PROGRESS — BLOCKED ON MAIN BRANCH PROTECTION  
+**Status:** IN PROGRESS — ADMINISTRATOR ACTION REQUIRED  
 **Branch:** `docs/landing-phase3-git-governance`  
+**Head:** `f9980154e566e86344dfd01422aa271419c08a90`  
 **Depends on:** Phase 2 shared contract baseline v1.0.0  
 **Merge policy:** No landing PR merges until complete implementation and final integration acceptance.
 
@@ -14,9 +15,10 @@
 | Assign one primary owner per workstream/file family | `FILE_OWNERSHIP.md` | COMPLETE |
 | Register existing components and approved extension boundaries | `COMPONENT_REGISTRY.md` | COMPLETE |
 | Require workstream, base, dependency, contract and evidence metadata in PRs | `.github/PULL_REQUEST_TEMPLATE.md` | COMPLETE |
-| Verify exact-head CI for Phase 3 branch | GitHub Actions run on final Phase 3 head | PENDING |
-| Verify/enforce main branch rules or ruleset | Administrator evidence from GitHub Settings | BLOCKED — API access returned 403 |
-| Establish verified distinct GitHub reviewer identities / CODEOWNERS | Repository administrator/owner decision | BLOCKED — no distinct verified workstream reviewer identities supplied |
+| Exact-head Phase 3 CI | Push run `49467379510`, head `f9980154e566e86344dfd01422aa271419c08a90` | PASS |
+| Enforce and verify main branch rules/ruleset | Administrator-side GitHub Settings evidence | BLOCKED — current branch metadata previously reported `protected:false`; branch-protection API read returned 403 |
+| Establish verified reviewer identities / CODEOWNERS decision | Repository administrator/owner decision | BLOCKED — no distinct verified workstream reviewer identities supplied |
+| Chat 00 final governance review | This acceptance record | PENDING external controls |
 
 ## Required administrator-side settings
 
@@ -28,7 +30,7 @@ On `main`, enable and verify:
 - Up-to-date branch or merge-queue requirement.
 - Explicit bypass policy limited to documented emergency administration.
 
-If the repository is using rulesets rather than classic branch protection, verify the effective ruleset applies to `main`. Record the rule names and evidence in this file after verification. Do not claim enforcement based on documentation alone.
+If using rulesets rather than classic branch protection, verify the effective ruleset applies to `main`. Record rule names and administrator-provided evidence here. Documentation alone is not enforcement.
 
 ## Acceptance checklist
 
@@ -37,9 +39,9 @@ If the repository is using rulesets rather than classic branch protection, verif
 - [x] File ownership and protected shared surfaces assigned.
 - [x] Existing reusable components registered; duplication constraints recorded.
 - [x] PR template extended for ownership, contract conformance and exact-head evidence.
-- [ ] Exact-head Phase 3 CI passes.
-- [ ] Administrator enables and verifies required branch protection/ruleset settings. Current GitHub branch metadata reports `main.protected=false`.
+- [x] Exact-head Phase 3 push CI passed.
+- [ ] Administrator enables and verifies required branch protection/ruleset settings.
 - [ ] Reviewer identity and CODEOWNERS enforcement decision recorded.
-- [ ] Chat 00 performs final Phase 3 governance review.
+- [ ] Chat 00 performs final Phase 3 governance review after external controls are evidenced.
 
-**Phase 3 is not accepted yet.** The governance artifacts are pushed on the dedicated branch. Main is confirmed unprotected (`protected:false`), so the most important enforcement control is currently missing. Final exact-head CI and an administrator-enabled/verified ruleset remain outstanding. No merge to `main` has been performed or authorized.
+**Phase 3 is not accepted yet.** All repository-controlled deliverables and exact-head CI are complete. The remaining gates require repository-administrator authority/evidence that the current GitHub integration does not expose. No merge to `main` has been performed or authorized.
