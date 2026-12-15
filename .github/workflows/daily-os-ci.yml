@@ -118,6 +118,14 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run browser acceptance and accessibility tests
         run: npm run test:e2e
+      - name: Upload WS-01 browser acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ws01-phase1-browser-evidence-${{ github.sha }}
+          path: frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Build frontend
         run: npm run build
   companion-glb:
