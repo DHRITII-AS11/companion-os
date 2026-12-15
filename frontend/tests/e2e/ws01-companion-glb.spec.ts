@@ -54,6 +54,12 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     await page.evaluate(name => window.dispatchEvent(new CustomEvent("companion-speak", { detail: { text: "Hello", gesture: name } })), gesture);
     await expect(viewer).toHaveAttribute("data-active-animation", gesture);
   }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(viewer).toHaveAttribute("data-reduced-motion", "true");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion-speak", { detail: { text: "Hello", gesture: "wave" } })));
+  await expect(viewer).toHaveAttribute("data-active-animation", "idle");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(viewer).toHaveAttribute("data-reduced-motion", "false");
   await page.evaluate(() => window.dispatchEvent(new Event("companion-interrupt")));
   await expect(viewer).toHaveAttribute("data-active-animation", "idle");
   await page.screenshot({ path: "test-results/ws01-companion-glb.png", fullPage: true });
