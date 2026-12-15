@@ -150,7 +150,9 @@ jobs:
           PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
           mkdir -p build/companion
-          blender --background --python assets/blender/create_companion.py -- --output build/companion/companion.glb
+          python3 assets/blender/validate_character_profile.py assets/blender/character_profile.json
+          python3 -m unittest discover -s assets/blender -p 'test_*.py'
+          blender --background --python assets/blender/create_companion.py -- --output build/companion/companion.glb --profile assets/blender/character_profile.json
           test -s build/companion/companion.blend
           test -s build/companion/companion.glb
       - name: Validate GLB container, rig, morph targets and clips
@@ -158,7 +160,7 @@ jobs:
       - name: Generate versioned asset manifest and SHA-256
         run: |
           BLENDER_VERSION="$(blender --version | head -n 1)"
-          python3 assets/blender/build_companion_manifest.py build/companion/companion.glb --output build/companion/manifest.json --blender-version "$BLENDER_VERSION"
+          python3 assets/blender/build_companion_manifest.py build/companion/companion.glb --output build/companion/manifest.json --blender-version "$BLENDER_VERSION" --profile assets/blender/character_profile.json
       - name: Upload generated validation artifacts
         uses: actions/upload-artifact@v4
         with:
