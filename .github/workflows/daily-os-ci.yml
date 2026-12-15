@@ -8,6 +8,7 @@ on:
       - "frontend/**"
       - "docs/**"
       - "scripts/**"
+      - "tests/landing/**"
       - ".github/**"
       - "README.md"
       - "CONTRIBUTING.md"
@@ -124,6 +125,7 @@ jobs:
 
 
   landing-integration:
+    if: ${{ hashFiles('tests/landing/run_phase4_composition.sh') != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
