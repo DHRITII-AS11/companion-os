@@ -146,7 +146,7 @@ def _validate_purpose_output(purpose: str, content: dict[str, Any]) -> None:
                 raise ModelProviderError("Plan proposal step has an invalid schema.")
             version = step.get("capability_version")
             if (not isinstance(step.get("capability_id"), str) or not 1 <= len(step["capability_id"]) <= 100
-                    or not isinstance(version, str) or not __import__("re").fullmatch(r"^[0-9]+\\.[0-9]+\\.[0-9]+$", version)
+                    or not isinstance(version, str) or not __import__("re").fullmatch(r"^[0-9]+\.[0-9]+\.[0-9]+$", version)
                     or not isinstance(step.get("label"), str) or not 1 <= len(step["label"]) <= 120
                     or step.get("risk_tier") not in {"A0", "A1", "A2", "A3", "A4"}):
                 raise ModelProviderError("Plan proposal step has an invalid schema.")
