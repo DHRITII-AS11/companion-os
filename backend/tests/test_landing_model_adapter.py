@@ -57,7 +57,7 @@ def test_unconfigured_provider_fails_closed(monkeypatch):
 def test_non_object_and_oversized_outputs_are_rejected(monkeypatch):
     monkeypatch.setattr(adapters, "model_is_configured", lambda: True)
     monkeypatch.setattr(adapters, "complete_json", lambda *a, **k: ["not", "an", "object"])
-    with pytest.raises(ModelProviderError, match="invalid or oversized"):
+    with pytest.raises(ModelProviderError, match="JSON object"):
         adapters.ExistingLLMAdapter().complete(
             purpose="response_synthesis", system_prompt="safe", payload={}
         )
