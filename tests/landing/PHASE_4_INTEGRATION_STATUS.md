@@ -33,7 +33,7 @@ Added and expanded `tests/landing/integration/test_ws00_composition.py`:
 - Confirms authenticated callers cannot request `execute_allowed` (409 fail-closed).
 - Confirms the composed capability endpoint exposes an empty catalogue while trusted registry wiring is absent.
 - Confirms approval attempts fail closed (409) while no approval issuer is configured.
-- Exercises real informational task admission, same-key/same-body idempotent replay, owner task retrieval, cross-principal task 404, task cancellation, and authenticated SSE replay with accepted/cancelled events and strictly increasing sequence IDs.
+- Exercises real informational task admission, same-key/same-body idempotent replay, same-key/different-body 409 conflict, owner task retrieval, cross-principal task/cancel/events/approval 404 non-disclosure, task cancellation, and authenticated SSE accepted/cancelled event replay with strictly increasing sequence IDs.
 - Stubs only the background model worker in this composition test to avoid provider/network dependencies; auth, route handlers, persistence, policy denials and SSE remain real. Worker lifecycle is separately exercised by the Phase 3 producer-boundary suite.
 - Cleans up the test-owned principal identities and Landing resources.
 
@@ -130,3 +130,10 @@ This covers the current fail-closed behavior at the real HTTP boundary; it does 
 The Wave A test now replaces only the background model worker with a no-op, then explicitly cancels the admitted task before reading its SSE stream. This avoids external model/provider calls and prevents a non-terminal stream from waiting for its 55-second timeout. The test still traverses the real central FastAPI application, principal-token dependency, WS-03 route handlers, database persistence, policy denial paths, task cancellation, and SSE generator. No auth or authorization enforcement is mocked.
 
 The capability empty-catalogue and approval-issuer fail-closed assertions are included in the same real-composition test. These are conformance assertions for current safe behavior, not a claim that a live registry or approval issuer has been implemented.
+
+
+## Additional composed authorization coverage — 2026-12-15
+
+The Wave A HTTP test now also attempts to reuse an idempotency key with a different request body (expected 409), and attempts task cancellation, event-stream access, and approval access as a second principal (expected 404 for each). This strengthens the actual composition-root test beyond read-only cross-principal isolation. The same-owner task is then cancelled and its accepted/cancelled events are checked through the real SSE route.
+
+The Phase 4 candidate remains based on the earlier Chat 00 PR #61 composition branch. Chat 00 has since published PR #69 against a newer WS-03 producer head; the branch histories are divergent (the compare reports 7 commits behind and 12 ahead), so WS-07 has not blindly retargeted the Phase 4 PR. A safe rebase/integration base must be published by Chat 00 or explicitly coordinated across the owners before the E2E suite can be considered tested against the current composition candidate.
