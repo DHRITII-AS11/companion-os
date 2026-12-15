@@ -50,6 +50,9 @@ export type VoiceConversationOptions = {
   callbacks?: VoiceConversationCallbacks;
   recognitionTarget?: Window;
   speechEndDebounceMs?: number;
+  /** Consecutive transient recognition failures before capture fails closed. */
+  maxRecognitionRetries?: number;
+  recognitionRetryBaseMs?: number;
 };
 
 /**
@@ -70,7 +73,8 @@ export class VoiceConversationController {
   private state: VoiceConversationState = "idle";
   private running = false;
   private disposed = false;
-  private turn = 0;\n  private recognitionRetryCount = 0;
+  private turn = 0;
+  private recognitionRetryCount = 0;
   private finalText = "";
   private consumedFinalChars = 0;
   private interimText = "";
@@ -250,14 +254,16 @@ export class VoiceConversationController {
           }
           if (result.error === "network" || result.error === "unknown") {
             this.recognitionRetryCount += 1;
-            const maxRetries = Math.max(0, this.options.maxRecognitionRetries ?? 3);
+            const requestedRetries = this.options.maxRecognitionRetries ?? 3;
+            const maxRetries = Number.isFinite(requestedRetries) ? Math.max(0, Math.floor(requestedRetries)) : 3;
             if (this.recognitionRetryCount > maxRetries) {
               this.running = false;
               this.setState("failed");
               return;
             }
             this.setState("listening");
-            const base = Math.max(1, this.options.recognitionRetryBaseMs ?? 500);
+            const requestedBase = this.options.recognitionRetryBaseMs ?? 500;
+            const base = Number.isFinite(requestedBase) ? Math.max(1, requestedBase) : 500;
             this.scheduleRecognitionRestart(Math.min(base * (2 ** (this.recognitionRetryCount - 1)), 4000));
             return;
           }
