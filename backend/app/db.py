@@ -24,6 +24,19 @@ class PrincipalScopedSession(SQLAlchemySession):
     Request sessions should have one principal. This defensive refresh also makes
     internal sessions safe if a maintenance workflow deliberately changes context.
     """
+    def connection(self, *args, **kwargs):
+        """Deny public Core connection access in a tenant-bound session.
+
+        SQLAlchemy's ORM execution and unit-of-work use its private
+        _connection_for_bind() path; application code must use mapped ORM
+        statements so tenant criteria remain attached to every operation.
+        """
+        if self.info.get("principal_id"):
+            raise PermissionError(
+                "Direct Connection access is disabled in principal-scoped sessions; use ORM-mapped statements."
+            )
+        return super().connection(*args, **kwargs)
+
     def get(self, entity, ident, **kwargs):
         principal_id = self.info.get("principal_id")
         if principal_id:
