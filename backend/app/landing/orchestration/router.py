@@ -7,7 +7,7 @@ import hashlib
 import json
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
@@ -106,12 +106,27 @@ def create_conversation(body: ConversationCreate, request: Request,
 
 @router.get("/conversations/{conversation_id}")
 def get_conversation(conversation_id: str, request: Request,
+                     cursor: str | None = Query(default=None, max_length=64),
                      db: Session = Depends(get_db), actor=Depends(require_local_access)):
     actor_id = _principal(actor)
     row = _conversation(db, actor_id, conversation_id)
     stored_messages = row.payload.get("messages", [])
+    if not isinstance(stored_messages, list):
+        stored_messages = []
+    end = len(stored_messages)
+    if cursor is not None:
+        cursor_index = next(
+            (index for index, item in enumerate(stored_messages)
+             if isinstance(item, dict) and item.get("message_id") == cursor),
+            None,
+        )
+        if cursor_index is None:
+            raise HTTPException(400, "Conversation cursor is invalid or expired")
+        end = cursor_index
+    start = max(0, end - 50)
+    page = stored_messages[start:end]
     messages = []
-    for item in stored_messages[-50:]:
+    for item in page:
         if not isinstance(item, dict):
             continue
         projected = {
@@ -135,7 +150,7 @@ def get_conversation(conversation_id: str, request: Request,
         "conversation_id": conversation_id, "status": row.status, "title": row.title,
         "created_at": row.payload["created_at"], "updated_at": row.payload["updated_at"],
         "last_task_id": row.payload.get("last_task_id"),
-        "messages": messages, "next_cursor": None,
+        "messages": messages, "next_cursor": (page[0].get("message_id") if start > 0 and page else None),
     }, _request_id(request))
 
 
