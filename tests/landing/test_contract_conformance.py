@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -175,7 +177,8 @@ def _example(schema: dict[str, Any], field: str = "") -> Any:
             if "if" in condition and "then" in condition and _matches(result, condition["if"]):
                 for key in condition["then"].get("required", []):
                     if key not in result:
-                        result[key] = _example(condition["then"].get("properties", {}).get(key, {}), key)
+                        property_schema = schema.get("properties", {}).get(key, {})
+                        result[key] = _example(property_schema, key)
         return result
     if kind == "array":
         return []
@@ -297,3 +300,31 @@ def test_api_contract_requires_idempotency_and_safe_timeout_reconciliation():
     assert "same key + different body returns 409" in api
     assert "reconcile before retry" in api.lower()
     assert "never accept the master provisioning credential" in api.lower()
+
+
+def test_canonical_repository_contract_validator_passes():
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "validate_landing_contracts.py")],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("schema_name", "property_name"),
+    [
+        ("approval.schema.json", "capability_version"),
+        ("capability.schema.json", "version"),
+        ("task.schema.json", "capability_version"),
+    ],
+)
+def test_semver_pattern_accepts_standard_semver(schema_name, property_name, schemas):
+    pattern = schemas[schema_name]["properties"][property_name]["pattern"]
+    assert re.search(pattern, "1.0.0"), (
+        f"{schema_name}.{property_name} rejects valid semantic version 1.0.0; "
+        f"pattern is {pattern!r}. Correct the source contract in Chat 00's "
+        "Phase 2 contract branch, then update the pinned schema SHA."
+    )
