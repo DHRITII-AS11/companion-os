@@ -1,7 +1,7 @@
 # Chat 05 — Capability Explorer Interactions
 
 **Phase:** 5 — Interactions  
-**Status:** Initial implementation committed; automated verification pending.
+**Status:** Implementation and automated interaction coverage committed; exact-head CI verification pending.
 
 ## Scope
 
@@ -29,6 +29,16 @@ It does not own search (Phase 11), intent inference/ranking (Phase 6), preview/d
 ## Safety and ownership
 
 The component accepts only already-normalized, already-policy-filtered card models. Client-side state is presentation only. The callback is an event seam; the consumer must route through the owning module and its existing backend policy/runtime. No new route, API, registry or authorization behavior is introduced.
+
+## Validation
+
+- [x] View state transitions and category selection implemented.
+- [x] Complete catalogue retained independently of featured/category views.
+- [x] Unknown and unavailable selections rejected by the pure reducer.
+- [x] Source catalogue is not mutated by visible-card derivation.
+- [x] Interaction tests added to `frontend/tests/e2e/capability-registry.spec.ts`.
+- [ ] Exact-head push and pull-request CI success.
+- [ ] Rendered shell integration and visual review (owned by Chat 02 / Chat 07).
 
 ## Validation plan
 
