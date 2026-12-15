@@ -64,7 +64,7 @@ export class VoiceConversationController {
   private state: VoiceConversationState = "idle";
   private running = false;
   private disposed = false;
-  private turn = 0;
+  private turn = 0;\n  private recognitionRetryCount = 0;
   private finalText = "";
   private consumedFinalChars = 0;
   private interimText = "";
@@ -163,7 +163,7 @@ export class VoiceConversationController {
 
   async confirmTranscript(editedText?: string): Promise<boolean> {
     if (this.disposed || !this.running || !this.pendingTranscript) return false;
-    const text = (editedText ?? this.pendingTranscript).trim();
+    const text = preserveSpeechTranscript(editedText ?? this.pendingTranscript);
     if (!text) return false;
 
     this.pendingTranscript = "";
@@ -227,8 +227,20 @@ export class VoiceConversationController {
           if (this.running && result.transcript.finalText.length > this.consumedFinalChars) this.scheduleSpeechEnd();
           if (result.error && (result.error === "not-allowed" || result.error === "service-not-allowed" || result.error === "audio-capture" || result.error === "unsupported")) {
             this.running = false;
-            this.callbacks.onError?.(result.error);
             this.setState("failed");
+            return;
+          }
+          if (result.error === "network" || result.error === "unknown") {
+            this.recognitionRetryCount += 1;
+            const maxRetries = Math.max(0, this.options.maxRecognitionRetries ?? 3);
+            if (this.recognitionRetryCount > maxRetries) {
+              this.running = false;
+              this.setState("failed");
+              return;
+            }
+            this.setState("listening");
+            const base = Math.max(1, this.options.recognitionRetryBaseMs ?? 500);
+            this.scheduleRecognitionRestart(Math.min(base * (2 ** (this.recognitionRetryCount - 1)), 4000));
             return;
           }
           if (this.running && !this.disposed && this.state !== "awaiting_confirmation") this.scheduleRecognitionRestart();
@@ -286,7 +298,7 @@ export class VoiceConversationController {
     }
   }
 
-  private scheduleRecognitionRestart(): void {
+  private scheduleRecognitionRestart(delayMs = 300): void {
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null;
