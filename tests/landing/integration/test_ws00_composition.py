@@ -79,6 +79,14 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
                 )
                 assert guest_credential.status_code == 401
 
+            # A guest-session credential on its dedicated header must not be
+            # silently promoted to a principal by the composed Landing router.
+            guest_header_only = client.get(
+                "/api/v1/landing/session",
+                headers={"X-Guest-Authorization": "Guest guest_trial_session_not_a_principal"},
+            )
+            assert guest_header_only.status_code == 401
+
             owner_headers = {"Authorization": f"Bearer {owner_token}"}
             other_headers = {"Authorization": f"Bearer {other_token}"}
 
