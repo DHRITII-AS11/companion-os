@@ -215,3 +215,15 @@ The composition test now also sends three guest-shaped authorization values (inc
 ### Phase 4 disposition
 
 WS-07 has implemented the independently testable composition and browser conformance slices within its owned test paths. Phase 4 cannot truthfully be marked complete: Wave A is based on a stale Chat 00 composition candidate with producer CI failures; Wave B requires the guest actor bridge; Wave C lacks a combined backend/frontend candidate and is awaiting corrected exact-head CI; Wave D lacks trusted live registry/policy wiring; Wave E lacks the composed renderer/voice state path. These are implementation dependencies, not approval tasks. No producer code, shared CI workflow, or other workstream-owned paths are modified by WS-07.
+
+
+## Exact-head Wave C verification — 2026-12-15 (latest)
+
+- PR #79 head `123d0d03792e86dc6eeb37767f56e390d3fa6deb` completed workflow run `49502041367` successfully.
+- Both `frontend-build` and `backend-tests` jobs concluded `success`.
+- The frontend job completed the browser acceptance/accessibility step and production frontend build successfully. This verifies the corrected IntersectionObserver-unavailable test on the exact PR #79 head.
+- The backend job completed its configured backend tests, SQLite migration suite, Docker sandbox isolation, OCR checks and PostgreSQL migration integration suite successfully.
+- This run does **not** execute `tests/landing/**` or the Wave A focused composition runner; the shared CI discovery gap remains. It also does not combine PR #79's Chat 02 frontend base with Chat 00's backend composition.
+- PR #75 remains a separate, stale composition candidate based on WS-03 head `4a41b9cb5f54316c7ee21cd0b3ad015d2e867f3b`, while WS-03 PR #44 is now at `c1ba46aaeb70ca16ea0a5439385f65accb54ac33`. The prior PR #75 backend run `49497126997` had 5 producer-owned failures (393 passed, 4 skipped). No WS-03 or Chat 00-owned files were changed by this update.
+
+**Updated disposition:** Wave C's separate frontend browser conformance slice is now implemented and green on its exact head. Phase 4 remains **IN PROGRESS** because Wave A's focused suite has not been executed against a current passing Chat 00 composition candidate, Wave B guest actor resolution is absent, Wave C still lacks combined backend/frontend task-stream E2E, Wave D lacks trusted live registry/policy wiring, and Wave E lacks the composed renderer/voice event path.
