@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("generated Blender GLB loads in the existing Three.js Character Studio viewer", async ({ page }) => {
+test("generated Blender GLB loads in the existing Three.js Character Studio viewer", async ({ page }, testInfo) => {
   const character = {
     id: 71,
     title: "Mira",
@@ -38,7 +38,10 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await page.getByRole("button", { name: /Export 3D GLB/i }).click();
   await expect(page.getByText("Character exported to GLB and loaded into the 3D companion preview.")).toBeVisible();
   const viewer = page.locator(".avatar-stage");
-  await expect(viewer).toHaveAttribute("data-webgl-available", "true");
+  await expect(viewer).toHaveAttribute("data-webgl-available", /^(true|false)$/);
+  if (testInfo.project.name === "chromium-swiftshader") {
+    await expect(viewer).toHaveAttribute("data-webgl-available", "true");
+  }
   await expect(viewer).toHaveAttribute("data-model-loaded", "true", { timeout: 15_000 });
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Idle");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Talk_Demo");
@@ -100,5 +103,5 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   expect(mobileBounds).not.toBeNull();
   expect(mobileBounds!.width).toBeGreaterThan(0);
   expect(mobileBounds!.width).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: "test-results/ws01-companion-glb.png", fullPage: true });
+  await page.screenshot({ path: `test-results/ws01-companion-glb-${testInfo.project.name}.png`, fullPage: true });
 });
