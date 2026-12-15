@@ -908,3 +908,19 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 @media(max-width:900px){.cos-landing__capability-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cos-landing__capabilities-heading{align-items:flex-start;flex-direction:column;gap:8px}}
 @media(max-width:560px){.cos-landing__hero-visual{padding:10px}.cos-landing__companion-stage{height:350px;min-height:320px}.cos-landing__capability-grid{grid-template-columns:1fr}.cos-landing__capability-card{min-height:190px}.cos-landing__capabilities{margin-top:58px}.cos-landing__capabilities-heading h2{font-size:29px}}
 @media(prefers-reduced-motion:reduce){.cos-landing__capability-card{transition:none}.cos-landing__capability-card:hover{transform:none}}
+
+
+/* Final Phase 3 review adjustment: prevent the hero promise from fragmenting on desktop. */
+@media(min-width:901px){
+  .cos-landing__hero{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr)}
+  .cos-landing__intro--hero{max-width:650px}
+  .cos-landing__intro--hero h1{font-size:clamp(42px,5.2vw,70px);letter-spacing:-.058em}
+  .cos-landing__intro--hero h1 span{white-space:nowrap}
+}
+@media(min-width:901px) and (max-width:1120px){
+  .cos-landing__hero{grid-template-columns:minmax(0,1fr) minmax(0,.95fr);gap:28px}
+  .cos-landing__intro--hero h1{font-size:clamp(40px,4.8vw,54px)}
+}
+@media(max-width:900px){
+  .cos-landing__intro--hero h1 span{white-space:normal}
+}
