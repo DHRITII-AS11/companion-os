@@ -149,6 +149,8 @@ export default function Companion3D() {
     const onModel = (event: Event) => {
       const file = (event as CustomEvent<File>).detail; if (!file) return;
       const url = URL.createObjectURL(file);
+      element.dataset.modelLoaded = "false";
+      element.dataset.modelAnimations = "";
       new GLTFLoader().load(url, gltf => {
         if (model) {
           scene.remove(model);
@@ -163,6 +165,8 @@ export default function Companion3D() {
         mixer?.stopAllAction(); mixer = null;
         const loadedModel = gltf.scene as THREE.Object3D;
         model = loadedModel; loadedModel.scale.setScalar(1.2); loadedModel.position.y = -1.05; scene.add(loadedModel); avatar.visible = false;
+        element.dataset.modelLoaded = "true";
+        element.dataset.modelAnimations = gltf.animations.map(clip => clip.name).join(",");
         morphMeshes.length = 0;
         loadedModel.traverse(object => { if ((object as THREE.Mesh).isMesh && (object as THREE.Mesh).morphTargetDictionary) morphMeshes.push(object as THREE.Mesh); });
         mixer = new THREE.AnimationMixer(loadedModel); animationClock.start();
