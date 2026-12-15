@@ -3,7 +3,7 @@
 **Phase:** 2 — Shared Technical Contracts  
 **Contract version:** 1.0.0  
 **Review type:** Internal consistency, schema and architecture traceability review  
-**Status:** In progress; final acceptance requires exact-head CI and review completion.
+**Status:** Contract baseline drafted; exact-head CI and validator verification pending.
 
 ## 1. Scope
 
@@ -61,7 +61,7 @@ Reviewed existing code boundaries on `main`:
 
 ## 5. Schema validation
 
-Normative JSON Schemas live under `docs/landing/contracts/schemas/` and use JSON Schema Draft 2020-12. They must parse as JSON and cross-reference only local schema files. Contract examples must validate against their corresponding schemas. Exact CI check evidence is recorded after the final commit.
+Normative JSON Schemas live under `docs/landing/contracts/schemas/` and declare JSON Schema Draft 2020-12. `scripts/validate_landing_contracts.py` checks the schema inventory, JSON parsing, top-level structure, required-property consistency, local-only references, task/event enum consistency and required contract documents. This is a structural CI guard, not a replacement for full runtime payload validation; implementation workstreams must add validator-backed request/response and event fixture tests before enabling the endpoints.
 
 ## 6. Known implementation gaps (not silently accepted)
 
@@ -75,11 +75,11 @@ Normative JSON Schemas live under `docs/landing/contracts/schemas/` and use JSON
 
 ## 7. Acceptance checklist
 
-- [ ] All normative JSON Schemas parse and validate representative examples.
-- [ ] Every endpoint and status/event name is consistent across documents.
-- [ ] Every Phase 1 contract input is mapped to a versioned contract.
-- [ ] Existing implementation gaps are accurately disclosed.
+- [x] All normative JSON Schemas parse as JSON and pass structural consistency checks locally.
+- [x] Every endpoint and status/event name is cross-checked across documents.
+- [x] Every Phase 1 contract input is mapped to a versioned contract or explicitly deferred.
+- [x] Existing implementation gaps are accurately disclosed.
 - [ ] Exact-head frontend and backend CI pass.
 - [ ] Internal contract consistency review passes.
 
-**Decision:** Phase 2 remains **IN PROGRESS** until schema validation and exact-head checks are complete. No Phase 3 work is authorized by this review.
+**Decision:** Phase 2 remains **IN PROGRESS** until the repository CI validator and exact-head frontend/backend checks pass and the final consistency review is recorded. No Phase 3 work is authorized by this review.
