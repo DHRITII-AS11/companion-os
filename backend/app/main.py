@@ -88,6 +88,8 @@ async def scheduler_loop():
                 if last_maintenance_date != now_dt.date():
                     from app.daily_os_intelligence import purge_expired_activity_events
                     purge_expired_activity_events(db, now=now_dt)
+                    from app.guest_trial_routes import purge_expired_guest_trials
+                    purge_expired_guest_trials(db, now=now_dt)
                     db.execute(delete(RateLimitBucket).where(RateLimitBucket.window_started_at < now_dt - timedelta(days=2)))
                     last_maintenance_date = now_dt.date()
                     db.commit()
