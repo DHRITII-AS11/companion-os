@@ -57,7 +57,10 @@ def retrieve_knowledge_context(db: Session, *, actor_id: str, query: str,
         results.append({
             "context_id": str(uuid.uuid4()),
             "source_kind": "knowledge_library",
-            "source_ref": f"knowledge:{item['document_id']}:{item.get('id', 'unknown')}",
+            "source_ref": "kl_" + uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"companion-os:knowledge:{item['document_id']}:{item.get('id', 'unknown')}",
+            ).hex,
             "title": str(item.get("document_title", "Knowledge document"))[:180],
             "excerpt": excerpt,
             "locator": {"page": int(item.get("page", 1)), "chunk": str(item.get("id", ""))[:80]},
