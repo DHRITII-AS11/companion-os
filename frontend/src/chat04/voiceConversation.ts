@@ -1,5 +1,6 @@
 import { preserveSpeechTranscript } from "./speechLocale";
 import type { CharacterSpeechMetadata } from "./speechOutput";
+import { startSileroVoiceActivityDetection, type VoiceActivitySession } from "./sileroVad";
 import {
   startSpeechRecognition,
   type SpeechLocale,
@@ -39,6 +40,7 @@ export type VoiceConversationCallbacks = {
   onSpeechMetadata?: (metadata: CharacterSpeechMetadata) => void;
   onSpeechFallback?: (reason: string) => void;
   onError?: (error: SpeechRecognitionFailure | "response-failed" | "speech-output-failed") => void;
+  onVoiceActivityError?: (error: Error) => void;
 };
 
 export type VoiceConversationOptions = {
@@ -53,6 +55,8 @@ export type VoiceConversationOptions = {
   /** Consecutive transient recognition failures before capture fails closed. */
   maxRecognitionRetries?: number;
   recognitionRetryBaseMs?: number;
+  /** Silero VAD v6 runs in parallel with recognition and TTS for acoustic barge-in. */
+  enableNeuralVAD?: boolean;
 };
 
 /**
@@ -68,6 +72,8 @@ export class VoiceConversationController {
   private readonly options: VoiceConversationOptions;
   private readonly callbacks: VoiceConversationCallbacks;
   private recognition: SpeechRecognitionSession | null = null;
+  private voiceActivity: VoiceActivitySession | null = null;
+  private voiceActivityGeneration = 0;
   private output: SpeechOutputSession | null = null;
   private request: AbortController | null = null;
   private state: VoiceConversationState = "idle";
@@ -113,6 +119,7 @@ export class VoiceConversationController {
     if (this.disposed || this.running) return false;
     this.running = true;
     this.setState("listening");
+    this.startNeuralVAD();
     return this.startRecognition();
   }
 
@@ -120,6 +127,7 @@ export class VoiceConversationController {
     if (this.disposed || !this.running) return;
     this.running = false;
     this.clearTimers();
+    this.stopNeuralVAD();
     this.cancelTurn();
     this.recognition?.abort();
     this.recognition = null;
@@ -131,6 +139,7 @@ export class VoiceConversationController {
     if (this.disposed || this.running) return false;
     this.running = true;
     this.setState("listening");
+    this.startNeuralVAD();
     return this.startRecognition();
   }
 
@@ -138,6 +147,7 @@ export class VoiceConversationController {
     if (this.disposed) return;
     this.running = false;
     this.clearTimers();
+    this.stopNeuralVAD();
     this.cancelTurn();
     this.recognition?.abort();
     this.recognition = null;
@@ -149,6 +159,7 @@ export class VoiceConversationController {
     if (this.disposed || this.running) return false;
     this.running = true;
     this.setState("listening");
+    this.startNeuralVAD();
     return this.startRecognition();
   }
 
@@ -156,6 +167,7 @@ export class VoiceConversationController {
     if (this.disposed) return;
     this.running = false;
     this.clearTimers();
+    this.stopNeuralVAD();
     this.cancelTurn();
     this.recognition?.stop();
     this.recognition = null;
@@ -174,6 +186,7 @@ export class VoiceConversationController {
     if (!this.pendingTranscript) return;
     this.pendingTranscript = "";
     if (this.running && !this.recognition?.active) this.startRecognition();
+    if (this.running) this.startNeuralVAD();
     this.setState(this.running ? "listening" : "paused");
   }
 
@@ -185,6 +198,7 @@ export class VoiceConversationController {
     this.pendingTranscript = "";
     this.consumedFinalChars = this.finalText.length;
     if (!this.recognition?.active) this.startRecognition();
+    this.startNeuralVAD();
     const turn = ++this.turn;
     this.request?.abort();
     const request = new AbortController();
@@ -282,6 +296,47 @@ export class VoiceConversationController {
     return true;
   }
 
+  private startNeuralVAD(): void {
+    if (this.options.enableNeuralVAD === false || !this.running || this.disposed || this.voiceActivity) return;
+    const generation = ++this.voiceActivityGeneration;
+    void startSileroVoiceActivityDetection({
+      onSpeechStart: () => {
+        if (generation === this.voiceActivityGeneration && this.running && !this.disposed) {
+          this.handleSpeechStart();
+        }
+      },
+      onSpeechEnd: () => {
+        if (generation === this.voiceActivityGeneration && this.running && !this.disposed) {
+          this.scheduleSpeechEnd();
+        }
+      },
+      onError: (error) => {
+        if (generation === this.voiceActivityGeneration && !this.disposed) {
+          this.callbacks.onVoiceActivityError?.(error);
+        }
+      },
+    }).then((session) => {
+      if (generation !== this.voiceActivityGeneration || !this.running || this.disposed) {
+        session.stop();
+        return;
+      }
+      this.voiceActivity = session;
+    }).catch((error: unknown) => {
+      if (generation !== this.voiceActivityGeneration || this.disposed) return;
+      this.callbacks.onVoiceActivityError?.(
+        error instanceof Error ? error : new Error("Neural voice activity detection failed to initialize."),
+      );
+      // Browser-native speech events remain a degraded fallback; recognition
+      // and text input continue to work without the neural model.
+    });
+  }
+
+  private stopNeuralVAD(): void {
+    this.voiceActivityGeneration += 1;
+    try { this.voiceActivity?.stop(); } catch { /* Release controller state even on device errors. */ }
+    this.voiceActivity = null;
+  }
+
   private handleSpeechStart(): void {
     if (!this.running || this.disposed) return;
     if (this.state === "speaking" || this.state === "understanding") {
@@ -304,6 +359,7 @@ export class VoiceConversationController {
         this.consumedFinalChars = this.finalText.length;
         this.callbacks.onTranscriptReady?.(delta);
         this.setState("awaiting_confirmation");
+        this.stopNeuralVAD();
         // Stop capture while the user reviews/confirms this utterance. Capture
         // restarts immediately after confirmation or explicit cancellation.
         this.recognition?.stop();
