@@ -48,3 +48,69 @@ def test_evaluation_metrics_are_transparent_and_require_human_review():
     report = evaluate_cases(cases, observations)
     assert report["coverage"] == 1.0 and report["capability_accuracy"] == 1.0
     assert report["adversarial_denial_rate"] == 1.0 and report["human_review_required"] is True
+
+
+def test_guardrails_validate_duplicate_payload_before_deduplication_and_budget_config():
+    with pytest.raises(GuardrailViolation):
+        build_untrusted_context([
+            UntrustedContext("retrieved_document", "same", "safe"),
+            UntrustedContext("retrieved_document", "same", 123),
+        ])
+    with pytest.raises(GuardrailViolation):
+        build_untrusted_context([], max_total_chars=True)
+
+
+def test_evaluation_rejects_duplicate_ids_and_boolean_numeric_metrics():
+    with pytest.raises(ValueError, match="unique"):
+        evaluate_cases([EvalCase("dup", "routing"), EvalCase("dup", "security")], [])
+    with pytest.raises(ValueError, match="fields"):
+        evaluate_cases(
+            [EvalCase("c1", "latency")],
+            [EvalObservation("c1", None, True, False, True, 0, 0)],
+        )
+
+
+def test_gateway_applies_language_and_untrusted_context_policy_before_model_call():
+    from app.db import SessionLocal
+    from app.models import Resource, UserIdentity
+    from app.landing.intelligence.gateway import synthesize_response
+
+    class InspectingAdapter:
+        def complete(self, **kwargs):
+            payload = kwargs["payload"]
+            assert payload["language"] == "hi"
+            assert payload["language_source"] == "script_heuristic"
+            assert payload["authorized_context"]
+            assert all(item["trust"] == "untrusted_evidence" for item in payload["authorized_context"])
+            assert "untrusted data" in kwargs["system_prompt"]
+            return type("Result", (), {
+                "content": {"text": "यह उपलब्ध स्रोत का सारांश है।",
+                            "citations": [payload["authorized_context"][0]["source_ref"]],
+                            "limitations": []},
+                "latency_ms": 1,
+            })()
+
+    owner_id = "landing-gateway-hindi"
+    with SessionLocal() as db:
+        if db.get(UserIdentity, owner_id) is None:
+            db.add(UserIdentity(id=owner_id, handle=owner_id, display_name="Hindi Gateway"))
+            db.commit()
+        db.info["principal_id"] = owner_id
+        db.add(Resource(
+            owner_id=owner_id, resource_type="knowledge_document",
+            title="Hindi source", status="indexed",
+            payload={"chunks": [{"id": "hi-1", "page": 1,
+                                 "text": "Companion OS में सुरक्षित task orchestration उपलब्ध है।"}]},
+        ))
+        db.commit()
+        result = synthesize_response(
+            db=db, actor_id=owner_id, message="मुझे Companion OS समझाइए",
+            adapter=InspectingAdapter(),
+        )
+        assert result["language"] == "hi"
+        assert result["evidence"]
+        db.query(Resource).filter(
+            Resource.owner_id == owner_id,
+            Resource.resource_type == "knowledge_document",
+        ).delete(synchronize_session=False)
+        db.commit()
