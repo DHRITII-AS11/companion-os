@@ -584,6 +584,7 @@ def test_instructor_queue_includes_written_lesson_assessment_submissions(monkeyp
     from app.config import settings
     monkeypatch.setattr(settings, "academy_reviewer_ids", "local")
     monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
     with TestClient(app) as client:
         seeded = client.post("/api/v1/academy/courses/catalog/seed",
                              headers={"Authorization": f"Bearer {'M' * 48}"}, json={})
