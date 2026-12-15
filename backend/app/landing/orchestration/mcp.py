@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from threading import RLock
+import copy
 from typing import Any, Protocol
 from urllib.parse import urlparse
 import json
@@ -287,6 +288,8 @@ class MCPConnectionManager:
                         raise MCPError("MCP server returned an invalid tool descriptor")
                     name = tool["name"]
                     if name in allowed_names:
+                        if name in discovered:
+                            raise MCPError("MCP server returned a duplicate tool name")
                         schema = tool.get("inputSchema", {"type": "object", "properties": {}})
                         if not isinstance(schema, dict):
                             raise MCPError("MCP tool input schema is invalid")
@@ -308,7 +311,7 @@ class MCPConnectionManager:
 
     def list_tools(self, *, server_id: str, actor_id: str) -> list[dict[str, Any]]:
         connection = self._get(server_id, actor_id)
-        return [dict(item) for item in connection.tools.values()]
+        return copy.deepcopy(list(connection.tools.values()))
 
     def list_resources(self, *, server_id: str, actor_id: str) -> list[dict[str, Any]]:
         connection = self._get(server_id, actor_id)
