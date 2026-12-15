@@ -96,6 +96,31 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   } })));
   await expect(viewer).toHaveAttribute("data-state-projection", "stale-gap");
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  // A late replay from a previously active task must not roll the avatar backwards.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 1, event_id: "ws01-state-other-task", occurred_at: new Date().toISOString(),
+    source: "intelligence", task_id: "task-ws01-other", sequence: 1, status_version: 1, state: "working"
+  } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "working");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 1, event_id: "ws01-state-old-task-replay", occurred_at: new Date().toISOString(),
+    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 1, status_version: 1, state: "error"
+  } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "working");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 1, event_id: "ws01-state-other-task-next", occurred_at: new Date().toISOString(),
+    source: "intelligence", task_id: "task-ws01-other", sequence: 2, status_version: 2, state: "planning"
+  } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 1, event_id: "ws01-state-invalid-timestamp", occurred_at: "2026-12-15T10:00:00+05:30",
+    source: "intelligence", task_id: "task-ws01-other", sequence: 3, status_version: 3, state: "error"
+  } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:speak", { detail: {
+    text: "Legacy voice provenance", cueSource: "montreal-forced-aligner"
+  } })));
+  await expect(viewer).toHaveAttribute("data-last-speech-cue-source", "forced_alignment");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:speech.v1", { detail: {
     version: 1, event_id: "ws01-speech-untrusted-url", occurred_at: new Date().toISOString(),
     correlation_id: "ws01-untrusted-correlation", text: "Fallback text", language: "en-IN",
@@ -125,7 +150,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     }, replacementAsset);
     await expect(viewer).toHaveAttribute("data-model-loaded", "true");
   }
-  await expect(viewer).toHaveAttribute("data-model-request-id", "4");
+  await expect(viewer).toHaveAttribute("data-model-installed-request-id", "4");
   if (testInfo.project.name === "chromium-swiftshader") {
     const geometryCount = Number(await viewer.getAttribute("data-renderer-geometries"));
     const textureCount = Number(await viewer.getAttribute("data-renderer-textures"));
