@@ -1,3 +1,4 @@
+import { normalizeVisemeCues, visemeAtTime } from "./visemeTimeline.mjs";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -235,6 +236,7 @@ export default function Companion3D() {
     const setViseme = (viseme: string) => {
       const openness: Record<string, number> = { aa: .95, ee: .32, oh: .7, fv: .18, mbp: .04, rest: .08 };
       mouthTarget = openness[viseme] ?? .1;
+      element.dataset.activeViseme = V1_VISEMES.has(viseme as VisemeName) ? viseme : "rest";
       morphMeshes.forEach(mesh => {
         const dictionary = mesh.morphTargetDictionary;
         const influences = mesh.morphTargetInfluences;
@@ -397,11 +399,8 @@ export default function Companion3D() {
         .filter(cue => Number.isFinite(cue.at_ms) || Number.isFinite(cue.char_index))
         .sort((a, b) => (a.at_ms ?? a.char_index ?? 0) - (b.at_ms ?? b.char_index ?? 0)).slice(0, 30);
       lastSpeechCueIndex = -1;
-      const cues = (detail.visemes || [])
-        .filter(cue => Number.isFinite(cue.atMs) && cue.atMs >= 0 &&
-          ["aa", "ee", "oh", "fv", "mbp", "rest"].includes(cue.viseme) &&
-          (cue.durationMs === undefined || (Number.isFinite(cue.durationMs) && cue.durationMs > 0)))
-        .sort((a, b) => a.atMs - b.atMs).slice(0, 4000);
+      const cues = normalizeVisemeCues(detail.visemes || []);
+      element.dataset.visemeCueCount = String(cues.length);
 
       if (detail.audioUrl) {
         try {
@@ -495,8 +494,9 @@ export default function Companion3D() {
     const onSpeechV1 = (event: Event) => {
       const detail = (event as CustomEvent<CompanionSpeechEventV1>).detail;
       if (!isV1Envelope(detail) || !V1_CUE_SOURCES.has(detail.cue_source) || !Array.isArray(detail.visemes) ||
-        detail.visemes.length > 4000 || detail.visemes.some(cue => !cue || !Number.isFinite(cue.at_ms) || cue.at_ms < 0 ||
-          !Number.isFinite(cue.duration_ms) || cue.duration_ms <= 0 || !V1_VISEMES.has(cue.viseme)) ||
+        detail.visemes.length > 4000 || normalizeVisemeCues(detail.visemes.map(cue => ({
+          atMs: cue?.at_ms, durationMs: cue?.duration_ms, viseme: cue?.viseme
+        }))).length !== detail.visemes.length ||
         (detail.text !== undefined && typeof detail.text !== "string") ||
         (detail.language !== undefined && typeof detail.language !== "string") ||
         (detail.audio_url !== undefined && typeof detail.audio_url !== "string") || !acceptNonStateEvent(detail)) return;
@@ -619,12 +619,10 @@ export default function Companion3D() {
       }
       if (activeAudio && activeCues.length) {
         const timeMs = activeAudio.currentTime * 1000;
-        let cueIndex = -1;
-        for (let i = 0; i < activeCues.length; i++) { if (activeCues[i].atMs <= timeMs) cueIndex = i; else break; }
-        const cue = cueIndex >= 0 ? activeCues[cueIndex] : null;
-        const active = cue && (cue.durationMs === undefined || timeMs <= cue.atMs + cue.durationMs);
-        const nextIndex = active ? cueIndex : -1;
-        if (nextIndex !== lastCueIndex) { setViseme(active ? cue!.viseme : "rest"); lastCueIndex = nextIndex; }
+        const cue = visemeAtTime(activeCues, timeMs);
+        const nextViseme = cue?.viseme ?? "rest";
+        if (nextViseme !== element.dataset.activeViseme) setViseme(nextViseme);
+        lastCueIndex = cue ? activeCues.indexOf(cue) : -1;
         while (lastSpeechCueIndex + 1 < activeSpeechCues.length &&
           (activeSpeechCues[lastSpeechCueIndex + 1].at_ms ?? Number.MAX_SAFE_INTEGER) <= timeMs) {
           lastSpeechCueIndex++;
