@@ -114,3 +114,19 @@ def test_gateway_applies_language_and_untrusted_context_policy_before_model_call
             Resource.resource_type == "knowledge_document",
         ).delete(synchronize_session=False)
         db.commit()
+
+
+def test_verification_rejects_malformed_evidence_and_invalid_outcome_contracts():
+    assert verify_task_outcome(
+        actor_id="u1", task_id="t1", required_outcomes="file_saved",
+        evidence=[],
+    ).status == "unsupported"
+    assert verify_task_outcome(
+        actor_id="u1", task_id="t1", required_outcomes=["file_saved"],
+        evidence=[{"authoritative": True}],
+    ).status == "unsupported"
+    malformed = Evidence("api", "ref", "file_saved", "yes", "u1", "t1")
+    assert not verify_task_outcome(
+        actor_id="u1", task_id="t1", required_outcomes=["file_saved"],
+        evidence=[malformed],
+    ).verified
