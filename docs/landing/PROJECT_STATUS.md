@@ -11,7 +11,7 @@
 | 0 | Existing project audit | ACCEPTED | `docs/landing-phase0-audit` / #34 | Audit only; no runtime changes. |
 | 1 | Master technical architecture | ACCEPTED | `docs/landing-phase1-architecture` / #36 | Logical architecture and reuse boundaries accepted. |
 | 2 | Shared technical contracts | ACCEPTED | `docs/landing-phase2-contracts` / #39 | v1.0.0 baseline frozen; downstream workstreams must conform. |
-| 3 | Repository/Git governance | IN PROGRESS | `docs/landing-phase3-git-governance` | Governance docs and PR template committed; exact-head CI and admin-side branch-rule verification pending. |
+| 3 | Repository/Git governance | IN PROGRESS — ADMIN ACTION REQUIRED | `docs/landing-phase3-git-governance` | Governance artifacts complete; exact-head push CI passed (run 49467379510). Main branch protection/ruleset and verified reviewer/CODEOWNERS decision remain administrator-blocked. |
 | 4 | Workstream assignment and execution plans | NOT STARTED | — | Must follow Phase 3 acceptance. |
 | 5 | Dependency/critical-path management | NOT STARTED | — | Must follow Phase 4 acceptance. |
 | 6 | Integration governance | NOT STARTED | — | Must follow Phase 5 acceptance. |
