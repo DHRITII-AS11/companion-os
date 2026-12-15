@@ -204,11 +204,22 @@ def test_structured_model_adapter_rejects_non_tls_remote_provider(monkeypatch):
     os.getenv("RUN_POSTGRES_RATE_LIMIT_TESTS") != "1",
     reason="PostgreSQL concurrency test runs only in its dedicated CI step",
 )
-def test_shared_postgres_rate_limit_is_atomic_under_concurrency():
-    """Prove the shared fixed-window quota across independent DB sessions."""
-    from app.db import engine
+def test_shared_postgres_rate_limit_is_atomic_under_concurrency(monkeypatch):
+    """Use the dedicated PostgreSQL URL, bypassing the SQLite test conftest engine."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    import app.security as security
 
-    assert engine.dialect.name == "postgresql", "This regression requires PostgreSQL"
+    database_url = os.getenv("TEST_MIGRATION_DATABASE_URL", "")
+    assert database_url.startswith("postgresql"), "TEST_MIGRATION_DATABASE_URL must target PostgreSQL"
+    pg_engine = create_engine(database_url, pool_pre_ping=True)
+    assert pg_engine.dialect.name == "postgresql"
+
+    pg_sessions = sessionmaker(bind=pg_engine, autoflush=False, autocommit=False)
+    # backend/tests/conftest.py deliberately pins the application test engine to
+    # SQLite. Patch only this test's security-module session factory so the
+    # shared limiter is exercised against independent PostgreSQL connections.
+    monkeypatch.setattr(security, "SessionLocal", pg_sessions)
 
     window_seconds = 600
     limit = 13
@@ -217,21 +228,19 @@ def test_shared_postgres_rate_limit_is_atomic_under_concurrency():
     bucket_key = hashlib.sha256(f"{client_key}:{window_start_epoch}".encode()).hexdigest()
 
     try:
-        # Each invocation opens its own SessionLocal connection. Starting with
-        # no bucket exercises the concurrent first-insert race as well as atomic
-        # increments after the winning insert commits.
         with ThreadPoolExecutor(max_workers=24) as pool:
             outcomes = list(pool.map(
-                lambda _: consume_shared_rate_limit(client_key, limit, window_seconds),
+                lambda _: security.consume_shared_rate_limit(client_key, limit, window_seconds),
                 range(80),
             ))
 
         assert sum(outcomes) == limit
-        with SessionLocal() as db:
+        with pg_sessions() as db:
             row = db.get(RateLimitBucket, bucket_key)
             assert row is not None
             assert row.request_count == 80
     finally:
-        with SessionLocal() as db:
+        with pg_sessions() as db:
             db.execute(delete(RateLimitBucket).where(RateLimitBucket.bucket_key == bucket_key))
             db.commit()
+        pg_engine.dispose()
