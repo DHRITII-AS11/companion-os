@@ -195,3 +195,12 @@ Owner coordination comments were posted to #37, #44 and #57 (IDs `7728402607`, `
 - WS-07 PR #78 Wave A composition E2E head `a6d47132666de964d1e3e6293aa479624b9fdac2` has no exact-head run. It still targets old PR #75 base `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; owner asked to sync to the new shared CI base (comment `7729293278`).
 - WS-07 PR #79 Wave C frontend browser conformance head `123d0d03792e86dc6eeb37767f56e390d3fa6deb`, run `49502041367` was IN PROGRESS at last refresh; frontend-only result does not establish integrated E2E.
 - Phase 6 remains BLOCKED. Phase 7 remains IN PROGRESS / NOT ACCEPTED. No approval, merge, deployment, or release action was taken.
+
+
+### Phase 7 shared quota hardening — 2026-12-15
+
+- Chat 00 PR #77 now changes the shared database limiter to use atomic `UPDATE ... RETURNING request_count`, avoiding a racy follow-up read that could over-deny requests under concurrency.
+- Added a PostgreSQL-only 80-concurrent-call regression with a limit of 13, checking both exact successful consumes and persisted bucket count.
+- Added a dedicated CI step to migrate the PostgreSQL service DB and execute the regression.
+- PR #77 current head: `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`; exact-head workflow `49502942253` queued/in progress at checkpoint. Finding SEC-FIND-001 remains open until this passes; WS-06 guest quota remains a separate owner dependency.
+- Phase 7 remains IN PROGRESS / NOT ACCEPTED.
