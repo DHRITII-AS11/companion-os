@@ -154,6 +154,7 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./ci_landing_integration.db
           SCHEDULER_ENABLED: "false"
+          PRINCIPAL_TOKEN_SECRET: "ci-only-principal-token-secret-not-for-production"
         run: |
           cd backend
           alembic upgrade head
