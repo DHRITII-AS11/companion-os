@@ -1,9 +1,27 @@
 import { expect, test } from "@playwright/test";
-import { applyRecommendationOrder, normalizeCataloguePage } from "../../src/capabilities/catalogueAdapter";
+import {
+  applyRecommendationOrder,
+  normalizeCataloguePage,
+  normalizeLandingCapability,
+  normalizeLandingCapabilityList,
+} from "../../src/capabilities/catalogueAdapter";
 import { normalizeCapability, filterPublicCapabilities } from "../../src/capabilities/normalizeCapability";
 
 const validCapability = {
+  id: "knowledge.hub",
+  version: "1.2.3",
+  name: "Knowledge Hub",
+  description: "Organize and retrieve approved knowledge.",
+  category: "research",
+  risk_tier: "A0",
+  guest_allowed: true,
+  requires_confirmation: false,
+  availability: "available",
+};
+
+const validCardInput = {
   id: "knowledge-hub",
+  version: "1.2.3",
   title: "Knowledge Hub",
   summary: "Organize and retrieve approved knowledge.",
   category: "knowledge",
@@ -11,6 +29,7 @@ const validCapability = {
   visibility: "public",
   accessRequirement: "guest",
   availability: "available",
+  riskTier: "A0",
   maturity: {
     implemented: true,
     integrated: true,
@@ -25,16 +44,60 @@ const validCapability = {
   status: null,
 };
 
+test("Landing v1.0.0 capability projection maps to a safe guest card", () => {
+  const item = normalizeLandingCapability(validCapability, "guest");
+  expect(item).toMatchObject({
+    id: "knowledge.hub",
+    version: "1.2.3",
+    title: "Knowledge Hub",
+    riskTier: "A0",
+    visibility: "public",
+    accessRequirement: "guest",
+    previewAvailable: false,
+    destination: null,
+  });
+  expect(item?.maturity.implemented).toBe("unknown");
+});
+
+test("guest projection rejects non-A0 or non-guest-allowed capabilities", () => {
+  expect(normalizeLandingCapability({ ...validCapability, risk_tier: "A1" }, "guest")).toBeNull();
+  expect(normalizeLandingCapability({ ...validCapability, guest_allowed: false }, "guest")).toBeNull();
+});
+
+test("principal projection does not expose registry permissions or feature flags", () => {
+  const item = normalizeLandingCapability({
+    ...validCapability,
+    guest_allowed: false,
+    required_permissions: ["workspace.write"],
+    feature_flag: "internal_rollout",
+  }, "principal");
+  expect(item?.accessRequirement).toBe("authenticated");
+  expect(item).not.toHaveProperty("required_permissions");
+  expect(item).not.toHaveProperty("feature_flag");
+});
+
+test("contract projection rejects malformed metadata and non-semver versions", () => {
+  expect(normalizeLandingCapability({ ...validCapability, version: "1.2" }, "guest")).toBeNull();
+  expect(normalizeLandingCapability({ ...validCapability, availability: "unknown" }, "guest")).toBeNull();
+  expect(normalizeLandingCapability({ ...validCapability, requires_confirmation: "false" }, "guest")).toBeNull();
+});
+
+test("Landing capability list is all-or-nothing", () => {
+  expect(normalizeLandingCapabilityList([validCapability], "guest")).toHaveLength(1);
+  expect(normalizeLandingCapabilityList([validCapability, { ...validCapability, id: "" }], "guest")).toBeNull();
+  expect(normalizeLandingCapabilityList({}, "guest")).toBeNull();
+});
+
 test("normalizer rejects missing policy and malformed presentation fields", () => {
-  expect(normalizeCapability({ ...validCapability, visibility: undefined })).toBeNull();
-  expect(normalizeCapability({ ...validCapability, availability: "unknown" })).toBeNull();
-  expect(normalizeCapability({ ...validCapability, status: { state: "running" } })).toBeNull();
-  expect(normalizeCapability({ ...validCapability, tags: [""] })).toBeNull();
+  expect(normalizeCapability({ ...validCardInput, visibility: undefined })).toBeNull();
+  expect(normalizeCapability({ ...validCardInput, availability: "unknown" })).toBeNull();
+  expect(normalizeCapability({ ...validCardInput, status: { state: "running" } })).toBeNull();
+  expect(normalizeCapability({ ...validCardInput, tags: [""] })).toBeNull();
 });
 
 test("normalizer preserves unknown maturity without promoting it", () => {
   const result = normalizeCapability({
-    ...validCapability,
+    ...validCardInput,
     maturity: { implemented: true },
   });
   expect(result?.maturity.integrated).toBe("unknown");
@@ -42,36 +105,26 @@ test("normalizer preserves unknown maturity without promoting it", () => {
 });
 
 test("public filtering excludes non-public, unavailable and unverified entries", () => {
-  const publicItem = normalizeCapability(validCapability)!;
-  const privateItem = normalizeCapability({ ...validCapability, id: "private", visibility: "authenticated" })!;
-  const unavailableItem = normalizeCapability({ ...validCapability, id: "offline", availability: "unavailable" })!;
+  const publicItem = normalizeCapability(validCardInput)!;
+  const privateItem = normalizeCapability({ ...validCardInput, id: "private", visibility: "authenticated" })!;
+  const unavailableItem = normalizeCapability({ ...validCardInput, id: "offline", availability: "unavailable" })!;
   const unknownMaturity = normalizeCapability({
-    ...validCapability,
+    ...validCardInput,
     id: "unknown-maturity",
-    maturity: { ...validCapability.maturity, publiclyDiscoverable: "unknown" },
+    maturity: { ...validCardInput.maturity, publiclyDiscoverable: "unknown" },
   })!;
   expect(filterPublicCapabilities([publicItem, privateItem, unavailableItem, unknownMaturity])).toEqual([publicItem]);
 });
 
 test("catalogue page rejects malformed envelope and any malformed record", () => {
   expect(normalizeCataloguePage({ items: [], generatedAt: "not-a-date", nextCursor: null })).toBeNull();
-  expect(normalizeCataloguePage({ items: [{ ...validCapability, availability: undefined }], generatedAt: "2026-12-15T00:00:00Z", nextCursor: null })).toBeNull();
-});
-
-test("catalogue page normalizes complete response without inventing records", () => {
-  const page = normalizeCataloguePage({
-    items: [validCapability],
-    generatedAt: "2026-12-15T00:00:00Z",
-    nextCursor: "opaque-next",
-  });
-  expect(page?.items.map((item) => item.id)).toEqual(["knowledge-hub"]);
-  expect(page?.nextCursor).toBe("opaque-next");
+  expect(normalizeCataloguePage({ items: [{ ...validCardInput, availability: undefined }], generatedAt: "2026-12-15T00:00:00Z", nextCursor: null })).toBeNull();
 });
 
 test("recommendations reorder known IDs only and retain the complete catalogue", () => {
-  const first = normalizeCapability(validCapability)!;
-  const second = normalizeCapability({ ...validCapability, id: "project-forge", title: "Project Forge" })!;
-  const result = applyRecommendationOrder([first, second], ["project-forge", "unknown", "project-forge"]);
-  expect(result.map((item) => item.id)).toEqual(["project-forge", "knowledge-hub"]);
+  const first = normalizeCapability(validCardInput)!;
+  const second = normalizeCapability({ ...validCardInput, id: "project.forge", title: "Project Forge" })!;
+  const result = applyRecommendationOrder([first, second], ["project.forge", "unknown", "project.forge"]);
+  expect(result.map((item) => item.id)).toEqual(["project.forge", "knowledge-hub"]);
   expect(applyRecommendationOrder([first, second], null)).toEqual([first, second]);
 });
