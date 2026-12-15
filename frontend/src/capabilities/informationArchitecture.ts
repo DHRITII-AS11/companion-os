@@ -60,8 +60,8 @@ export function buildCapabilityExplorerIA(
 
   const grouped = new Map<CapabilityCategoryId, CapabilityCardModel[]>();
   for (const item of items) {
-    const categoryId: CapabilityCategoryId = CATEGORY_BY_ID.has(item.category as CapabilityCategoryId)
-      ? (item.category as CapabilityCategoryId)
+    const categoryId: CapabilityCategoryId = CATEGORY_BY_ID.has(item.category as Exclude<CapabilityCategoryId, "other">)
+      ? (item.category as Exclude<CapabilityCategoryId, "other">)
       : "other";
     const group = grouped.get(categoryId) ?? [];
     group.push(item);
