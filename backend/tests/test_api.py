@@ -726,6 +726,7 @@ def test_dsa_topic_achievements_unlock_from_distinct_accepted_problems(monkeypat
         expected={test["stdin"]:test["expected"] for pid in ("two-sum","max-subarray","sliding-window-max") for test in arena.PROBLEMS[pid]["tests"]}
         monkeypatch.setattr(arena,"_execute",lambda language,code,stdin,timeout: {"status":"passed","stdout":expected[stdin],"stderr":"","execution_ms":1,"memory_limit_mb":128})
         with SessionLocal() as db:
+            db.info["principal_id"] = "local"
             for problem_id in ("two-sum","max-subarray","sliding-window-max"):
                 result=arena.submit_solution(db,problem_id,"python","def solve():\n    return None","The algorithm handles the required cases.","Use the intended linear-time pattern and preserve the invariant.")
                 assert result["status"]=="accepted"
@@ -761,6 +762,7 @@ def test_daily_challenge_streak_and_interview_session_lifecycle(monkeypatch):
     from app.db import SessionLocal
     with TestClient(app):
         with SessionLocal() as db:
+            db.info["principal_id"] = "local"
             daily=arena.daily_challenge(db)
             assert daily["problem"]["track_id"]=="dsa"
             marked=arena.mark_daily_challenge(db,daily["problem"]["id"],{"status":"accepted","attempt_id":9001,"score":92})
@@ -961,6 +963,7 @@ def test_expanded_industry_problem_bank_scoring_and_architecture_editorial():
         assert result["status"]=="passed" and result["stdout"].strip()==case["expected"].strip()
     design={"components":["API","Cache","Database"],"data_stores":["Redis","PostgreSQL"],"delivery_flow":["Read cache","Load database on miss","Populate cache"],"failure_modes":["Cache outage","Hot key"],"scaling_strategy":"Partition keys, protect hot keys and apply load shedding under pressure.","tradeoffs":"A short TTL improves freshness but increases database load and cache churn."}
     with SessionLocal() as db:
+        db.info["principal_id"] = "local"
         result=arena.submit_solution(db,"system-design-cache","python",__import__("json").dumps(design),"Cache-aside with bounded TTL and invalidation.","Protect against stampedes and fall back to the database.")
         assert result["status"]=="review_required" and result["score"]==100
         editorial=arena.editorial(db,"system-design-cache")
