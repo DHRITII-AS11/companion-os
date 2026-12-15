@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Iterable
 MAX_FILE_BYTES = 2 * 1024 * 1024
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache"}
-TEXT_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".env", ".md", ".txt", ".html", ".css", ".map", ".sh", ".sql", ".xml", ".lock"}
+TEXT_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".env", ".md", ".txt", ".html", ".css", ".map", ".sh", ".sql", ".xml", ".lock", ".log", ".trace", ".out", ".pem", ".crt"}
 RULES = (
     ("private-key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
     ("aws-access-key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
