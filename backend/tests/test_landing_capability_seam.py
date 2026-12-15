@@ -7,7 +7,6 @@ from app.landing.orchestration.capabilities import (
     CapabilityPolicyDecision,
     LandingCapabilityService,
 )
-from app.llm import ModelProviderError
 
 
 def invocation(**overrides):
@@ -26,7 +25,7 @@ def invocation(**overrides):
 
 
 def test_default_capability_service_fails_closed_without_canonical_bindings():
-    with pytest.raises(ModelProviderError, match="not configured"):
+    with pytest.raises(RuntimeError, match="not configured"):
         LandingCapabilityService().invoke(object(), invocation())
 
 
