@@ -68,14 +68,9 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
     monkeypatch.setattr(landing_router, "_process_task", lambda *_args: None)
 
     try:
-        # FastAPI materializes deferred included-router routes during lifespan.
-        # Inspect app.routes after TestClient startup, not before it.
+        # Assert the actual HTTP contract instead of introspecting FastAPI's
+        # internal route table, which is not a reliable proxy for dispatch.
         with TestClient(app) as client:
-            route_paths = {route.path for route in app.routes if hasattr(route, "path")}
-            assert "/api/v1/landing/session" in route_paths, f"session missing from composed app after lifespan; same_app={composition_root.app is app}; same_router={composition_root.landing_intelligence_router is landing_router.router}; app_router_paths={[getattr(route, 'path', None) for route in app.router.routes if 'landing' in getattr(route, 'path', '')]}; app_paths={[path for path in sorted(route_paths) if 'landing' in path]}; router paths={[getattr(route, 'path', None) for route in landing_router.router.routes]}"
-            assert "/api/v1/landing/conversations" in route_paths
-            assert "/api/v1/landing/tasks/{task_id}" in route_paths
-
             unauthenticated = client.get("/api/v1/landing/session")
             assert unauthenticated.status_code == 401
 
