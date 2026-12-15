@@ -94,3 +94,19 @@ demo drives the Mouth_Visemes weight channel. The browser acceptance suite check
 that the full named action set is available to the existing Three.js runtime and
 continues to exercise gesture dispatch. No new animation runtime or workstream
 ownership boundary is introduced.
+
+
+## Phase 6 — speech-driven lip-sync timeline
+
+The existing renderer consumes the audio clock and the existing viseme morph targets;
+this phase hardens that single runtime rather than introducing a second voice or
+animation pipeline. Viseme cues are bounded, validated, stably ordered and evaluated
+with a binary search against the active audio element's playback time. Seeking and
+overlapping cues therefore resolve deterministically, expired cues return the mouth
+to the rest pose, and malformed/out-of-range cue data is discarded. The renderer
+exposes the active viseme and accepted cue count as diagnostics for browser acceptance.
+
+The pure timeline contract is covered by Node unit tests and runs in CI before browser
+acceptance. Forced-alignment, estimated-phoneme, estimated-grapheme and browser-boundary
+provenance continue to be supplied by the voice workstream; this renderer only consumes
+those cues and does not generate audio or claim forced alignment where it is absent.
