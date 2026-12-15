@@ -354,7 +354,7 @@ def main():
     blend_path = os.path.splitext(os.path.abspath(args.output))[0] + ".blend"
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
     bpy.ops.export_scene.gltf(filepath=os.path.abspath(args.output), export_format="GLB", export_animations=True,
-                              export_skins=True, export_morph=True, export_nla_strips=True, export_selected=True, export_apply=False, export_materials="EXPORT")
+                              export_skins=True, export_morph=True, export_nla_strips=True, use_selection=True, export_apply=False, export_materials="EXPORT")
     print(f"Companion asset exported: {os.path.abspath(args.output)}")
     print(f"Blender source saved: {blend_path}")
 
