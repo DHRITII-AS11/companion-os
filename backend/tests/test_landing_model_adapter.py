@@ -65,7 +65,7 @@ def test_non_object_and_oversized_outputs_are_rejected(monkeypatch):
 
 def test_valid_output_returns_typed_result(monkeypatch):
     monkeypatch.setattr(adapters, "model_is_configured", lambda: True)
-    monkeypatch.setattr(adapters, "complete_json", lambda *a, **k: {"text": "hello"})
+    monkeypatch.setattr(adapters, "complete_json", lambda *a, **k: {"text": "hello", "citations": [], "limitations": []})
     result = adapters.ExistingLLMAdapter().complete(
         purpose="response_synthesis", system_prompt="safe", payload={}
     )
