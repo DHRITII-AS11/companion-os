@@ -116,6 +116,10 @@ class ToolRegistry:
             descriptor = self._metadata.describe(capability)
             if descriptor is None:
                 continue
+            canonical_id = getattr(capability, "capability_id", None)
+            canonical_version = getattr(capability, "capability_version", None)
+            if canonical_id != descriptor.tool_id or canonical_version != descriptor.version:
+                raise ValueError("Tool metadata does not match canonical capability identity")
             self._validate_descriptor(descriptor)
             key = (descriptor.tool_id, descriptor.version)
             if key in seen:
@@ -164,6 +168,8 @@ def _validate_schema_definition(schema: dict[str, Any]) -> None:
             kind != "object" or not isinstance(node["additionalProperties"], bool)
         ):
             raise ValueError("Tool schema additionalProperties must be boolean")
+        if kind == "array" and "items" not in node:
+            raise ValueError("Tool array schema must declare items")
         if "items" in node:
             if kind != "array":
                 raise ValueError("Tool schema items is only valid for arrays")
@@ -219,6 +225,10 @@ def validate_json_schema(value: Any, schema: dict[str, Any], *, path: str = "$")
     elif kind in {"integer", "number"}:
         if value < schema.get("minimum", float("-inf")) or value > schema.get("maximum", float("inf")):
             raise ValueError(f"{path} is outside numeric bounds")
+
+
+class ToolAuditFailureAfterExecution(RuntimeError):
+    """The canonical tool returned, but its mandatory audit append failed."""
 
 
 class ToolExecutionPipeline:
@@ -282,11 +292,18 @@ class ToolExecutionPipeline:
                 "duration_ms": int((time.monotonic() - started) * 1000),
             })
             raise
-        self.audit.record({
-            "event_type": "tool.execution", "actor_id": actor_id,
-            "task_id": task_id, "step_id": step_id, "tool_id": tool_id,
-            "tool_version": version, "argument_digest": argument_digest,
-            "status": status, "effect_digest": effect_digest,
-            "duration_ms": int((time.monotonic() - started) * 1000),
-        })
+        try:
+            self.audit.record({
+                "event_type": "tool.execution", "actor_id": actor_id,
+                "task_id": task_id, "step_id": step_id, "tool_id": tool_id,
+                "tool_version": version, "argument_digest": argument_digest,
+                "status": status, "effect_digest": effect_digest,
+                "duration_ms": int((time.monotonic() - started) * 1000),
+            })
+        except Exception as exc:
+            # The side effect may already have completed; callers must reconcile
+            # using the canonical idempotency key and must not blindly retry.
+            raise ToolAuditFailureAfterExecution(
+                "Tool execution returned, but mandatory audit persistence failed"
+            ) from exc
         return {"status": status, "result": output, "effect_digest": effect_digest}
