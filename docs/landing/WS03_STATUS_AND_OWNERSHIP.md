@@ -131,3 +131,31 @@ Phase 0 acceptance is recorded on PR #41. Phase 2 contracts remain frozen at v1.
 
 - Evidence: `docs/landing/WS03_PHASE14_HANDOVER.md`.
 - Cross-workstream runtime wiring, independent QA and formal Chat 00 acceptance remain deferred until all implementation workstreams finish.
+
+
+## Implementation hardening update — 2026-12-15
+
+The following WS-03-owned runtime integrations were added after the initial Phase 8–14 checkpoint:
+
+- **Phase 8:** synthesize_response now normalizes and identifies incoming text language before retrieval/model invocation. Language and detection source are passed as bounded metadata to the existing model adapter. Audio/video remain disabled by default and Chat 04 still owns speech/media runtime.
+- **Phase 9:** AgentRunResult now carries structured evidence. AgentOrchestrator does not accept its legacy boolean verified claim as proof; it calls verify_task_outcome and requires authoritative evidence matching the exact actor, task and agent_step:<step_id> outcome. Malformed evidence contracts fail closed. Regression tests cover foreign-principal evidence and matching authoritative evidence.
+- **Phase 10:** The live gateway now passes user text and retrieved excerpts through the bounded untrusted-context builder before constructing the model payload. User text is labelled as untrusted input; retrieved excerpts are labelled as untrusted evidence. Malformed retrieval envelopes are dropped while the separately bounded user request is retained. Guardrail configuration and payload types are validated strictly.
+- **Phase 11:** Evaluation inputs now reject duplicate IDs, unknown observations, boolean-as-integer metric values, invalid metric types and negative measurements. Metrics remain deterministic and human-review-gated; production token/cost telemetry still requires trusted provider metadata and the platform UsageStore.
+- **Phase 13:** Added regression coverage for the actual gateway language/context boundary, malformed evidence, agent outcome evidence, duplicate evaluation IDs, and invalid metric values.
+
+### Exact-head validation
+
+- Latest implementation commit: edf1d5a26e385c4f475d5d514dcb4cf9a1457758.
+- Push workflow run is queued; exact-head push and pull-request CI have not yet completed. Earlier-head results are not accepted as validation for this commit.
+- Do not mark the full 14-phase program accepted or production-ready based on these WS-03 changes alone.
+
+### Remaining hard dependencies (not safe for Chat 03 to fabricate)
+
+- Chat 00 must register the router, invoke startup recovery, and inject canonical registry, policy, approval, audit, executor, UsageStore and shared runtime bindings.
+- Chat 06 must supply the trusted guest identity/session resolver and transition contract; guest trial remains disabled.
+- Chat 04 must supply trusted voice/transcription lifecycle contracts; no audio pipeline is claimed.
+- Chat 05 and Chat 02 must consume the agreed card signals and landing API/SSE contracts.
+- Existing module owners must provide their canonical capability adapters and service contracts before live tools/MCP can be enabled.
+- Chat 07 must independently run cross-workstream E2E and security acceptance after integration.
+
+No shared ownership paths were changed. No approvals, merge, deployment or release actions were performed.
