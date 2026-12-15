@@ -9,9 +9,19 @@
 ## Scope implemented
 
 - Added `frontend/src/chat04/speechRecognition.ts`, a Chat 04-owned, framework-independent browser SpeechRecognition adapter.
-- Added `frontend/src/chat04/speechRecognition.test.ts` for support detection, interim/final transcript separation, permission error normalization, session termination and unsupported-runtime handling.
+- Added `frontend/tests/e2e/chat04-speechRecognition.spec.ts` using the repository's existing Playwright runner for support detection, interim/final transcript separation, cumulative native result handling, permission error normalization, session termination, unsupported-runtime handling and locale precedence.
 - Added backend regression coverage in `backend/tests/test_workstream4_companion_voice_creator.py` for speech request bounds and generated audio registration/download using the existing Character Studio service/routes.
+- Added `frontend/src/chat04/speechLocale.ts` for deterministic locale selection: explicit user locale, then character default, then `en-IN`; unsupported explicit user locale returns `null` rather than being silently relabeled.
+- Fixed cumulative Web Speech API result processing by honoring `resultIndex`, preventing previously finalized phrases from being appended repeatedly.
 - Reused existing speech service, API routes and asset store. No new API endpoint, task status, event schema, model client, authentication transport or audio store was introduced.
+
+## Validation and implementation corrections
+
+- The initial adapter test was placed under `frontend/src` and imported Vitest, which is not installed in this repository and caused the production TypeScript build to fail. It was moved into `frontend/tests/e2e/` and converted to the existing Playwright test runner.
+- The test fake now returns the same recognition instance to which the adapter attaches callbacks, so emitted events exercise the actual adapter handlers.
+- Duplicate backend voice regression test definitions were removed.
+- Added regression coverage for cumulative native recognition result lists and deterministic locale selection.
+- CI run `49486700069` is the first run against the current implementation head; its final result is pending.
 
 ## Ownership correction
 
