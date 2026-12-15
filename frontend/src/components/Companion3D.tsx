@@ -2,6 +2,7 @@ import { normalizeVisemeCues, visemeAtTime } from "./visemeTimeline.mjs";
 import { createCompanionStateProjector } from "./stateProjection.mjs";
 import { capabilityCardReaction, normalizeCapabilityCardInteraction } from "./cardInteraction.mjs";
 import { useEffect, useRef } from "react";
+import { cappedPixelRatio, shouldRenderFrame } from "./rendererPerformance.mjs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
@@ -132,19 +133,35 @@ export default function Companion3D() {
       element.textContent = "3D preview unavailable · Companion chat remains available";
     }
     if (renderer) {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(cappedPixelRatio(window.devicePixelRatio));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       element.appendChild(renderer.domElement);
     }
 
     // Lightweight shader treatment on the existing materials; no second renderer.
-    const holographicUniforms: HolographicUniforms[] = [];
+    const holographicUniforms = new Set<HolographicUniforms>();
+    const holographicByMaterial = new WeakMap<THREE.Material, HolographicUniforms>();
+    const releaseHolographicMaterials = (root: THREE.Object3D) => {
+      root.traverse(object => {
+        const mesh = object as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).filter(Boolean).forEach(material => {
+          const uniforms = holographicByMaterial.get(material);
+          if (uniforms) {
+            holographicUniforms.delete(uniforms);
+            holographicByMaterial.delete(material);
+          }
+        });
+      });
+      element.dataset.holographicMaterials = String(holographicUniforms.size);
+    };
     const applyHolographicMaterial = (material: THREE.Material) => {
       const standard = material as THREE.MeshStandardMaterial & { userData: Record<string, unknown> };
       if (!standard.isMeshStandardMaterial || standard.userData.companionHolographic === true) return;
       standard.userData.companionHolographic = true;
       const uniforms: HolographicUniforms = { time: { value: 0 }, intensity: { value: .18 } };
-      holographicUniforms.push(uniforms);
+      holographicUniforms.add(uniforms);
+      holographicByMaterial.set(standard, uniforms);
       const previousCompile = standard.onBeforeCompile;
       standard.onBeforeCompile = (shader, activeRenderer) => {
         previousCompile.call(standard, shader, activeRenderer);
@@ -226,6 +243,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       const height = element.clientHeight || 260;
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(cappedPixelRatio(window.devicePixelRatio));
       renderer.setSize(width, height);
     };
     resize();
@@ -716,6 +734,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         if (disposed || requestId !== latestModelRequest) { disposeObjectResources(loadedModel); return; }
         if (model) {
           scene.remove(model);
+          releaseHolographicMaterials(model);
           mixer?.stopAllAction();
           mixer?.uncacheRoot(model);
           mixer = null;
@@ -743,7 +762,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
             Object.keys(mesh.morphTargetDictionary).forEach(name => exportedMorphTargets.add(name));
           }
         });
-        element.dataset.holographicMaterials = String(holographicUniforms.length);
+        element.dataset.holographicMaterials = String(holographicUniforms.size);
         element.dataset.modelMorphTargets = [...exportedMorphTargets].sort().join(",");
         element.dataset.modelSkinnedMeshes = String(skinnedMeshCount);
         const gltfNodes = (gltf as any).parser?.json?.nodes || [];
@@ -824,9 +843,31 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         element.dataset.rendererGeometries = String(renderer.info.memory.geometries);
         element.dataset.rendererTextures = String(renderer.info.memory.textures);
       }
-      raf = requestAnimationFrame(animate);
+      if (renderActive) raf = requestAnimationFrame(animate);
     };
-    animate();
+    let renderActive = shouldRenderFrame({ documentVisible: !document.hidden, inViewport: true });
+    let inViewport = true;
+    const syncRenderActivity = () => {
+      const shouldRender = shouldRenderFrame({ documentVisible: !document.hidden, inViewport });
+      if (shouldRender === renderActive) return;
+      renderActive = shouldRender;
+      if (renderActive) {
+        animationClock.start();
+        raf = requestAnimationFrame(animate);
+      } else {
+        cancelAnimationFrame(raf);
+      }
+    };
+    const onVisibilityChange = () => syncRenderActivity();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    const visibilityObserver = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(entries => {
+          inViewport = entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0);
+          syncRenderActivity();
+        }, { threshold: 0.01 })
+      : null;
+    visibilityObserver?.observe(element);
+    if (renderActive) animate();
 
     document.addEventListener("pointerover", onCardPointerOver);
     document.addEventListener("pointerout", onCardPointerOut);
@@ -855,7 +896,10 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       window.speechSynthesis?.cancel();
       activeAudio?.pause();
       activeAudio = null;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      visibilityObserver?.disconnect();
       if (model) {
+        releaseHolographicMaterials(model);
         mixer?.stopAllAction();
         mixer?.uncacheRoot(model);
         scene.remove(model);
@@ -878,6 +922,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       window.removeEventListener("companion:speech.v1", onSpeechV1);
       window.removeEventListener("companion:interrupt.v1", onInterruptV1);
       motionPreference.removeEventListener("change", onMotionPreferenceChange);
+      releaseHolographicMaterials(scene);
       renderer?.dispose();
       renderer?.domElement.remove();
       disposeObjectResources(scene);
