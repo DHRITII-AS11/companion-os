@@ -40,6 +40,7 @@ class CapabilityInvocation:
     capability_version: str
     arguments: dict[str, Any]
     target_effect_digest: str
+    expected_risk_tier: str | None = None
 
 
 @dataclass(frozen=True)
@@ -256,6 +257,8 @@ class LandingCapabilityService:
                 or not isinstance(decision.risk_tier, str)
                 or decision.risk_tier not in _ALLOWED_RISK_TIERS
                 or decision.risk_tier == "A4"
+                or (invocation.expected_risk_tier is not None
+                    and decision.risk_tier != invocation.expected_risk_tier)
                 or not isinstance(decision.permission, str) or not decision.permission
                 or (decision.risk_tier == "A3" and not decision.step_up_verified)):
             raise PermissionError(decision.reason or "Capability policy denied invocation")
