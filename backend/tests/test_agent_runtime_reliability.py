@@ -168,6 +168,9 @@ def test_agent_plans_memory_and_workspace_tools_are_principal_scoped(monkeypatch
         db.add_all([
             UserIdentity(id="agent-alpha", handle="agent-alpha", display_name="Agent Alpha"),
             UserIdentity(id="agent-beta", handle="agent-beta", display_name="Agent Beta"),
+        ])
+        db.commit()
+        db.add_all([
             Memory(owner_id="agent-alpha", category="private", content="alpha private agent context marker", importance=5),
             Memory(owner_id="agent-beta", category="private", content="beta private agent context marker", importance=5),
         ])
@@ -243,7 +246,7 @@ def test_stale_agent_worker_cannot_commit_checkpoint_or_local_side_effect():
 
     with SessionLocal() as seed:
         row = Resource(
-            resource_type="agent_plan",
+            owner_id="local", resource_type="agent_plan",
             title="Stale worker protection",
             status="running",
             payload={
