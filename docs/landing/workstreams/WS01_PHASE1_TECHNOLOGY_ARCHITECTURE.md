@@ -1,0 +1,435 @@
+# WS-01 — Phase 1 Technology Selection and Architecture
+
+**Workstream:** WS-01 — 3D Companion Character  
+**Phase:** 1 — Technology Selection and Architecture  
+**Status:** IN PROGRESS — architecture baseline committed; runtime proof-of-concept and acceptance evidence remain open.  
+**Branch:** `feat/ws01-phase1-3d-technology-architecture`  
+**Baseline:** Existing Companion OS main-branch implementation inspected before Phase 1 work.
+
+## 1. Phase 1 objective
+
+Select a technology stack and define the architecture for one persistent, realistic/semi-realistic digital-human companion across the Companion OS landing experience and application modules.
+
+Phase 1 must resolve the principal engineering choices before character modelling work begins:
+- Character authoring and rigging tool.
+- Runtime rendering engine and asset interchange format.
+- Facial animation, body animation and speech synchronisation approach.
+- Desktop/mobile delivery strategy.
+- Integration contract with landing UI, intelligence, voice and card workstreams.
+- Asset build, validation, versioning and performance strategy.
+
+This phase deliberately builds on existing repository capabilities. It must not introduce a parallel avatar renderer, character persistence system or export pipeline.
+
+## 2. Decisions
+
+### ADR-WS01-001 — Character authoring: Blender 4.x
+
+**Decision: SELECTED.**
+
+Use Blender 4.x as the canonical authoring and rigging environment. Keep editable `.blend` source scenes and use scripted generation where repeatability is useful.
+
+Rationale:
+- Existing repository already has `assets/blender/create_companion.py` and `assets/blender/render_character_timeline.py`.
+- Existing backend Character Studio export service invokes Blender through `BLENDER_BIN`.
+- Blender supports mesh authoring, armatures, skin weights, facial shape keys, actions, materials, camera/lighting and GLB export in one pipeline.
+- No new authoring runtime is needed.
+
+Constraints:
+- The existing script currently creates a procedural stylized starter model. It is not accepted as the final realistic character.
+- Blender execution, topology, skin deformation, facial quality and export must be validated on a machine with Blender installed.
+- External models, textures, rigs and animations require documented provenance and compatible commercial-use rights.
+
+Alternatives considered:
+- Manual-only DCC workflow: rejected as the sole workflow because it weakens reproducibility and profile-driven export.
+- Three.js procedural geometry as the canonical character: rejected because it is unsuitable as the primary high-quality sculpt/rig authoring environment.
+- A new proprietary/hosted character generator: deferred due to vendor dependency, identity/data concerns and the existing Blender investment.
+
+### ADR-WS01-002 — Browser renderer: existing Three.js
+
+**Decision: SELECTED.**
+
+Retain the existing imperative Three.js renderer in `frontend/src/components/Companion3D.tsx`.
+
+Rationale:
+- Three.js `0.187.0` is already pinned in `frontend/package.json`.
+- Existing viewer already owns WebGL scene lifecycle, GLTFLoader, AnimationMixer, morph target updates, blink, expression and audio-related viseme behaviour.
+- Existing main application and Character Studio both consume this component.
+- The initial Phase 1 goal is a single stable avatar runtime, not a frontend rendering-framework migration.
+
+Alternatives considered:
+- React Three Fiber / Drei: not selected. They are not current dependencies and would introduce a second rendering abstraction without a demonstrated need.
+- Babylon.js: not selected because it duplicates an already integrated renderer and loader path.
+- Hosted real-time avatar SDK: deferred because it adds service, cost, privacy and licensing dependencies and is not required for the first architecture.
+
+Reconsider only if a measured Three.js limitation blocks a required capability.
+
+### ADR-WS01-003 — Asset interchange: GLB/glTF 2.0
+
+**Decision: SELECTED.**
+
+Use binary glTF (`.glb`) as the default deployable runtime asset, with editable `.blend` files retained as authoring sources.
+
+Required GLB content:
+- Meshes and PBR materials.
+- Skeleton/skin and vertex weights.
+- Facial morph targets for visemes and expressions.
+- Named animation clips for idle and core gestures.
+- Texture assets embedded where practical.
+- Consistent naming and stable character identity metadata in a companion manifest.
+
+Do not introduce VRM as the default format in Phase 1. The current application imports GLB/glTF directly and has no three-vrm dependency or tracked VRM asset. VRM may be evaluated later if a specific interoperability requirement justifies it.
+
+### ADR-WS01-004 — Facial animation: morph targets
+
+**Decision: SELECTED.**
+
+Use glTF morph targets for facial expression, visemes and blink where supported by the authored model. Preserve the existing naming convention as the initial compatibility baseline:
+- `viseme_aa`
+- `viseme_ee`
+- `viseme_oh`
+- `viseme_fv`
+- `viseme_mbp`
+- `viseme_rest`
+- `smile`, `happy`, `sad`, `angry`, `surprised`, `thinking`
+- Blink target(s), with exact exported names recorded in the asset manifest.
+
+The current procedural generator and viewer have partial support for this convention. The next implementation must verify exported target names and actual deformation rather than assuming the current code proves the final asset works.
+
+### ADR-WS01-005 — Body animation: skeletal clips
+
+**Decision: SELECTED.**
+
+Use a named armature with exported glTF animation clips. Use Three.js `AnimationMixer` for playback, blending and interruption.
+
+Required baseline clips:
+- `idle`
+- `greeting_wave`
+- `listening`
+- `thinking`
+- `speaking`
+- `explaining`
+- `presenting`
+- `pointing`
+- `acknowledge`
+- `success`
+- `concerned`
+
+These are target clip names for the Phase 2+ asset contract. The existing generator's starter actions (idle/wave/present/point/think/talk) will be mapped or renamed only after export inspection. Do not claim these final clips already exist.
+
+### ADR-WS01-006 — Voice synchronisation: timestamped viseme cues
+
+**Decision: SELECTED.**
+
+The renderer consumes timestamped viseme cues from the Voice/Character Studio speech pipeline. It must not attempt to reconstruct accurate phoneme timing from plain text when audio timing is available.
+
+The repository already has:
+- Browser speech boundary approximation.
+- Estimated phonemizer/grapheme cues.
+- Optional Montreal Forced Aligner integration for forced audio/transcript alignment.
+- Audio-clock viseme playback in the viewer.
+
+Architecture must distinguish cue provenance:
+- `forced_alignment`: phone intervals aligned to supplied audio/transcript using configured aligner.
+- `estimated_phoneme`: phonemizer-based estimates.
+- `estimated_grapheme`: text-derived fallback estimates.
+- `browser_boundary`: browser speech boundary events; approximate and browser-dependent.
+
+Only timestamped cues are treated as authoritative animation timing. Estimated/browser cues must be labelled as such in diagnostics and tests.
+
+### ADR-WS01-007 — Frontend integration: one reusable viewer
+
+**Decision: SELECTED.**
+
+Retain `Companion3D.tsx` as the single 3D rendering component. Integrate it through a stable typed event/API contract. The landing page may provide a different layout/container, but must not create a second renderer or duplicate model-loading and animation logic.
+
+### ADR-WS01-008 — Persistence and asset storage
+
+**Decision: SELECTED.**
+
+Reuse Character Studio's existing Resource-backed character/profile lifecycle and `backend/storage/character_studio/` storage root. Do not create a parallel database table or asset storage service during Phase 1.
+
+Generated binaries remain deployment/runtime assets rather than committed source binaries by default. The repository must track:
+- Authoring scripts.
+- Asset manifest/schema.
+- Build/validation scripts.
+- Documentation and tests.
+- Small approved fixtures only when their licensing and size are appropriate.
+
+A production deployment must define persistent volume, backup, access control and asset-retention policy for generated character assets.
+
+## 3. Target architecture
+
+```mermaid
+flowchart LR
+  subgraph Authoring["Authoring and build"]
+    Profile["Character profile / approved reference"]
+    Blender["Blender 4.x scene, mesh, rig, shape keys, actions"]
+    Export["GLB export + asset manifest"]
+    Validate["Automated structural validation + visual review"]
+    Profile --> Blender --> Export --> Validate
+  end
+
+  subgraph Backend["Existing backend services"]
+    Studio["Character Studio API / Resource profile"]
+    Storage["Persistent character asset storage"]
+    Voice["Voice and alignment services"]
+    Studio --> Storage
+    Voice --> Studio
+  end
+
+  subgraph Browser["Browser runtime"]
+    State["Shared Companion state/events"]
+    Viewer["Companion3D.tsx"]
+    Loader["GLTFLoader"]
+    Mixer["AnimationMixer"]
+    Morph["Morph-target / blink controller"]
+    Renderer["Three.js renderer"]
+    State --> Viewer
+    Viewer --> Loader
+    Loader --> Mixer
+    Loader --> Morph
+    Mixer --> Renderer
+    Morph --> Renderer
+  end
+
+  Export --> Storage
+  Storage --> Loader
+  Studio --> State
+  Voice --> State
+```
+
+### Runtime responsibilities
+
+| Layer | Responsibility | Must not own |
+|---|---|---|
+| Blender authoring | Character geometry, materials, rig, shape keys, clips, export | Agent reasoning or live UI state |
+| Asset manifest | Identity/version, asset URLs, clip and morph names, compatibility metadata | User credentials or private conversation content |
+| Character Studio backend | Profile/version persistence, secure asset access, export job lifecycle | Browser rendering |
+| Voice workstream | Speech/audio generation and timestamped cue provenance | 3D animation implementation |
+| Intelligence workstream | Agent state and intent events | Character geometry and renderer internals |
+| Landing/UI workstream | Layout, responsive container, accessibility and page composition | Duplicate renderer or model state machine |
+| Companion3D | Load model, render, map approved state/cues to clips/morphs, fallback | Tool execution, authorization or independent agent reasoning |
+
+## 4. Versioned asset manifest contract
+
+The following is the proposed manifest shape for Phase 2 asset production. It is a design contract, not a claim that the current backend emits it yet.
+
+```json
+{
+  "schema_version": "1.0",
+  "character_id": "companion-primary",
+  "character_version": "1.0.0",
+  "asset": {
+    "format": "glb",
+    "uri": "character.glb",
+    "sha256": "<sha256>",
+    "bytes": 0
+  },
+  "identity": {
+    "style": "realistic_semi_realistic",
+    "palette": ["#071A35", "#12C8E8", "#596BFF"],
+    "identity_locked": true
+  },
+  "rig": {
+    "skeleton": "CompanionRig",
+    "root_bone": "root"
+  },
+  "morph_targets": {
+    "viseme_aa": "viseme_aa",
+    "viseme_ee": "viseme_ee",
+    "viseme_oh": "viseme_oh",
+    "viseme_fv": "viseme_fv",
+    "viseme_mbp": "viseme_mbp",
+    "viseme_rest": "viseme_rest",
+    "blink": "blink"
+  },
+  "animations": {
+    "idle": "idle",
+    "greeting_wave": "greeting_wave",
+    "listening": "listening",
+    "thinking": "thinking",
+    "speaking": "speaking",
+    "explaining": "explaining",
+    "presenting": "presenting",
+    "pointing": "pointing",
+    "acknowledge": "acknowledge",
+    "success": "success",
+    "concerned": "concerned"
+  },
+  "provenance": {
+    "authoring_tool": "Blender 4.x",
+    "source_scene": "companion.blend",
+    "external_assets": [],
+    "licence_review": "required_before_release"
+  }
+}
+```
+
+Contract rules:
+- Manifest schema is versioned independently from the frontend release.
+- Missing optional clips/morphs must degrade gracefully; missing required identity or asset integrity metadata must fail validation.
+- Runtime must not trust a manifest-supplied arbitrary external URL. Asset URLs must be same-origin or pass the application's explicit trusted-origin policy.
+- Asset hash and byte size are verified by build/CI and may be checked on retrieval.
+- No secrets, user content, access tokens or private profile data are embedded in the GLB or manifest.
+
+## 5. Cross-workstream event contract
+
+The existing application currently uses these browser events:
+- `companion-load-model`
+- `companion-speak`
+- `companion-interrupt`
+- `companion-voice-activity`
+- `companion-speech-cue`
+
+Phase 1 retains them for backward compatibility but defines a versioned envelope for future cross-workstream integration. The new contract is proposed as `companion:state.v1`, `companion:speech.v1` and `companion:interrupt.v1`.
+
+### State payload
+
+```ts
+type CompanionState =
+  | "idle" | "greeting" | "listening" | "understanding"
+  | "thinking" | "planning" | "speaking" | "executing"
+  | "approval_required" | "verifying" | "completed"
+  | "failed" | "interrupted";
+
+type CompanionStateEventV1 = {
+  version: 1;
+  event_id: string;
+  occurred_at: string;
+  source: "intelligence" | "voice" | "ui" | "system";
+  state: CompanionState;
+  correlation_id?: string;
+  emotion?: "neutral" | "friendly" | "happy" | "curious" | "confident" | "concerned" | "surprised" | "thinking";
+  gesture?: "idle" | "wave" | "listen" | "think" | "explain" | "present" | "point" | "acknowledge" | "success";
+};
+```
+
+### Speech payload
+
+```ts
+type VisemeCueV1 = {
+  at_ms: number;
+  duration_ms: number;
+  viseme: "aa" | "ee" | "oh" | "fv" | "mbp" | "rest";
+};
+
+type CompanionSpeechEventV1 = {
+  version: 1;
+  event_id: string;
+  occurred_at: string;
+  correlation_id?: string;
+  text?: string;
+  language?: string;
+  audio_url?: string;
+  cue_source: "forced_alignment" | "estimated_phoneme" | "estimated_grapheme" | "browser_boundary";
+  visemes: VisemeCueV1[];
+};
+```
+
+### Event rules
+
+- State events describe externally determined application/agent state; the avatar maps state to animation and does not infer agent success/failure.
+- Events are validated at the frontend boundary; unknown versions and invalid enum values are ignored with diagnostics.
+- `event_id` is unique per event; `correlation_id` links state and speech events belonging to one interaction.
+- Timestamps are ISO-8601 UTC; viseme offsets are milliseconds from the start of the corresponding audio asset.
+- A new speech event interrupts/replaces the previous speech timeline according to explicit playback policy.
+- Interrupt cancels active speech/audio, clears scheduled cues and returns the avatar to a safe listening/idle pose.
+- Reduced-motion and no-WebGL modes must not block the underlying chat or agent workflow.
+- The Intelligence, Voice and Landing UI workstreams must review this contract before production coupling is implemented.
+
+## 6. Desktop and mobile delivery profiles
+
+Use one canonical identity and one manifest, with build-time asset variants only if measurements prove the single GLB cannot meet device budgets.
+
+Initial engineering budgets (targets to validate, not current measurements):
+
+| Metric | Desktop target | Mobile target |
+|---|---:|---:|
+| Sustained frame rate | 60 FPS | 30 FPS minimum |
+| Initial GLB transfer | <= 15 MB | <= 8 MB |
+| Texture max dimension | <= 2048 px | <= 1024 px |
+| Draw calls | <= 100 | <= 60 |
+| Visible character render scale | High | Medium/low |
+| Post-load interaction | No blocking | No blocking |
+| Fallback | Static/2D companion or accessible avatar card | Same |
+
+Optimization sequence:
+1. Remove hidden/unused meshes and materials.
+2. Reduce polygon count while preserving silhouette and face quality.
+3. Atlas and compress textures; evaluate KTX2/Basis only after measuring device support and build tooling.
+4. Use mesh LODs or separately generated mobile profile if the measured GLB exceeds budget.
+5. Avoid per-frame allocations; reuse vectors/materials and dispose replaced model resources.
+6. Pause or throttle rendering when the viewer is not visible, subject to animation/audio state.
+7. Respect `prefers-reduced-motion`, device capability and WebGL context loss.
+
+## 7. Security, privacy and licensing requirements
+
+- Load character assets only from authenticated application routes or explicitly approved same-origin static paths.
+- Verify file signatures, MIME type, maximum upload size and asset hash; do not trust file extensions.
+- Validate character/profile ownership on every backend export, download and update route.
+- Never include user prompts, chat transcripts, API keys or personal data in asset metadata.
+- Avoid remote asset/CDN dependencies until domain trust, CORS, cache invalidation and licensing are reviewed.
+- Record source and licence for every external mesh, texture, animation, font or audio asset.
+- Repository metadata currently reports no selected licence. Commercial redistribution approval remains a release blocker until resolved.
+
+## 8. Phase 1 implementation sequence
+
+| Step | Deliverable | Acceptance evidence | Status |
+|---|---|---|---|
+| 1. Inventory and reuse boundary | Phase 0 audit | Audit committed and reviewed | Complete |
+| 2. Select authoring, renderer and asset format | ADRs 001–003 | Explicit decision and alternatives recorded | Complete |
+| 3. Select animation and speech strategy | ADRs 004–006 | Morph-target, skeletal and cue contracts recorded | Complete |
+| 4. Define system architecture and ownership | Architecture diagram and responsibility matrix | No duplicate renderer/backend/voice ownership | Complete |
+| 5. Define asset manifest and event envelopes | Versioned contract draft | Schema and validation rules documented | Complete — review required |
+| 6. Define desktop/mobile performance budgets | Target matrix | Metrics and measurement sequence documented | Complete — budgets provisional |
+| 7. Build technical proof-of-concept | Generate a real GLB using Blender; inspect manifest, clips and morph targets; load it in existing viewer | Blender logs, GLB structural report, browser screenshot/video, desktop/mobile smoke results | NOT STARTED |
+| 8. Review cross-workstream contracts | Chat 00 + Voice + Intelligence + UI review | Accepted contract or recorded changes | NOT STARTED |
+| 9. Phase 1 gate | Signed architecture and successful proof-of-concept | All mandatory evidence attached to PR | BLOCKED |
+
+## 9. Proof-of-concept test plan
+
+The next Phase 1 task must run on a host with Blender 4.x and a supported browser.
+
+### Asset build
+- [ ] Record Blender version and operating system.
+- [ ] Run existing `create_companion.py` without modifying its source initially.
+- [ ] Confirm non-empty `.blend` and `.glb` outputs.
+- [ ] Record exit code, logs, file size and SHA-256.
+- [ ] Inspect GLB structure: scenes, meshes, materials, textures, skins, joints, animations and morph target names.
+- [ ] Verify no broken external texture references.
+- [ ] Inspect armature deformation and facial shape keys in Blender.
+
+### Browser integration
+- [ ] Load the generated GLB through existing `Companion3D.tsx`.
+- [ ] Verify camera framing, material appearance, orientation and scale.
+- [ ] Play every exported animation clip and verify transitions/return to idle.
+- [ ] Exercise every required morph target and verify no facial mesh tearing.
+- [ ] Play real audio with timestamped cues and inspect mouth/audio alignment.
+- [ ] Interrupt playback and verify audio/cues/actions are cancelled.
+- [ ] Replace the model repeatedly and check for renderer/memory leaks.
+- [ ] Test WebGL unavailable/context-lost fallback.
+
+### Device and accessibility
+- [ ] Desktop Chromium smoke test.
+- [ ] Firefox and Safari/WebKit smoke test.
+- [ ] Android browser smoke test.
+- [ ] iOS Safari smoke test.
+- [ ] Record frame rate, load time, transfer size and memory observations.
+- [ ] Verify reduced-motion preference and keyboard/screen-reader fallback.
+
+No item in this section is marked complete by documentation alone.
+
+## 10. Phase 1 exit criteria
+
+Phase 1 may be accepted only when:
+1. The selected technologies and alternatives are documented.
+2. The architecture and workstream ownership boundaries are agreed.
+3. Asset manifest and state/speech event contracts are reviewed by relevant workstreams.
+4. A real GLB is generated by the selected Blender version.
+5. The GLB structure, rig, morph targets and animation clips are inspected and recorded.
+6. The asset loads and animates in the existing Three.js viewer.
+7. Desktop/mobile fallback and performance evidence is attached.
+8. Licence/provenance is documented for all included assets.
+9. CI and relevant existing tests pass on the phase branch.
+
+**Current phase decision:** The technology/architecture design is now established. Phase 1 remains IN PROGRESS until the real runtime proof-of-concept and cross-workstream contract reviews pass. Phase 2 modelling must not start before that gate is accepted.
