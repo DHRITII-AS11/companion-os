@@ -166,7 +166,16 @@ def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
 
         conversation = client.get(f"/api/v1/landing/conversations/{conversation_id}")
         assert conversation.status_code == 200
-        assert any(item["role"] == "assistant" for item in conversation.json()["data"]["messages"])
+        assistant_messages = [
+            item for item in conversation.json()["data"]["messages"]
+            if item["role"] == "assistant"
+        ]
+        assert assistant_messages
+        for item in conversation.json()["data"]["messages"]:
+            assert set(item).issubset({"message_id", "role", "content", "created_at", "evidence"})
+            assert {"message_id", "role", "content", "created_at"}.issubset(item)
+            for evidence in item.get("evidence", []):
+                assert set(evidence) == {"reference", "label"}
 
         actor["user_id"] = other_id
         denied = client.get(f"/api/v1/landing/tasks/{task_id}")
