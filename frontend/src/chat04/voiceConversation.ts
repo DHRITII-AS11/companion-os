@@ -1,4 +1,5 @@
 import { preserveSpeechTranscript } from "./speechLocale";
+import type { CharacterSpeechMetadata } from "./speechOutput";
 import {
   startSpeechRecognition,
   type SpeechLocale,
