@@ -1,4 +1,3 @@
-import { api, ApiError } from "../api";
 import type { SpeechLocale } from "./speechRecognition";
 
 export type SpeechVisemeCue = {
@@ -43,16 +42,23 @@ export type SpeechOutputRuntime = {
 };
 
 const AUDIO_PATH = /^\/api\/v1\/character-studio\/audio\/[0-9a-f-]{36}\.wav$/i;
-const AUTH_FAILURE = (error: unknown) => error instanceof ApiError && (error.status === 401 || error.status === 403);
+const AUTH_FAILURE = (error: unknown) => {
+  if (!error || typeof error !== "object" || !("status" in error)) return false;
+  const status = (error as { status?: unknown }).status;
+  return status === 401 || status === 403;
+};
 
 const defaultRuntime: SpeechOutputRuntime = {
-  synthesize: (characterId, text, locale, signal) =>
-    api.post<SpeechSynthesisResponse>(
+  synthesize: async (characterId, text, locale, signal) => {
+    const { api } = await import("../api");
+    return api.post<SpeechSynthesisResponse>(
       "/api/v1/character-studio/avatar/speak",
       { character_id: characterId, text, language: locale },
       { signal, timeoutMs: 90_000 },
-    ),
+    );
+  },
   fetchAudio: async (path, signal) => {
+    const { api } = await import("../api");
     const response = await api.response(path, { method: "GET", signal }, 60_000);
     return response.blob();
   },
