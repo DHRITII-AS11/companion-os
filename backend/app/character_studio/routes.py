@@ -338,6 +338,21 @@ def avatar_speak(body: SpeechRequest, db: Session = Depends(get_db), principal=D
         return {"character_id": body.character_id, **result}
     except ValueError as exc: raise HTTPException(422, str(exc))
 
+@router.get("/audio/alignment/{alignment_id}.wav")
+def alignment_audio_get(alignment_id: str, db: Session = Depends(get_db), _=Depends(require_local_access)):
+    if not uuid_pattern(alignment_id):
+        raise HTTPException(400, "Invalid alignment ID")
+    asset = db.scalar(select(Resource).where(
+        Resource.resource_type == "character_asset", Resource.title == alignment_id,
+    ))
+    if not asset or asset.payload.get("asset_type") != "alignment":
+        raise HTTPException(404, "Alignment asset not found")
+    path = service.AUDIO_DIR / f"alignment_{alignment_id}" / "input.wav"
+    if not path.is_file():
+        raise HTTPException(404, "Alignment audio not found")
+    return FileResponse(path, media_type="audio/wav", filename=f"alignment-{alignment_id}.wav")
+
+
 @router.get("/audio/{audio_id}.wav")
 def audio_get(audio_id: str, db: Session = Depends(get_db), _=Depends(require_local_access)):
     if not uuid_pattern(audio_id): raise HTTPException(400, "Invalid audio ID")
