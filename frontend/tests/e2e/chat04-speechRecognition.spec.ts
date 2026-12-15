@@ -30,6 +30,7 @@ test.describe("Chat 04 speech recognition adapter",()=>{
   session?.stop();expect(fake.stopped).toBe(true);
  });
  test("retains unchanged interim hypotheses when a later result changes",()=>{const fake=new FakeRecognition(),seen:any[]=[];startSpeechRecognition("en-IN",{onTranscript:value=>seen.push(value)},targetWith(fake));fake.emit([{isFinal:false,transcript:"hello"}],0);fake.emit([{isFinal:false,transcript:"hello"},{isFinal:true,transcript:"world"}],1);expect(seen[1]).toEqual({finalText:"world",interimText:"hello",locale:"en-IN"});});
+ test("supports continuous capture and reports native speech activity",()=>{const fake=new FakeRecognition(),events:string[]=[];const session=startSpeechRecognition("en-IN",{onSpeechStart:()=>events.push("start"),onSpeechEnd:()=>events.push("end")},targetWith(fake),{continuous:true});expect(fake.continuous).toBe(true);fake.onspeechstart?.();fake.onspeechend?.();expect(events).toEqual(["start","end"]);session?.abort();});
  test("normalizes permission errors and closes the session",()=>{
   const fake=new FakeRecognition(),errors:string[]=[],ended:any[]=[];
   const callbacks:SpeechRecognitionCallbacks={onError:value=>errors.push(value),onEnd:value=>ended.push(value)};
