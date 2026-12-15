@@ -35,7 +35,7 @@ jobs:
       - name: Run security and release-gate regression tests
         run: python -m unittest discover -s backend/tests -p "test_landing_governance_tooling.py" -v
       - name: Scan governance source and documentation for credential leakage
-        run: python scripts/landing_secret_scan.py docs/landing scripts
+        run: python scripts/landing_secret_scan.py backend/app .github/workflows docs/landing scripts
       - name: Validate release commit identity
         env:
           COMPANION_RELEASE_SHA: ${{ github.sha }}
