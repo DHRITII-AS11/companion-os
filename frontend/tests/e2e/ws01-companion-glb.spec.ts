@@ -64,5 +64,11 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect(viewer).toHaveAttribute("data-reduced-motion", "false");
   await page.evaluate(() => window.dispatchEvent(new Event("companion-interrupt")));
   await expect(viewer).toHaveAttribute("data-active-animation", "idle");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(viewer).toBeVisible();
+  const mobileBounds = await viewer.boundingBox();
+  expect(mobileBounds).not.toBeNull();
+  expect(mobileBounds!.width).toBeGreaterThan(0);
+  expect(mobileBounds!.width).toBeLessThanOrEqual(390);
   await page.screenshot({ path: "test-results/ws01-companion-glb.png", fullPage: true });
 });
