@@ -1,0 +1,19 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Landing task snapshot",
+  "type":"object","additionalProperties":false,"required":["task_id","conversation_id","status","status_version","plan","created_at","updated_at"],
+  "properties":{
+    "task_id":{"type":"string","format":"uuid"},"conversation_id":{"type":"string","format":"uuid"},
+    "status":{"enum":["accepted","planning","awaiting_approval","executing","verifying","completed","partially_completed","failed","cancelled","rejected"]},
+    "status_version":{"type":"integer","minimum":1},
+    "plan":{"type":["object","null"],"additionalProperties":false,"required":["plan_revision","summary","steps"],"properties":{
+      "plan_revision":{"type":"integer","minimum":1},"summary":{"type":"string","maxLength":1000},
+      "steps":{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["step_id","sequence","capability_id","capability_version","label","status","risk_tier"],"properties":{
+        "step_id":{"type":"string","format":"uuid"},"sequence":{"type":"integer","minimum":1},"capability_id":{"type":"string","maxLength":100},"capability_version":{"type":"string","pattern":"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$"},"label":{"type":"string","minLength":1,"maxLength":120},
+        "status":{"enum":["pending","ready","awaiting_approval","running","reconciling","succeeded","failed","blocked","skipped","cancelled"]},
+        "risk_tier":{"enum":["A0","A1","A2","A3","A4"]},"public_arguments":{"type":"object","maxProperties":30},"result_summary":{"type":["string","null"],"maxLength":1000},"approval_id":{"type":["string","null"],"format":"uuid"}
+      }}}
+    }},
+    "created_at":{"type":"string","format":"date-time"},"updated_at":{"type":"string","format":"date-time"},"completed_at":{"type":["string","null"],"format":"date-time"}
+  }
+}
