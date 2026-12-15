@@ -7,14 +7,14 @@ import hashlib
 import json
 import uuid
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 import time
 
-from app.db import get_db
+from app.db import get_db, SessionLocal
 from app.models import Resource
 from app.security import require_local_access, consume_shared_rate_limit
 from app.config import settings
@@ -78,14 +78,10 @@ def _conversation(db: Session, actor_id: str, conversation_id: str) -> Resource:
 
 
 @router.get("/session")
-def get_session(actor=Depends(require_local_access), request: Request = None):
-    # Guest actor/session resolution belongs to Chat 06. Missing auth is never a guest.
-    if actor.get("legacy_local"):
-        return {"actor": {"kind": "principal", "access_tier": "authenticated",
-                          "principal_id": actor["user_id"], "display_name": actor["display_name"]},
-                "policy_version": "principal-v1"}
+def get_session(actor=Depends(require_local_access)):
+    principal_id = _principal(actor)
     return {"actor": {"kind": "principal", "access_tier": "authenticated",
-                      "principal_id": actor["user_id"], "display_name": actor["display_name"]},
+                      "principal_id": principal_id, "display_name": actor["display_name"]},
             "policy_version": "principal-v1"}
 
 
@@ -123,7 +119,7 @@ def get_conversation(conversation_id: str, request: Request,
 
 
 @router.post("/conversations/{conversation_id}/tasks")
-def create_task(conversation_id: str, body: TaskCreate, request: Request,
+def create_task(conversation_id: str, body: TaskCreate, request: Request, background_tasks: BackgroundTasks,
                 idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
                 db: Session = Depends(get_db), actor=Depends(require_local_access)):
     actor_id = _principal(actor)
@@ -170,31 +166,12 @@ def create_task(conversation_id: str, body: TaskCreate, request: Request,
     messages.append({"message_id": user_message_id, "role": "user", "content": message, "created_at": stamp})
     conversation_payload.update({"messages": messages[-200:], "last_task_id": task_id, "updated_at": stamp})
     conversation.payload = conversation_payload
-    db.flush()
-
-    # Gateway is informational in v1. Client execution_preference never grants capability authority.
-    task["status_version"] = 2
-    task["updated_at"] = now()
-    response = synthesize_response(db=db, actor_id=actor_id, message=message)
-    task["status_version"] = 3
-    task["updated_at"] = now()
-    task["completed_at"] = task["updated_at"]
-    status = "completed" if response["model"]["status"] == "configured" else "partially_completed"
-    append_event(task, "task.completed" if status == "completed" else "task.degraded",
-                 {"status": status, "evidence_count": len(response["evidence"])})
-    task_row.status = status
-    task_row.payload = task
-    assistant_message = {
-        "message_id": assistant_message_id, "role": "assistant", "content": response["text"],
-        "created_at": task["updated_at"], "evidence": response["evidence"],
-        "limitations": response["limitations"], "actions_performed": [],
-    }
-    messages.append(assistant_message)
-    conversation.payload = {**conversation_payload, "messages": messages[-200:],
-                            "updated_at": task["updated_at"], "last_task_id": task_id}
     db.commit()
-    return _envelope({"task": task_snapshot(task_row), "user_message_id": user_message_id,
-                      "assistant_message": assistant_message}, _request_id(request))
+    # Persist admission before handing off work. The in-process background runner is
+    # a v1 integration bridge, not a distributed queue or crash-recovery guarantee.
+    background_tasks.add_task(_process_task, actor_id, task_id)
+    return _envelope({"task": task_snapshot(task_row), "user_message_id": user_message_id},
+                     _request_id(request))
 
 
 @router.get("/tasks/{task_id}")
@@ -222,12 +199,29 @@ def cancel_task(task_id: str, request: Request, db: Session = Depends(get_db),
 
 @router.get("/tasks/{task_id}/events")
 def stream_task_events(task_id: str, request: Request, after: int = 0,
-                       db: Session = Depends(get_db), actor=Depends(require_local_access)):
-    row = get_owned_task(db, _principal(actor), task_id)
-    events = [event for event in row.payload.get("events", []) if event["sequence"] > max(0, after)]
+                       actor=Depends(require_local_access)):
+    actor_id = _principal(actor)
+    if after < 0:
+        raise HTTPException(422, "Event cursor must be non-negative")
+
     def generate():
-        for event in events:
-            yield f"id: {event['sequence']}\nevent: {event['type']}\ndata: {json.dumps(event, separators=(',', ':'))}\n\n"
+        cursor = after
+        deadline = time.monotonic() + 55
+        while time.monotonic() < deadline:
+            with SessionLocal() as stream_db:
+                stream_db.info["principal_id"] = actor_id
+                row = get_owned_task(stream_db, actor_id, task_id)
+                events = [event for event in row.payload.get("events", [])
+                          if event["sequence"] > cursor]
+                terminal = row.status in {"completed", "partially_completed", "failed", "cancelled", "rejected"}
+            for event in events:
+                cursor = event["sequence"]
+                yield f"id: {cursor}\\nevent: {event['type']}\\ndata: {json.dumps(event, separators=(',', ':'))}\\n\\n"
+            if terminal and not events:
+                break
+            if not events:
+                yield ": keep-alive\\n\\n"
+                time.sleep(1)
     return StreamingResponse(generate(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
