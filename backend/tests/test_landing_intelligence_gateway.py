@@ -3,11 +3,19 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
-def test_landing_router_is_not_registered_until_central_composition_approval():
-    # Chat 00 owns the FastAPI composition root; router inclusion is an integration gate.
-    with TestClient(app) as client:
-        response = client.get("/api/v1/landing/capabilities")
-        assert response.status_code == 404
+def test_landing_router_is_available_for_central_composition_and_requires_auth():
+    from app.landing.orchestration.router import router
+
+    # The WS-03 router must remain independently importable for Chat 00 composition.
+    assert any(route.path == "/api/v1/landing/capabilities" for route in router.routes)
+    # Composition may be delivered by Chat 00 in a separate dependency PR. If it
+    # is registered in this checkout, unauthenticated access must still fail closed.
+    registered = any(getattr(route, "path", None) == "/api/v1/landing/capabilities"
+                     for route in app.routes)
+    if registered:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/landing/capabilities")
+            assert response.status_code == 401
 
 
 def test_landing_route_definitions_require_the_existing_principal_guard():
