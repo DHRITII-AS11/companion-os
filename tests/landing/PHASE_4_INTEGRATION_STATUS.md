@@ -184,3 +184,13 @@ Added a separate test-only contribution on the Chat 02 public Landing + hero can
 ### Latest Wave A security-boundary extension
 
 The composition test now also sends three guest-shaped authorization values (including JWT-shaped and Bearer guest-session-like values) and expects 401 for each. Task admission also verifies missing and malformed `Idempotency-Key` values return 422 before testing valid replay and conflict behavior.
+
+
+## Wave C verification refresh and implementation extension — 2026-12-15
+
+- The separate public Landing browser conformance PR #79 exact-head workflow run 49498490678 completed successfully on head 472cc3dde99e07595e3026cae631accca6a495d5. Both frontend-build and backend-tests jobs concluded success; the browser acceptance/accessibility step and frontend production build completed successfully.
+- This is a green CI result for the then-current PR #79 head only. It does not execute the root tests/landing/** Phase 4 backend runner, and it does not establish a combined backend/frontend application candidate.
+- Wave C browser coverage is extended in a follow-up commit to test live prefers-reduced-motion changes (animated renderer → static accessible presentation → animated renderer) and the Landing stage's eager-render fallback when IntersectionObserver is unavailable.
+- These assertions exercise the actual Chat 02 LandingCompanionStage adapter on the existing public Landing branch. They do not alter producer code or duplicate the WS-01 renderer.
+- The follow-up commit requires a new exact-head CI run; the earlier successful run is not evidence for the new head.
+- Wave C therefore remains partial: the public Landing browser slice has passed once, but the full integrated browser flow, task state/stream reconnect, and combined backend/frontend candidate remain outstanding.
