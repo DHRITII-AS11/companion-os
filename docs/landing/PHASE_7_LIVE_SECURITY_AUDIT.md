@@ -117,3 +117,31 @@ The following additional regression coverage has been implemented on the Chat 00
 - No independent WS-07 security/conformance run on a pinned integrated candidate has been demonstrated.
 
 **Disposition remains IN PROGRESS / NOT ACCEPTED.** The addendum records implementation coverage only. It does not clear Phase 6, enable capability execution, claim penetration testing, or authorize merge/release.
+
+
+## 7. Source-level control map — inspected WS-03 producer head
+
+Inspected WS-03 source branch `feat/landing-ws03-intelligence-gateway` (source inspection only; no WS-03 files modified):
+
+| Surface | Observed control | Remaining evidence |
+|---|---|---|
+| `backend/app/landing/orchestration/router.py` — `GET /session`, conversation/task handlers | Route handlers shown use `Depends(require_local_access)`; `_principal` rejects legacy-local or malformed actor IDs; conversation lookup includes `Resource.owner_id == actor_id`. | Exhaustive route-by-route matrix including all methods, SSE/replay/cancel and malformed/expired token cases. |
+| Landing task/conversation resource access | Explicit actor ID is passed into ownership lookups and task-store helpers. | Cross-principal read/write/stream/cancel negative tests against a pinned integrated candidate. |
+| `backend/app/landing/orchestration/capabilities.py` | No registry or executor implementation; injected protocols are required; default service has no dependencies; invocation fails closed when any dependency is missing. Model-proposed IDs are resolved against actor-visible canonical descriptors and checked against deterministic policy. | Regression tests for prompt injection, unknown/mismatched capability IDs, policy disagreement, approval replay/idempotency and proof no executor runs on denial. |
+| `backend/app/db.py` | Principal-scoped ORM loader criteria cover Resource, Conversation, Memory, Workflow, Message, WorkflowStep, ActivityEvent, ActivityConsent/history, BusinessLedgerEntry, Notification and SecurityAuditEvent. Shared Resource types are allow-listed; ownerless unknown types are filtered. New child rows validate parent ownership; shared catalogue rows are immutable. | Raw SQL/Core/direct engine callsite inventory, all ORM entity coverage, background actor-context proof and multi-principal concurrency tests. |
+| `backend/app/db.py` — shared limiter | Fixed-window bucket increment is a SQL atomic update; first-insert uniqueness race rolls back and retries as an atomic increment. | Multi-connection PostgreSQL contention test proving exactly the configured number of requests pass; guest-specific quota path. |
+| `backend/app/llm.py` on Phase 7 base | Structured adapter enforces HTTPS except local development, disables redirects, bounds response length and requires JSON object output. | Prompt-injection tests in WS-03 prompt/retrieval/capability flow; schema-specific validation and untrusted citation handling. |
+
+The table is a partial source-level map, not an exhaustive route/SQL inventory or a claim that these controls are independently accepted. The WS-03 branch is a producer branch; integrated behavior is not inferred from this inspection.
+
+### CI evidence update
+
+PR #77 exact head `e2aa4d3c14810ca5deab5cfee9a598728c5e93c4`, workflow run `49499018716`: SUCCESS. Backend tests and SQLite migration suite, PostgreSQL migration integration suite, frontend browser acceptance/accessibility and build all completed successfully. This is Chat 00 regression evidence only.
+
+Owner remediation/evidence requests were posted:
+- WS-03 PR #44 comment `7728861380`.
+- WS-06 PR #55 comment `7728862382`.
+- WS-04 PR #47 comment `7728863170`.
+- WS-07 PR #57 comment `7728864009`.
+
+No owner approval was requested. All owner evidence remains pending until exact current heads and runs are independently refreshed.
