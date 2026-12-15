@@ -123,9 +123,7 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-
   landing-integration:
-    if: ${{ hashFiles('tests/landing/run_phase4_composition.sh') != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -133,14 +131,27 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@v5
+      - name: Detect Landing integration suite
+        id: suite
+        shell: bash
+        run: |
+          if [ -f tests/landing/run_phase4_composition.sh ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Landing composition suite is not present on this ref; integration execution is skipped."
+          fi
       - uses: actions/setup-python@v6
+        if: steps.suite.outputs.available == 'true'
         with:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: backend/requirements-lock.txt
       - name: Install backend runtime for Landing integration tests
+        if: steps.suite.outputs.available == 'true'
         run: python -m pip install --upgrade pip && pip install -r backend/requirements-lock.txt
       - name: Run WS-07 real-composition integration suite
+        if: steps.suite.outputs.available == 'true'
         env:
           DATABASE_URL: sqlite:///./ci_landing_integration.db
           SCHEDULER_ENABLED: "false"
