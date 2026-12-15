@@ -182,8 +182,7 @@ export default function Companion3D() {
     let lastSpeechCueIndex = -1;
     let activeCueSource: CueSourceV1 | undefined;
     let activeSpeechCorrelationId: string | undefined;
-    let lastStateSequence = 0;
-    let lastStateVersion = 0;
+    const taskStateCursors = new Map<string, { sequence: number; statusVersion: number }>();
     let lastStateTaskId: string | undefined;
     const seenStateEventIds = new Set<string>();
     const seenOtherEventIds = new Set<string>();
@@ -417,19 +416,17 @@ export default function Companion3D() {
         (detail.gesture !== undefined && !V1_GESTURES.has(detail.gesture))) return;
       if (detail.task_id) {
         if (!Number.isSafeInteger(detail.sequence) || !Number.isSafeInteger(detail.status_version)) return;
-        if (lastStateTaskId !== detail.task_id) {
-          lastStateTaskId = detail.task_id; lastStateSequence = 0; lastStateVersion = 0;
-        }
-        if (Number(detail.sequence) <= lastStateSequence || Number(detail.status_version) < lastStateVersion) return;
-        if (lastStateSequence !== 0 && Number(detail.sequence) !== lastStateSequence + 1) {
+        const cursor = taskStateCursors.get(detail.task_id) ?? { sequence: 0, statusVersion: 0 };
+        if (Number(detail.sequence) <= cursor.sequence || Number(detail.status_version) < cursor.statusVersion) return;
+        if (cursor.sequence !== 0 && Number(detail.sequence) !== cursor.sequence + 1) {
           element.dataset.stateProjection = "stale-gap";
           window.dispatchEvent(new CustomEvent("companion:state.reconcile.v1", {
-            detail: { task_id: detail.task_id, after_sequence: lastStateSequence }
+            detail: { task_id: detail.task_id, after_sequence: cursor.sequence }
           }));
           return;
         }
-        lastStateSequence = Number(detail.sequence);
-        lastStateVersion = Number(detail.status_version);
+        taskStateCursors.set(detail.task_id, { sequence: Number(detail.sequence), statusVersion: Number(detail.status_version) });
+        lastStateTaskId = detail.task_id;
       } else if (detail.sequence !== undefined || detail.status_version !== undefined) return;
       if (seenStateEventIds.has(detail.event_id)) return;
       seenStateEventIds.add(detail.event_id);
