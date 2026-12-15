@@ -1,5 +1,7 @@
 ## Workstream and ownership
 
+For non-landing changes, mark landing-specific fields as N/A. Landing changes must complete every applicable field.
+
 - Workstream / phase ID:
 - Accountable chat:
 - Primary owner:
