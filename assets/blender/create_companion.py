@@ -417,28 +417,130 @@ def validate_rig(rig, body, bone_segments):
             raise RuntimeError(f"Vertex {vertex.index} weights are not normalized")
 
 
-def animate_idle(rig, mouth):
-    bpy.context.scene.frame_start = 1; bpy.context.scene.frame_end = 40
-    rig.animation_data_create()
-    idle = bpy.data.actions.new("Companion_Idle")
-    rig.animation_data.action = idle
-    head = rig.pose.bones.get("head")
-    left_arm = rig.pose.bones.get("upper_arm.L")
-    right_arm = rig.pose.bones.get("upper_arm.R")
-    for frame, angle in ((1, 0.0), (20, 0.035), (40, 0.0)):
+def author_pose_action(rig, action_name, pose_frames):
+    """Author a deterministic multi-joint body action with neutralized omitted channels."""
+    action = bpy.data.actions.new(action_name)
+    rig.animation_data.action = action
+    animated_bones = sorted({
+        bone_name
+        for _frame, pose in pose_frames
+        for bone_name in pose
+    })
+    for frame, pose in pose_frames:
         bpy.context.scene.frame_set(frame)
-        head.rotation_mode = "XYZ"; head.rotation_euler[1] = angle; head.keyframe_insert(data_path="rotation_euler", frame=frame)
-        left_arm.rotation_mode = "XYZ"; left_arm.rotation_euler[1] = math.sin(frame / 40 * math.pi * 2) * .035; left_arm.keyframe_insert(data_path="rotation_euler", frame=frame)
-        right_arm.rotation_mode = "XYZ"; right_arm.rotation_euler[1] = -math.sin(frame / 40 * math.pi * 2) * .035; right_arm.keyframe_insert(data_path="rotation_euler", frame=frame)
-    idle.use_fake_user = True
-    # Small mouth animation clip demonstrates the morph channel in the exported asset.
+        for bone_name in animated_bones:
+            bone = rig.pose.bones.get(bone_name)
+            if bone is None:
+                raise RuntimeError(f"Animation {action_name} references missing bone {bone_name}")
+            bone.rotation_mode = "XYZ"
+            bone.rotation_euler = pose.get(bone_name, (0.0, 0.0, 0.0))
+            bone.keyframe_insert(
+                data_path="rotation_euler",
+                frame=frame,
+                group=bone_name,
+            )
+    action.use_fake_user = True
+    return action
+
+
+def finger_pose(side, curl=0.0, extended=()):
+    """Return finger-chain rotations; selected fingers remain extended for pointing."""
+    pose = {}
+    extended = set(extended)
+    for finger in ("thumb", "index", "middle", "ring", "pinky"):
+        amount = 0.0 if finger in extended else curl
+        for segment, multiplier in ((1, 0.75), (2, 1.0), (3, 1.15)):
+            pose[f"finger.{finger}.{segment:02d}.{side}"] = (amount * multiplier, 0.0, 0.0)
+    return pose
+
+
+def animate_idle(rig, mouth):
+    bpy.context.scene.frame_start = 1
+    bpy.context.scene.frame_end = 40
+    author_pose_action(rig, "Companion_Idle", [
+        (1, {
+            "head": (0.0, 0.0, 0.0), "spine": (0.0, 0.0, 0.0),
+            "upper_arm.L": (0.0, 0.0, 0.0), "upper_arm.R": (0.0, 0.0, 0.0),
+        }),
+        (20, {
+            "head": (0.0, 0.025, 0.0), "spine": (0.018, 0.0, 0.0),
+            "upper_arm.L": (0.0, 0.0, 0.012), "upper_arm.R": (0.0, 0.0, -0.012),
+        }),
+        (40, {
+            "head": (0.0, 0.0, 0.0), "spine": (0.0, 0.0, 0.0),
+            "upper_arm.L": (0.0, 0.0, 0.0), "upper_arm.R": (0.0, 0.0, 0.0),
+        }),
+    ])
+
+    # The mouth clip remains a morph-weight animation consumed by the existing speech runtime.
     mouth.data.shape_keys.animation_data_create()
     talk = bpy.data.actions.new("Companion_Talk_Demo")
     mouth.data.shape_keys.animation_data.action = talk
     key = mouth.data.shape_keys.key_blocks.get("viseme_aa")
     for frame, value in ((1, 0.0), (8, 0.9), (14, 0.1), (20, 0.0)):
-        key.value = value; key.keyframe_insert(data_path="value", frame=frame)
+        key.value = value
+        key.keyframe_insert(data_path="value", frame=frame)
     talk.use_fake_user = True
+
+
+def author_gesture_actions(rig):
+    """Create the named runtime gestures with articulated arms, hands, head and torso."""
+    wave_start = {"upper_arm.R": (0.0, -0.82, 0.0), "lower_arm.R": (0.28, 0.0, 0.0),
+                  "hand.R": (0.0, 0.08, 0.0), "head": (0.0, 0.035, 0.0)}
+    wave_left = {"upper_arm.R": (0.0, -0.82, 0.0), "lower_arm.R": (0.28, 0.0, 0.0),
+                 "hand.R": (0.0, -0.24, 0.0), "head": (0.0, 0.035, 0.0)}
+    wave_right = {"upper_arm.R": (0.0, -0.82, 0.0), "lower_arm.R": (0.28, 0.0, 0.0),
+                  "hand.R": (0.0, 0.24, 0.0), "head": (0.0, 0.035, 0.0)}
+    for pose in (wave_start, wave_left, wave_right):
+        pose.update(finger_pose("R", 0.04))
+    author_pose_action(rig, "Companion_Wave", [
+        (1, {"head": (0.0, 0.0, 0.0), "upper_arm.R": (0.0, 0.0, 0.0),
+             "lower_arm.R": (0.0, 0.0, 0.0), "hand.R": (0.0, 0.0, 0.0), **finger_pose("R")}),
+        (8, wave_start), (14, wave_left), (20, wave_right), (26, wave_left),
+        (32, {"head": (0.0, 0.0, 0.0), "upper_arm.R": (0.0, 0.0, 0.0),
+              "lower_arm.R": (0.0, 0.0, 0.0), "hand.R": (0.0, 0.0, 0.0), **finger_pose("R")}),
+    ])
+
+    present_open = {
+        "spine": (0.025, 0.0, 0.0), "upper_arm.L": (0.0, 0.38, 0.0),
+        "lower_arm.L": (0.24, 0.0, 0.0), "hand.L": (0.0, -0.08, 0.0),
+        "upper_arm.R": (0.0, -0.38, 0.0), "lower_arm.R": (0.24, 0.0, 0.0),
+        "hand.R": (0.0, 0.08, 0.0), "head": (0.0, -0.025, 0.0),
+        **finger_pose("L", 0.02), **finger_pose("R", 0.02),
+    }
+    author_pose_action(rig, "Companion_Present", [
+        (1, {"spine": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.0)}),
+        (12, present_open), (28, present_open),
+        (40, {"spine": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.0)}),
+    ])
+
+    point_pose = {
+        "spine": (0.015, 0.0, 0.0), "upper_arm.R": (0.0, -0.76, 0.0),
+        "lower_arm.R": (0.12, 0.0, 0.0), "hand.R": (0.0, 0.12, 0.0),
+        **finger_pose("R", 0.78, extended=("index",)),
+    }
+    author_pose_action(rig, "Companion_Point", [
+        (1, {"spine": (0.0, 0.0, 0.0), "upper_arm.R": (0.0, 0.0, 0.0),
+             "lower_arm.R": (0.0, 0.0, 0.0), "hand.R": (0.0, 0.0, 0.0), **finger_pose("R")}),
+        (10, point_pose), (28, point_pose),
+        (40, {"spine": (0.0, 0.0, 0.0), "upper_arm.R": (0.0, 0.0, 0.0),
+              "lower_arm.R": (0.0, 0.0, 0.0), "hand.R": (0.0, 0.0, 0.0), **finger_pose("R")}),
+    ])
+
+    think_pose = {
+        "spine": (0.025, 0.0, 0.0), "head": (0.0, 0.16, 0.0),
+        "upper_arm.L": (0.0, 0.48, 0.0), "lower_arm.L": (-0.58, 0.0, 0.0),
+        "hand.L": (-0.18, 0.0, 0.0), **finger_pose("L", 0.22),
+    }
+    author_pose_action(rig, "Companion_Think", [
+        (1, {"spine": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.0),
+             "upper_arm.L": (0.0, 0.0, 0.0), "lower_arm.L": (0.0, 0.0, 0.0),
+             "hand.L": (0.0, 0.0, 0.0), **finger_pose("L")}),
+        (12, think_pose), (30, think_pose),
+        (40, {"spine": (0.0, 0.0, 0.0), "head": (0.0, 0.0, 0.0),
+              "upper_arm.L": (0.0, 0.0, 0.0), "lower_arm.L": (0.0, 0.0, 0.0),
+              "hand.L": (0.0, 0.0, 0.0), **finger_pose("L")}),
+    ])
 
 
 def setup_scene():
@@ -472,23 +574,7 @@ def main():
     validate_rig(rig, body, bones)
     animate_idle(rig, mouth)
     setup_scene()
-    # Reusable gesture actions; downstream timeline adapters can select these named clips.
-    for action_name, poses in {
-        "Companion_Wave": ((1, 0.0), (8, -0.8), (16, 0.45), (24, -0.55), (32, 0.0)),
-        "Companion_Present": ((1, 0.0), (12, -0.35), (28, -0.35), (40, 0.0)),
-        "Companion_Point": ((1, 0.0), (10, -0.65), (28, -0.65), (40, 0.0)),
-        "Companion_Think": ((1, 0.0), (12, 0.22), (30, 0.22), (40, 0.0)),
-    }.items():
-        action = bpy.data.actions.new(action_name)
-        rig.animation_data.action = action
-        arm = rig.pose.bones.get("upper_arm.R")
-        if arm:
-            arm.rotation_mode = "XYZ"
-            for frame, angle in poses:
-                bpy.context.scene.frame_set(frame)
-                arm.rotation_euler[1] = angle
-                arm.keyframe_insert(data_path="rotation_euler", frame=frame)
-        action.use_fake_user = True
+    author_gesture_actions(rig)
     rig.animation_data.action = bpy.data.actions.get("Companion_Idle")
     # Export every reusable action as an NLA strip; otherwise GLB may only retain the active action.
     rig.animation_data.action = None
