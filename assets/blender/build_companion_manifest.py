@@ -44,7 +44,7 @@ def build_manifest(asset: Path, blender_version: str, profile_path: Path | None 
     return {
         "schema_version": "1.0",
         "character_id": "companion-primary",
-        "character_version": "0.1.0-poc",
+        "character_version": "0.2.0-draft",
         "asset": {
             "format": "glb",
             "uri": asset.name,
