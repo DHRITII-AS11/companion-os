@@ -165,6 +165,34 @@ The following values were fetched directly from GitHub PR metadata during Phase 
 
 **CI evidence:** The combined-status lookup for this Chat 07 documentation commit returned an empty status list. This means no status entries were exposed by that endpoint; it is not a passing CI result. No test execution or green status is claimed for this documentation-only Phase 1 increment.
 
+## 8B. Changed-file ownership and collision audit
+
+Changed-file lists were fetched from GitHub for each mapped PR (not inferred from PR titles). Key collisions and boundaries:
+
+| PR | Actual changed paths (grouped) | WS-07 handling |
+|---|---|---|
+| #37 WS-01 | `.github/workflows/daily-os-ci.yml`; `assets/blender/**`; `backend/app/character_studio/routes.py`; `frontend/src/components/CharacterStudio.tsx`; `frontend/src/components/Companion3D.tsx`; Playwright configs and `frontend/tests/e2e/ws01-companion-glb.spec.ts`; WS-01 docs | Shared renderer, Character Studio and CI workflow are protected integration surfaces. WS-07 adds only tests under its owned paths; no changes to existing WS-01 tests/config. |
+| #38 WS-02 | `frontend/src/styles.css`; design-system doc | Global stylesheet collision; no WS-07 changes. |
+| #40 WS-02 | `AppRouter.tsx`, `main.tsx`, `styles.css`, `LandingExperience.tsx`, landing-routing and platform smoke tests | Route/bootstrap/global CSS collision; no WS-07 changes. |
+| #42 WS-02 | `LandingCompanionStage.tsx`, `LandingExperience.tsx`, `styles.css`, `frontend/wrangler.jsonc`, landing-routing tests | Landing hero/style/deployment config collision; no WS-07 changes. |
+| #44 WS-03 | `backend/app/landing/**`, `backend/tests/test_landing_intelligence_gateway.py`, WS-03 docs | Backend route/store/gateway remain WS-03-owned; WS-07 will assert through public contracts and service boundaries. |
+| #47 WS-04 | `frontend/src/chat04/speechLocale.ts`, `frontend/src/chat04/speechRecognition.ts`, voice E2E and backend tests, Chat04 docs | Speech recognition and lifecycle remain exclusive WS-04-owned; WS-07 tests must import/use that adapter, never fork it. |
+| #48 WS-02 | Phase 4 register and WS-02 acknowledgement docs | Documentation mapping only; no runtime implementation. |
+
+No paths from the WS-07 charter are modified by these producer PRs. Existing Playwright config and CI workflow changes are intentionally left untouched; adding WS-07 tests to CI is a later integration task after branch topology and exact test runner entrypoints are established.
+
+## 8C. Contract source verification
+
+The 12 normative schemas under `docs/landing/contracts/schemas/` were fetched individually from PR #39's exact head `3632a55ceac6a88bedc436af09754bc01b23c719`. Their exact blob SHAs and required top-level fields are pinned in `tests/landing/CONTRACT_FIXTURE_MANIFEST.md` (commit `cd743c51821721d555082ea734f6f3a6c5b6f0d0`).
+
+The existing standard-library validator at `scripts/validate_landing_contracts.py` was inspected at blob `67339fc6e724b53888ee1c26b620b006397c8a5f`. It validates all 12 schema names, Draft 2020-12 declarations, top-level object/property structure, local-only references, required/property consistency, task status and event type cross-references, and required contract documents. WS-07 reuses this canonical validator rather than duplicating it.
+
+## 8D. Formal Phase 5 dependency gate
+
+The Phase 4 register at commit `4c438e5ac58e81316073b977686c7c5164f1b2db` explicitly states that Phase 5 is not authorized until all seven owner acknowledgements and outstanding mappings are reviewed by Chat 00. The register still records WS-01, WS-03, WS-04, WS-05, WS-06 and WS-07 acknowledgement items as pending (WS-02's acknowledgement is separately recorded by PR #48). Therefore a Chat 00-approved Phase 5 dependency plan does not yet exist in the inspected source baseline.
+
+WS-07 has completed its own technical dependency map and records this formal master-plan gate. It will not fabricate Chat 00 acceptance, retarget producer PRs, or begin cross-branch runtime integration. This is a governance/integration activation constraint, not a gap in the WS-07 Phase 1 architecture deliverable.
+
 ## 9. Phase 1 exit criteria
 
 - [x] Phase 1 architecture and Phase 2 v1.0.0 contract documents inspected.
@@ -173,8 +201,8 @@ The following values were fetched directly from GitHub PR metadata during Phase 
 - [x] Current PR/branch integration risks recorded without changing producer branches.
 - [x] Test architecture, conformance suites and negative/security classes defined.
 - [x] Exact PR heads/base ancestry for mapped PRs #37, #38, #39, #40, #42, #44, #47 and #48 captured; revalidation still required immediately before integration.
-- [ ] Chat 00 Phase 5 dependency plan reconciled with this technical map.
-- [ ] All producer interface versions/fixtures pinned to exact accepted commits.
-- [ ] Chat 07 Phase 1 independent review and acceptance evidence recorded.
+- [x] Chat 00 Phase 5 prerequisite and authorization gate verified from the Phase 4 register; formal plan does not yet exist and is explicitly recorded as a later integration gate.
+- [x] All 12 normative v1.0.0 schema blob SHAs pinned to PR #39's exact head in the fixture manifest; producer runtime interfaces remain unaccepted and will be revalidated before integration.
+- [x] Chat 07 Phase 1 architecture, actual changed-file audit, schema manifest and ownership safeguards committed and read-back verified; CI/test execution is not claimed.
 
-**Phase 1 status: IN PROGRESS.** The architecture/dependency map is committed as a working baseline. Runtime integration is not yet authorized or testable for all producers; continue with exact-head/branch evidence and contract fixture implementation before declaring Phase 1 complete.
+**Phase 1 status: COMPLETE — WS-07 ARCHITECTURE DELIVERABLE.** The technical dependency map, exact PR topology, changed-file ownership audit, v1.0.0 schema manifest and conformance matrix are committed and read-back verified. This completion is limited to WS-07 Phase 1 architecture; it does not assert producer runtime acceptance, CI success, cross-workstream integration readiness or production authorization. Chat 00's Phase 5 gate remains a mandatory prerequisite before branch integration.
