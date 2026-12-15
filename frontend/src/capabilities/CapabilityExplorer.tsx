@@ -1,0 +1,60 @@
+import { useMemo, useState } from "react";
+import type { CapabilityCardModel } from "./types";
+import { CapabilityCard, CapabilityCardGrid } from "./CapabilityCard";
+import { buildCapabilityExplorerIA } from "./informationArchitecture";
+import { INITIAL_CAPABILITY_EXPLORER_STATE, reduceCapabilityExplorerState, selectVisibleCapabilities } from "./explorerInteractions";
+import "./capabilityExplorer.css";
+
+export type CapabilityExplorerProps = {
+  capabilities: CapabilityCardModel[];
+  featuredIds?: readonly string[];
+  onCapabilitySelect?: (capability: CapabilityCardModel) => void;
+};
+
+/** Interactive discovery surface over an already policy-filtered projection. */
+export function CapabilityExplorer({ capabilities, featuredIds = [], onCapabilitySelect }: CapabilityExplorerProps) {
+  const architecture = useMemo(() => buildCapabilityExplorerIA(capabilities, featuredIds), [capabilities, featuredIds]);
+  const [state, setState] = useState(INITIAL_CAPABILITY_EXPLORER_STATE);
+  const visible = selectVisibleCapabilities(state, architecture.featured, architecture.categories, architecture.all);
+  const dispatch = (event: Parameters<typeof reduceCapabilityExplorerState>[1]) =>
+    setState((current) => reduceCapabilityExplorerState(current, event, architecture.all));
+
+  return (
+    <section className="cos-capability-explorer" aria-label="Capability explorer">
+      <nav className="cos-capability-explorer__views" aria-label="Capability views">
+        <button type="button" aria-pressed={state.view === "featured"} onClick={() => dispatch({ type: "select-view", view: "featured" })}>Featured</button>
+        <button type="button" aria-pressed={state.view === "categories"} onClick={() => dispatch({ type: "select-view", view: "categories" })}>Browse categories</button>
+        <button type="button" aria-pressed={state.view === "all"} onClick={() => dispatch({ type: "select-view", view: "all" })}>All capabilities</button>
+      </nav>
+      {state.view === "categories" && (
+        <nav className="cos-capability-explorer__categories" aria-label="Filter by category">
+          <button type="button" aria-pressed={state.category === null} onClick={() => dispatch({ type: "clear-category" })}>All categories</button>
+          {architecture.categories.map((section) => (
+            <button key={section.id} type="button" aria-pressed={state.category === section.id}
+              onClick={() => dispatch({ type: "select-category", category: section.id })}>
+              {section.title} <span>({section.items.length})</span>
+            </button>
+          ))}
+        </nav>
+      )}
+      <p className="cos-capability-explorer__count" aria-live="polite">
+        {visible.length} {visible.length === 1 ? "capability" : "capabilities"}
+      </p>
+      {visible.length ? (
+        <CapabilityCardGrid>
+          {visible.map((capability) => (
+            <CapabilityCard key={capability.id} capability={capability}
+              onSelect={(selected) => {
+                dispatch({ type: "select-capability", capabilityId: selected.id });
+                onCapabilitySelect?.(selected);
+              }} />
+          ))}
+        </CapabilityCardGrid>
+      ) : (
+        <p className="cos-capability-explorer__empty" role="status">
+          {state.view === "featured" ? "No featured capabilities are configured yet." : "No capabilities are available in this view."}
+        </p>
+      )}
+    </section>
+  );
+}
