@@ -100,6 +100,9 @@ def test_principal_scoped_idempotency_allows_same_key_for_different_owners():
         db.add_all([
             UserIdentity(id="owner-one", handle="owner-one", display_name="One"),
             UserIdentity(id="owner-two", handle="owner-two", display_name="Two"),
+        ])
+        db.commit()
+        db.add_all([
             ActivityConsent(owner_id="owner-one", analytics_enabled=True),
             ActivityConsent(owner_id="owner-two", analytics_enabled=True),
         ])
