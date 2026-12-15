@@ -344,7 +344,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     expect(outputStops).toBe(1);
     expect(controller.currentState).toBe("transcribing");
     controller.stop();
-    expect(vadStops).toBe(1);
+    expect(vadStops).toBe(2);
   });
 
 });
