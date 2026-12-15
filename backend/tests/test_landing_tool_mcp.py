@@ -287,7 +287,7 @@ def manager():
 
 def test_mcp_connect_discovers_only_allowlisted_tools_resources_and_prompts():
     client, made = manager()
-    status = client.connect(server_id="knowledge-mcp", actor_id="principal-1")
+    status = client.connect(server_id="knowledge-mcp", actor_id="principal-1", actor_kind="principal")
     assert status["status"] == "connected"
     assert [x["name"] for x in client.list_tools(server_id="knowledge-mcp", actor_id="principal-1")] == ["safe_search"]
     assert [x["uri"] for x in client.list_resources(server_id="knowledge-mcp", actor_id="principal-1")] == ["knowledge://public/a"]
@@ -301,14 +301,14 @@ def test_mcp_guest_unknown_server_and_unconnected_calls_are_denied():
     with pytest.raises(PermissionError):
         client.connect(server_id="knowledge-mcp", actor_id="guest-1", actor_kind="guest")
     with pytest.raises(PermissionError):
-        client.connect(server_id="untrusted", actor_id="principal-1")
+        client.connect(server_id="untrusted", actor_id="principal-1", actor_kind="principal")
     with pytest.raises(MCPError):
         client.list_tools(server_id="knowledge-mcp", actor_id="principal-1")
 
 
 def test_mcp_resource_and_prompt_reads_require_allowlist_and_policy():
     client, _ = manager()
-    client.connect(server_id="knowledge-mcp", actor_id="principal-1")
+    client.connect(server_id="knowledge-mcp", actor_id="principal-1", actor_kind="principal")
     assert client.read_resource(
         server_id="knowledge-mcp", actor_id="principal-1",
         uri="knowledge://public/a", policy=ReadPolicy(),
@@ -331,7 +331,7 @@ def test_mcp_resource_and_prompt_reads_require_allowlist_and_policy():
 
 def test_mcp_tool_invocation_routes_through_canonical_pipeline():
     client, _ = manager()
-    client.connect(server_id="knowledge-mcp", actor_id="principal-1")
+    client.connect(server_id="knowledge-mcp", actor_id="principal-1", actor_kind="principal")
     class Pipeline:
         def __init__(self):
             self.calls = []
@@ -359,7 +359,7 @@ def test_mcp_tool_invocation_routes_through_canonical_pipeline():
 
 def test_mcp_dispatch_is_restricted_to_exact_canonical_binding():
     client, made = manager()
-    client.connect(server_id="knowledge-mcp", actor_id="principal-1")
+    client.connect(server_id="knowledge-mcp", actor_id="principal-1", actor_kind="principal")
     result = client.dispatch_from_canonical_executor(
         server_id="knowledge-mcp", actor_id="principal-1",
         canonical_tool_id="knowledge.search", canonical_tool_version="1.0.0",
@@ -377,7 +377,7 @@ def test_mcp_dispatch_is_restricted_to_exact_canonical_binding():
 
 def test_mcp_disconnect_closes_transport_and_actor_cleanup_closes_all():
     client, made = manager()
-    client.connect(server_id="knowledge-mcp", actor_id="principal-1")
+    client.connect(server_id="knowledge-mcp", actor_id="principal-1", actor_kind="principal")
     client.disconnect_actor("principal-1")
     assert made[0].closed is True
 
