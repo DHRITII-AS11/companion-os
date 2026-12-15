@@ -255,9 +255,9 @@ class ToolExecutionPipeline:
             raise ValueError("Tool arguments must be valid JSON") from exc
         if len(encoded) > 8_000:
             raise ValueError("Tool arguments exceed execution limit")
-        if not self.access_policy.check_permissions(
+        if self.access_policy.check_permissions(
             actor_id=actor_id, required_permissions=descriptor.permission_requirements,
-        ):
+        ) is not True:
             raise PermissionError("Tool permission requirements were not satisfied")
         if descriptor.risk_classification == "A4":
             raise PermissionError("A4 tools are never executable")
