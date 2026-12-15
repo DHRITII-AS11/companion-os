@@ -4,7 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 type VisemeName = "aa" | "ee" | "oh" | "fv" | "mbp" | "rest";
 type VisemeCue = { atMs: number; durationMs?: number; viseme: VisemeName };
-type SpeechCue = { at_ms?: number; char_index?: number; line_numbers?: number[]; step_index?: number | null };
+type SpeechCue = { at_ms?: number; char_index?: number; line_numbers?: number[]; step_index?: number | null; cue_source?: CueSourceV1; correlation_id?: string };
 type SpeakDetail = { text: string; lang?: string; audioUrl?: string; visemes?: VisemeCue[]; speechCues?: SpeechCue[]; emotion?: string; gesture?: string; cueSource?: string; correlationId?: string };
 type CompanionStateV1 = "idle" | "listening" | "planning" | "working" | "awaiting_approval" | "speaking" | "degraded" | "error";
 type CompanionGestureV1 = "idle" | "wave" | "listen" | "think" | "explain" | "present" | "point" | "acknowledge" | "success";
@@ -92,7 +92,10 @@ export default function Companion3D() {
     const animationClock = new THREE.Clock();
     let activeAudio: HTMLAudioElement | null = null, activeCues: VisemeCue[] = [], lastCueIndex = -2;
     let activeSpeechCues: SpeechCue[] = [], lastSpeechCueIndex = -1;
-    const dispatchSpeechCue = (cue: SpeechCue) => window.dispatchEvent(new CustomEvent("companion-speech-cue", { detail: cue }));
+    let activeCueSource: CueSourceV1 | undefined, activeSpeechCorrelationId: string | undefined;
+    const dispatchSpeechCue = (cue: SpeechCue) => window.dispatchEvent(new CustomEvent("companion-speech-cue", {
+      detail: { ...cue, cue_source: activeCueSource, correlation_id: activeSpeechCorrelationId }
+    }));
     const morphMeshes: THREE.Mesh[] = [];
     const animationActions = new Map<string, THREE.AnimationAction>();
     let lastGestureAction: THREE.AnimationAction | null = null;
@@ -168,11 +171,16 @@ export default function Companion3D() {
       window.speechSynthesis?.cancel();
       activeAudio?.pause(); activeAudio = null; activeCues = []; lastCueIndex = -2;
       activeSpeechCues = []; lastSpeechCueIndex = -1; speakingUntil = 0;
+      activeCueSource = undefined; activeSpeechCorrelationId = undefined;
       setViseme("rest"); applyExpression("listening"); applyGesture("idle");
     };
     const speech = (event: Event) => {
       const detail = (event as CustomEvent<SpeakDetail>).detail;
       if (!detail?.text && !detail?.audioUrl) return;
+      activeCueSource = V1_CUE_SOURCES.has(detail.cueSource as CueSourceV1) ? detail.cueSource as CueSourceV1 : undefined;
+      activeSpeechCorrelationId = detail.correlationId;
+      if (activeCueSource) element.dataset.lastSpeechCueSource = activeCueSource;
+      if (activeSpeechCorrelationId) element.dataset.companionCorrelationId = activeSpeechCorrelationId;
       if (detail.emotion) applyExpression(detail.emotion);
       if (detail.gesture) applyGesture(detail.gesture);
       window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=(detail.speechCues||[]).filter(c=>Number.isFinite(c.at_ms)||Number.isFinite(c.char_index)).sort((a,b)=>(a.at_ms??a.char_index??0)-(b.at_ms??b.char_index??0)).slice(0,30); lastSpeechCueIndex=-1;
@@ -185,8 +193,8 @@ export default function Companion3D() {
           const audioUrl = new URL(detail.audioUrl, window.location.href);
           if (!["https:", "http:", "blob:"].includes(audioUrl.protocol)) throw new Error("Unsupported audio URL protocol");
           activeAudio = new Audio(audioUrl.toString()); activeCues = cues;
-          activeAudio.onended = () => { activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=[]; lastSpeechCueIndex=-1; setViseme("rest"); applyExpression("neutral"); applyGesture("idle"); };
-          activeAudio.onerror = () => { activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=[]; lastSpeechCueIndex=-1; setViseme("rest"); applyExpression("neutral"); applyGesture("idle"); };
+          activeAudio.onended = () => { activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=[]; lastSpeechCueIndex=-1; activeCueSource=undefined; activeSpeechCorrelationId=undefined; setViseme("rest"); applyExpression("neutral"); applyGesture("idle"); };
+          activeAudio.onerror = () => { activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=[]; lastSpeechCueIndex=-1; activeCueSource=undefined; activeSpeechCorrelationId=undefined; setViseme("rest"); applyExpression("neutral"); applyGesture("idle"); };
           activeAudio.play().catch(() => { activeAudio = null; activeCues = []; activeSpeechCues=[]; lastSpeechCueIndex=-1; setViseme("rest"); });
           return;
         } catch { /* Fall through to browser speech when the supplied audio timeline is unusable. */ }
@@ -198,8 +206,8 @@ export default function Companion3D() {
         setViseme(visemeFor(spoken)); speakingUntil = performance.now() + 180;
         while(lastSpeechCueIndex+1<activeSpeechCues.length && (activeSpeechCues[lastSpeechCueIndex+1].char_index??Number.MAX_SAFE_INTEGER)<=e.charIndex){lastSpeechCueIndex++;dispatchSpeechCue(activeSpeechCues[lastSpeechCueIndex]);}
       };
-      utterance.onend = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
-      utterance.onerror = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
+      utterance.onend = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;activeCueSource=undefined;activeSpeechCorrelationId=undefined;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
+      utterance.onerror = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;activeCueSource=undefined;activeSpeechCorrelationId=undefined;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
       window.speechSynthesis.speak(utterance);
     };
     const seenV1EventIds = new Set<string>();
