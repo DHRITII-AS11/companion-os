@@ -2,7 +2,7 @@
 
 **Workstream:** WS-01 — 3D Companion Character  
 **Phase:** 1 — Technology Selection and Architecture  
-**Status:** IN PROGRESS — architecture baseline committed; runtime proof-of-concept and acceptance evidence remain open.  
+**Status:** IN PROGRESS — architecture baseline and automated Blender/GLTFLoader proof-of-concept verified; actual WebGL rendering, device/performance validation and cross-workstream approval remain open.  
 **Branch:** `feat/ws01-phase1-3d-technology-architecture`  
 **Baseline:** Existing Companion OS main-branch implementation inspected before Phase 1 work.
 
@@ -376,15 +376,15 @@ Optimization sequence:
 
 | Step | Deliverable | Acceptance evidence | Status |
 |---|---|---|---|
-| 1. Inventory and reuse boundary | Phase 0 audit | Audit committed and reviewed | Complete |
+| 1. Inventory and reuse boundary | Phase 0 audit | Audit/spec committed; PR #35 integration and review remain open | Complete — deliverable committed, not merged |
 | 2. Select authoring, renderer and asset format | ADRs 001–003 | Explicit decision and alternatives recorded | Complete |
 | 3. Select animation and speech strategy | ADRs 004–006 | Morph-target, skeletal and cue contracts recorded | Complete |
 | 4. Define system architecture and ownership | Architecture diagram and responsibility matrix | No duplicate renderer/backend/voice ownership | Complete |
 | 5. Define asset manifest and event envelopes | Versioned contract draft | Schema and validation rules documented | Complete — review required |
 | 6. Define desktop/mobile performance budgets | Target matrix | Metrics and measurement sequence documented | Complete — budgets provisional |
-| 7. Build technical proof-of-concept | Generate a real GLB using Blender; inspect manifest, clips and morph targets; load it in existing viewer | Blender logs, GLB structural report, browser screenshot/video, desktop/mobile smoke results | NOT STARTED |
+| 7. Build technical proof-of-concept | Generate a real GLB using Blender; inspect manifest, clips and morph targets; load it in existing viewer | Blender logs, GLB structural report, browser loader acceptance and retained CI artifacts | PARTIAL — GLB + manifest validated; GLTFLoader acceptance passed in no-WebGL fallback; visual renderer/device proof remains open |
 | 8. Review cross-workstream contracts | Chat 00 + Voice + Intelligence + UI review | Accepted contract or recorded changes | NOT STARTED |
-| 9. Phase 1 gate | Signed architecture and successful proof-of-concept | All mandatory evidence attached to PR | BLOCKED |
+| 9. Phase 1 gate | Signed architecture and successful proof-of-concept | All mandatory evidence attached to PR | BLOCKED — WebGL/device/performance evidence and cross-workstream approval outstanding |
 
 ## 9. Proof-of-concept test plan
 
@@ -419,7 +419,30 @@ The next Phase 1 task must run on a host with Blender 4.x and a supported browse
 
 No item in this section is marked complete by documentation alone.
 
-## 10. Phase 1 exit criteria
+## 10. Verified proof-of-concept evidence — 2026-12-15
+
+GitHub Actions run [49468720496](https://github.com/DHRITII-AS11/companion-os/actions/runs/49468720496) completed the following jobs successfully:
+- `companion-glb`: Blender 4.0.2 on Ubuntu 24.04 generated the editable scene and GLB; structural validation and manifest generation passed.
+- `frontend-build`: all 28 baseline browser tests passed; the dedicated generated-GLB Character Studio viewer test passed (1/1); frontend build passed.
+- `backend-tests`: passed.
+
+Recorded asset evidence:
+- GLB size: **1,546,152 bytes**.
+- SHA-256: `587edd799d45e2f57f62ac8441c64ca4196b03cb53e18b846008ee9a3d1f83cf`.
+- Structural report: **23 meshes, 1 skin, 6 named animation clips, 13 morph targets**.
+- Animation clips: `Companion_Idle`, `Companion_Point`, `Companion_Present`, `Companion_Think`, `Companion_Wave`, `Companion_Talk_Demo`.
+- Morph targets include all six required visemes plus `blink`, `smile`, `happy`, `sad`, `angry`, `surprised` and `thinking`.
+- Manifest generation passed and records the asset hash, byte size, rig, morph targets, animation aliases and procedural provenance.
+
+Retained CI artifacts (7-day retention):
+- `ws01-phase1-companion-glb-ffa6d289b1e0f308aa46c1de764406f361aa7aa6` — GLB, editable `.blend` source and generated `manifest.json`.
+- `ws01-phase1-browser-evidence-ffa6d289b1e0f308aa46c1de764406f361aa7aa6` — Playwright browser evidence, including screenshot/trace output.
+
+**Important limitation:** GitHub's Chromium runner cannot create a WebGL context (`THREE.WebGLRenderer: Error creating WebGL context`). The viewer was adjusted so GLTFLoader can still load and inspect the GLB when rendering is unavailable. The dedicated browser test proves that the generated GLB is served, parsed by GLTFLoader and exposes its animation clips through the existing Character Studio viewer. It does **not** prove visible 3D rendering, camera/material quality, animation playback, frame rate, or physical desktop/mobile GPU compatibility.
+
+The current generated character remains a procedural stylized proof-of-concept, not the approved final realistic/semi-realistic Companion identity.
+
+## 11. Phase 1 exit criteria
 
 Phase 1 may be accepted only when:
 1. The selected technologies and alternatives are documented.
@@ -432,4 +455,4 @@ Phase 1 may be accepted only when:
 8. Licence/provenance is documented for all included assets.
 9. CI and relevant existing tests pass on the phase branch.
 
-**Current phase decision:** The technology/architecture design is now established. Phase 1 remains IN PROGRESS until the real runtime proof-of-concept and cross-workstream contract reviews pass. Phase 2 modelling must not start before that gate is accepted.
+**Current phase decision:** The technology/architecture design and automated asset-generation/loader proof-of-concept are established. Phase 1 remains IN PROGRESS until visible WebGL rendering, animation/morph playback, desktop/mobile performance/accessibility evidence, licensing review and cross-workstream contract approvals pass. Phase 2 modelling must not start before that gate is accepted.
