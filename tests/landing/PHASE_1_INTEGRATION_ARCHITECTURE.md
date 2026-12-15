@@ -1,0 +1,159 @@
+# Chat 07 — Phase 1 Integration Architecture and Dependency Map
+
+**Workstream:** WS-07 — Integration and QA  
+**Phase:** 1 — Integration architecture and dependency mapping  
+**Status:** IMPLEMENTATION IN PROGRESS — provisional technical map; no integration or release authorization implied  
+**Contract baseline:** Landing v1.0.0  
+**Branch:** `feat/chat07-phase1-integration-architecture`  
+**Base:** `ec79aa2f3a260817c9653ef778bb59c36e04f442` (Phase 4 charter PR #46 head)  
+**Owned paths:** `tests/landing/**`, `frontend/tests/landing/**`
+
+## 1. Purpose and boundaries
+
+This document defines the test/integration architecture for WS-07 using the accepted Phase 1 architecture, frozen Phase 2 v1.0.0 contracts, Phase 4 workstream charters, and the repository's observed PR/branch topology.
+
+WS-07 owns cross-workstream conformance tests, integration fixtures, end-to-end scenarios, regression and release evidence. WS-07 does **not** implement production modules owned by WS-01 through WS-06, change shared API contracts, mount central routes, retarget/merge producer PRs, or authorize production release.
+
+The dependency graph below is a technical sequencing map for test readiness. It does not replace Chat 00's formal Phase 5 integration plan or Phase 4 owner acknowledgements.
+
+## 2. Source baselines and invariants
+
+| Source | Baseline / evidence | QA consequence |
+|---|---|---|
+| Phase 1 architecture | `docs/landing/ARCHITECTURE.md`, architecture baseline `7a8388c55b1aca9ac8fe0d148b51cdcb15812ab5` | Landing is a separate presentation surface; backend owns identity, policy, task state and execution authority. |
+| Phase 2 contracts | `docs/landing/CONTRACT_REVIEW.md`, v1.0.0 accepted/frozen | Pin schema and event fixtures to v1.0.0; incompatibility is a versioned change request, not a local test workaround. |
+| API contract | `docs/landing/API_CONTRACTS.md` | Assert envelopes, status/error semantics, ownership, idempotency, replay and reconciliation. |
+| Capability/policy | `docs/landing/CAPABILITY_AND_POLICY_CONTRACTS.md` | Discovery is not authorization; unknown/unavailable/mismatched capability fails closed; approval is exact-plan-bound and one-time. |
+| Identity/audit | `docs/landing/IDENTITY_AND_AUDIT_CONTRACTS.md` | Actor is server-resolved; guest and principal scopes are distinct; ownership checks apply to every nested resource. |
+| Model/retrieval | `docs/landing/MODEL_AND_RETRIEVAL_CONTRACTS.md` | Model output is proposal data; authorization filtering occurs before retrieval content enters context. |
+| Frontend state | `docs/landing/FRONTEND_STATE_MACHINE.md` | UI is a projection of server state; ordered event reducer and snapshot/replay recovery are tested. |
+| Phase 4 charter/register | PR #46 head `ec79aa2f3a260817c9653ef778bb59c36e04f442` | Test only through WS-07 owned paths; producer code remains with its owner. |
+
+## 3. Producer/consumer dependency graph
+
+The arrows mean "consumer needs a testable producer interface or slice"; they do not mean a producer PR is accepted or mergeable.
+
+```text
+Phase 1 architecture + Phase 2 v1.0.0 contracts
+                    |
+           Chat 00 gateway / route
+                    |
+      +-------------+-------------------+
+      |             |                   |
+   WS-06          WS-03               WS-04
+ identity/      intelligence/         voice/
+ actor context  task/event runtime    speech lifecycle
+      |             |                   |
+      +-------> WS-05 capability <------+
+      |          registry UI metadata
+      |             |
+      +-------------+-------------------+
+                    |
+          WS-02 landing UI shell
+                    |
+          WS-01 companion projection
+                    |
+              WS-07 integration
+                    |
+        contract + backend + browser E2E
+```
+
+The diagram is intentionally conservative: WS-01 and WS-02 can develop isolated surfaces, but end-to-end task/voice/capability flows require real producer interfaces. The exact route mounting and final branch ancestry are reserved for Chat 00's Phase 5 reconciliation.
+
+## 4. Workstream dependency and integration matrix
+
+| Workstream | Owner | Producer output WS-07 consumes | Hard prerequisite for cross-workstream E2E | Ownership / collision guard | Current evidence at mapping |
+|---|---|---|---|---|---|
+| WS-01 | Chat 01 | Typed companion state/presentation adapter, model/asset loading and lifecycle | Contract-compatible state adapter and deterministic renderer fallback | Do not modify `Companion3D.tsx`, Blender pipeline or avatar lifecycle from WS-07 | PR #37 changes shared `Companion3D.tsx` and CI workflow; runtime/device evidence remains outstanding per workstream records. |
+| WS-02 | Chat 02 | Landing shell, design system, interaction/state presentation | Route/shell plus real task/session integration points | No capability registry, voice adapter, actor policy or task transport in WS-07 | PRs #38/#40/#42 overlap shared landing/style surfaces; PR #48 acknowledges owned paths and producer boundaries. |
+| WS-03 | Chat 03 | Gateway/orchestration, task/conversation/event API, model and retrieval adapters | Server-owned task snapshot, actor-scoped retrieval and event replay | No parallel model client, task API, event authority or tool executor in WS-07 | PR #44 is open/draft; central route/registry seam and capability exposure remain gated; empty capability projection is not proof of registry readiness. |
+| WS-04 | Chat 04 | Speech recognition, multilingual processing, voice lifecycle and typed events | Real adapter plus UI bridge and browser permission/fallback behavior | Exclusive owner of speech recognition and voice lifecycle; never add a duplicate adapter | Runtime branch `feat/chat04-phase2-voice-runtime`, reported head `f158c1e06483b91ad1fb739b7def4fd9022ed067`; UI wiring/device acceptance pending in register. |
+| WS-05 | Chat 05 | Trusted capability metadata and card view-model/status | Registry-backed metadata, schema and availability/eligibility states | No client-side authorization or invented cards; WS-07 only asserts projection behavior | No dedicated branch/PR identified in Phase 4 register at mapping time. |
+| WS-06 | Chat 06 | Guest/principal session issuance and server actor/ownership enforcement | Distinct guest credential, expiry/revocation, principal actor and negative authorization behavior | No changes to principal auth core or session implementation in WS-07 | No dedicated branch/PR identified in Phase 4 register at mapping time. |
+| WS-07 | Chat 07 | Contract fixtures, conformance, integration and acceptance suites | Testable slices from WS-01–06 and Chat 00 route/dependency map | Owned paths only: `tests/landing/**`, `frontend/tests/landing/**` | This branch is the first WS-07 implementation branch; no QA PR was mapped previously. |
+
+## 5. Dependency tiers and sequencing
+
+### Tier A — contract/static foundation (can be implemented now)
+- Load and validate the v1.0.0 normative schema inventory.
+- Build fixture inventory for request/response envelopes, task/step states, events, actor/session, capability metadata, policy decisions, approvals and audit records.
+- Define shared conformance assertions without importing producer implementation internals.
+- Establish test naming, deterministic fixture generation and negative-case taxonomy.
+
+### Tier B — producer unit/adapter conformance (as slices become available)
+- WS-03: request validation, actor-scoped retrieval, task lifecycle, idempotency, event sequence/replay, cancellation and reconciliation.
+- WS-06: actor resolution, guest isolation, expiry/revocation, nested-resource ownership and principal token boundary.
+- WS-05: schema-safe capability projection, stale metadata, disabled/unavailable states and no client-authoritative permission.
+- WS-04: permission denial/revocation, partial/final transcript events, interruption, locale fallback and unsupported-browser handling.
+- WS-01: renderer state mapping, reduced motion, asset failure fallback, disposal and viseme event contract.
+- WS-02: UI state mapping, keyboard/focus, responsive and accessible status parity.
+
+### Tier C — cross-workstream end-to-end (requires all relevant producer slices)
+1. Guest A0 public conversation, with no private retrieval or mutation.
+2. Authenticated principal A1 request, with actor-scoped retrieval and no cross-principal disclosure.
+3. Task admission with idempotency, authoritative snapshot, ordered event stream, reconnect and replay.
+4. Capability discovery whose visible metadata does not grant execution; policy denies unknown/unavailable capabilities.
+5. A2/A3 approval lifecycle bound to actor/task/step/plan revision/capability version/argument and target digests/expiry; single-use consumption and invalidation on plan change.
+6. Voice permission grant/deny/revoke, multilingual transcript lifecycle and response-turn synchronization.
+7. Companion/UI projection of real task/voice state without fabricating success or permissions.
+8. Partial failure, timeout with unknown side-effect outcome, reconciliation and safe retry.
+9. Existing authenticated workspace route regression.
+
+## 6. Conformance suite architecture
+
+| Suite | Proposed location | Primary assertions |
+|---|---|---|
+| Schema inventory and fixture validation | `tests/landing/contracts/` | All normative schemas parse; schema version and references are pinned; valid/invalid fixtures behave as expected. |
+| API envelope and lifecycle | `tests/landing/api/` | Envelope/error codes, validation, idempotency, state transitions, 401/403/404/409/429/5xx semantics. |
+| Identity and ownership | `tests/landing/security/` | Actor cannot be body-overridden; guest/principal separation; parent/child ownership; no existence oracle. |
+| Capability and approval | `tests/landing/policy/` | Discovery != authorization; fail-closed decisions; exact digest binding; expiry, replay and transactional consumption. |
+| Model and retrieval | `tests/landing/intelligence/` | Schema rejection; untrusted model output; actor filtering before context assembly; citation allowlist; prompt injection treated as data. |
+| Event stream and reducer | `tests/landing/events/` and `frontend/tests/landing/events/` | Monotonic sequence, duplicate suppression, gap detection, snapshot/replay, unknown event/version handling. |
+| Voice contract | `frontend/tests/landing/voice/` | Typed event lifecycle, permissions, interruption, locale and fallback; uses WS-04 adapter, does not reimplement it. |
+| Companion/UI projection | `frontend/tests/landing/presentation/` | State projection, accessible text parity, reduced motion, no client-authoritative status. |
+| Cross-workstream E2E | `frontend/tests/landing/e2e/` | Real guest/principal task lifecycle, voice, capability and recovery flows against backend runtime. |
+| Regression | `frontend/tests/landing/regression/` | Existing workspace routes and shared app behavior remain unchanged. |
+
+The suite directories are a target layout. Tests will be added incrementally when their runtime dependencies are available; empty directories or mocked producer behavior will not be counted as acceptance evidence.
+
+## 7. Required negative/security test classes
+
+- Client attempts to set `actor`, `owner_id`, `principal_id`, `role`, `access_tier`, permission or policy outcome.
+- Guest attempts private memory/retrieval, principal resource access, mutation, approval or account conversion.
+- Principal A accesses principal B's conversation/task/step/approval/event/evidence/retrieval child identifier.
+- Child resource ID is valid but parent belongs to another actor.
+- Unknown capability, stale capability version, disabled feature flag, missing permission or policy outage.
+- Approval replay, expired approval, changed plan revision, changed arguments/target, sibling-step substitution and concurrent double consumption.
+- Event replay with duplicate, gap, out-of-order, unknown event and stale terminal status.
+- Provider prompt injection, malformed/oversized model output, unauthorized retrieval chunk and fabricated evidence/action claims.
+- Token expiry/revocation, rate limit, stream disconnect and timeout after a possible side effect.
+- Audio permission denial/revocation, unsupported recognition API and transcript leakage across sessions.
+
+No test may pass solely because a mock returns an expected answer when the requirement is to prove backend enforcement, real adapter behavior or browser/device behavior.
+
+## 8. Branch topology and integration risks
+
+Observed ancestry is deliberately not flattened in this phase:
+- PR #46 is open and unmerged; this WS-07 branch is based on its exact head `ec79aa2f3a260817c9653ef778bb59c36e04f442`.
+- PR #39 is the accepted v1.0.0 contract publication lineage, but is stacked on the Phase 1 architecture branch; contract conformance must pin the published baseline without retargeting it.
+- PR #44 is open/draft and has producer-side route/registry integration gates.
+- PRs #38/#40/#42 have overlapping landing/style integration surfaces and require Chat 00 sequencing.
+- PR #37 touches shared `Companion3D.tsx` and CI workflow; no WS-07 edits to those paths.
+- WS-04 runtime branch has no mapped PR number in the register.
+- WS-05 and WS-06 have no mapped implementation branches/PRs in the register.
+
+No PR was merged, retargeted or rebased by this workstream. Do not create a synthetic green end-to-end result by substituting mocks for missing producers.
+
+## 9. Phase 1 exit criteria
+
+- [x] Phase 1 architecture and Phase 2 v1.0.0 contract documents inspected.
+- [x] Phase 4 charter and execution register inspected.
+- [x] Producer/consumer dependencies and owned-path boundaries mapped.
+- [x] Current PR/branch integration risks recorded without changing producer branches.
+- [x] Test architecture, conformance suites and negative/security classes defined.
+- [ ] Exact PR heads/base ancestry for all active producer slices revalidated immediately before integration.
+- [ ] Chat 00 Phase 5 dependency plan reconciled with this technical map.
+- [ ] All producer interface versions/fixtures pinned to exact accepted commits.
+- [ ] Chat 07 Phase 1 independent review and acceptance evidence recorded.
+
+**Phase 1 status: IN PROGRESS.** The architecture/dependency map is committed as a working baseline. Runtime integration is not yet authorized or testable for all producers; continue with exact-head/branch evidence and contract fixture implementation before declaring Phase 1 complete.
