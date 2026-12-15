@@ -390,7 +390,7 @@ def stream_task_events(task_id: str, request: Request, after: int = 0,
                 public_event = public_task_event(event)
                 if public_event is None:
                     continue
-                yield f"id: {cursor}\\nevent: {public_event['type']}\\ndata: {json.dumps(public_event, separators=(',', ':'))}\\n\\n"
+                yield f"id: {cursor}\nevent: {public_event['type']}\ndata: {json.dumps(public_event, separators=(',', ':'))}\n\n"
             if terminal and not events:
                 break
             if not events:
@@ -412,6 +412,6 @@ def decide_approval(task_id: str, approval_id: str, body: ApprovalDecision,
 
 
 @router.get("/capabilities")
-def list_capabilities(request: Request):
+def list_capabilities(request: Request, actor=Depends(require_local_access)):
     # Empty is safer than projecting unreviewed legacy agent tools as landing capabilities.
     return _envelope({"items": []}, _request_id(request))
