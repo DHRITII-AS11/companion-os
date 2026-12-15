@@ -45,6 +45,7 @@ docs/landing/ must contain PROJECT_STATUS.md, the Phase 7 security plan/audit/so
 
 - [x] Define documentation source of truth and update protocol.
 - [x] Define workstream record schema and status vocabulary.
+- [x] Add documentation index, workstream status template, ADR template, acceptance evidence template and release evidence template.
 - [x] Add documentation integrity script and CI gate.
 - [ ] Backfill current WS-01–WS-07 workstream records from each active implementation branch.
 - [ ] Add ADRs for approved architecture decisions with links to original decisions.
