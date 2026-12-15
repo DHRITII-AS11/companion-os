@@ -139,6 +139,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect(viewer).toHaveAttribute("data-audio-playback", "degraded");
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   // A same-origin audio URL that fails to load must set degraded diagnostics and use text TTS fallback.
+  const fallbackCountBeforePlaybackFailure = Number(await viewer.getAttribute("data-tts-fallback-count") || "0");
   await page.evaluate(() => {
     const stage = document.querySelector(".avatar-stage") as HTMLElement;
     stage.dataset.audioPlayback = "starting";
@@ -150,7 +151,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     } }));
   });
   await expect(viewer).toHaveAttribute("data-audio-playback", "degraded");
-  await expect(viewer).toHaveAttribute("data-tts-fallback-count", "1");
+  await expect.poll(async () => Number(await viewer.getAttribute("data-tts-fallback-count"))).toBeGreaterThan(fallbackCountBeforePlaybackFailure);
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(viewer).toHaveAttribute("data-reduced-motion", "true");
