@@ -6,7 +6,9 @@ application router, principal dependency and WS-03 Landing endpoints.
 from __future__ import annotations
 
 import uuid
+import threading
 
+import app.main as composition_root
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
@@ -214,3 +216,30 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
             assert event_sequences == sorted(set(event_sequences))
     finally:
         _cleanup_identities(owner_id, other_id)
+
+
+def test_composition_lifespan_schedules_persisted_landing_task_recovery(monkeypatch):
+    processed = threading.Event()
+    recovery_callbacks = []
+
+    def fake_process_task(actor_id: str, task_id: str) -> None:
+        assert actor_id == "recovered-owner"
+        assert task_id == "recovered-task"
+        processed.set()
+
+    def fake_recover_pending_tasks(*, process_task):
+        assert callable(process_task)
+        recovery_callbacks.append(process_task)
+        # Exercise the callback supplied by the real composition-root lifespan.
+        process_task("recovered-owner", "recovered-task")
+        return {"resumed": 1, "reclaimed": 0, "skipped": 0}
+
+    monkeypatch.setattr(composition_root, "recover_pending_tasks", fake_recover_pending_tasks)
+    monkeypatch.setattr(composition_root, "process_landing_task", fake_process_task)
+
+    with TestClient(app):
+        assert len(recovery_callbacks) == 1
+        # The lifespan callback hands work to the event loop via call_soon_threadsafe
+        # and asyncio.to_thread; wait for that scheduled worker while the loop is live.
+        assert processed.wait(timeout=3), "composition did not schedule recovered Landing task"
+
