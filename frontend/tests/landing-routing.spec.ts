@@ -9,6 +9,9 @@ test("public landing renders without mounting the authenticated workspace", asyn
   await expect(page.locator(".app-shell")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Companion visual preview" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Explore Companion OS/ })).toHaveAttribute("href", "/app#/overview");
+  await expect(page.getByRole("heading", { name: "One space. Many ways forward." })).toBeVisible();
+  await expect(page.locator(".cos-landing__capability-card")).toHaveCount(4);
+  await expect(page.getByRole("link", { name: /Learn.*Explore/ })).toHaveAttribute("href", "/app#/overview");
 });
 
 test("landing section links navigate to their semantic targets", async ({ page }) => {
