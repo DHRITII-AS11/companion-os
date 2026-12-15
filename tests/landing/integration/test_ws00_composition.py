@@ -93,5 +93,68 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
                 headers=other_headers,
             )
             assert cross_principal_read.status_code == 404
+
+            # The composed API must keep capability execution disabled even for
+            # an authenticated principal; informational admission remains available.
+            denied_execution = client.post(
+                f"/api/v1/landing/conversations/{conversation_id}/tasks",
+                headers={
+                    **owner_headers,
+                    "Idempotency-Key": "ws07-phase4-execution-denied",
+                },
+                json={
+                    "message": "Attempt a capability execution through the composed API.",
+                    "execution_preference": "execute_allowed",
+                },
+            )
+            assert denied_execution.status_code == 409
+
+            idempotency_key = "ws07-phase4-task-" + uuid.uuid4().hex
+            task_request = {
+                "message": "Verify informational task admission through the real app.",
+                "execution_preference": "suggest_only",
+            }
+            admitted = client.post(
+                f"/api/v1/landing/conversations/{conversation_id}/tasks",
+                headers={**owner_headers, "Idempotency-Key": idempotency_key},
+                json=task_request,
+            )
+            assert admitted.status_code == 200, admitted.text
+            task_id = admitted.json()["data"]["task"]["task_id"]
+
+            replay = client.post(
+                f"/api/v1/landing/conversations/{conversation_id}/tasks",
+                headers={**owner_headers, "Idempotency-Key": idempotency_key},
+                json=task_request,
+            )
+            assert replay.status_code == 200, replay.text
+            assert replay.json()["data"]["task"]["task_id"] == task_id
+
+            owner_task = client.get(
+                f"/api/v1/landing/tasks/{task_id}",
+                headers=owner_headers,
+            )
+            assert owner_task.status_code == 200, owner_task.text
+
+            cross_principal_task = client.get(
+                f"/api/v1/landing/tasks/{task_id}",
+                headers=other_headers,
+            )
+            assert cross_principal_task.status_code == 404
+
+            event_stream = client.get(
+                f"/api/v1/landing/tasks/{task_id}/events?after=0",
+                headers=owner_headers,
+            )
+            assert event_stream.status_code == 200
+            assert event_stream.headers["content-type"].startswith("text/event-stream")
+            assert "task.accepted" in event_stream.text
+            event_sequences = [
+                int(line[4:])
+                for line in event_stream.text.splitlines()
+                if line.startswith("id: ")
+            ]
+            assert event_sequences
+            assert event_sequences == sorted(set(event_sequences))
     finally:
         _cleanup_identities(owner_id, other_id)
