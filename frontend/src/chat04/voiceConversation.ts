@@ -1,3 +1,4 @@
+import { preserveSpeechTranscript } from "./speechLocale";
 import {
   startSpeechRecognition,
   type SpeechLocale,
@@ -308,7 +309,7 @@ export class VoiceConversationController {
       this.interimText = "";
       this.consumedFinalChars = 0;
       this.startRecognition();
-    }, 300);
+    }, delayMs);
   }
 
   private startOutput(text: string, turn: number): void {
