@@ -229,3 +229,15 @@ SEC-FIND-001 remains **OPEN / implementation added, CI pending**. Guest-specific
 - Chat 00 PR #77 head `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`, workflow `49502942253`: IN PROGRESS at this checkpoint. Its PostgreSQL multi-connection quota regression and full regression suite are not yet counted as passed.
 - Phase 7 governance PR #71 latest head `b4a23893b27dd6a56539455608729a989c52b126`, workflow `49503077516`: IN PROGRESS at this checkpoint. The earlier exact-head workflow `49500791380` passed on the prior head only.
 - WS-07 PR #78 Wave A remains unverified: head `a6d47132666de964d1e3e6293aa479624b9fdac2` still targets the prior #75 base. Chat 00 requested synchronization to the new workflow-enabled #75 head in comment `7729293278`; no owner push/synchronization is assumed.
+
+
+## Chat 00 Phase 7 tooling addendum — 2026-12-15
+
+- Added a repository text-artifact secret scanner at scripts/landing_secret_scan.py. It detects private-key markers, AWS access-key patterns and GitHub token patterns, accepts externally supplied synthetic canaries, and reports only file/line/rule identifiers. It does not print matched credential values.
+- Added regression tests for synthetic canary redaction, private-key and token-shape detection, safe placeholders and file-based scans.
+- Added a dedicated CI job that builds the frontend with only a public placeholder API origin, then scans frontend source and generated dist artifacts. The workflow has contents: read, disables persisted checkout credentials, and exposes no production secrets.
+- Added exact-SHA and production-configuration preflight checks. Production mode is intentionally excluded from untrusted PR CI; it must run only in a protected environment after maintainers configure it.
+- Phase 7 PostgreSQL concurrency test follow-up: the previous dedicated test failed because backend/tests/conftest.py intentionally forces the app's global engine to SQLite. Draft PR #89 now constructs a dedicated PostgreSQL engine from TEST_MIGRATION_DATABASE_URL and patches only the security module's session factory for the isolated test. Its exact-head CI is pending; do not close SEC-FIND-001 until that run passes.
+- Chat 00 Phase 7–10 implementation tooling is tracked in draft PR #88. Governance tooling tests, secret scan, metadata preflight and documentation gate passed on earlier head 61a97844fe7dde33b0d4c8014aa860e473adf9bd; subsequent frontend bundle scan and expanded tests require a fresh exact-head result.
+
+**Disposition:** Phase 7 remains IN PROGRESS / NOT ACCEPTED. This addendum records concrete tooling, not full route authorization coverage, guest A0 verification, repository-wide SQL/Core isolation, prompt-injection proof, device verification or independent WS-07 security acceptance. Phase 6 remains BLOCKED. No approvals, merges or deployment were performed.
