@@ -105,10 +105,11 @@ def _validate_plan(steps: list[AgentPlanStep]) -> tuple[dict[str, AgentPlanStep]
                 or not isinstance(step.agent_id, str) or not _ID.fullmatch(step.agent_id)
                 or not isinstance(step.agent_version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", step.agent_version)
                 or not isinstance(step.input, dict) or not isinstance(step.depends_on, tuple)
-                or step.risk_tier not in _ALLOWED_RISK):
+                or not isinstance(step.risk_tier, str) or step.risk_tier not in _ALLOWED_RISK):
             raise ValueError("Agent step identity, input, dependencies, or risk tier is invalid")
         _bounded_json(step.input, MAX_AGENT_INPUT_CHARS, "Agent input")
-        if len(set(step.depends_on)) != len(step.depends_on) or step.step_id in step.depends_on:
+        if (any(not isinstance(item, str) or not _ID.fullmatch(item) for item in step.depends_on)
+                or len(set(step.depends_on)) != len(step.depends_on) or step.step_id in step.depends_on):
             raise ValueError("Agent dependencies contain duplicates or a self-reference")
         if step.step_id in by_id:
             raise ValueError("Agent plan contains duplicate step IDs")
@@ -170,6 +171,7 @@ class AgentOrchestrator:
                     or descriptor.agent_id != step.agent_id
                     or descriptor.version != step.agent_version
                     or not isinstance(descriptor.purpose, str) or not descriptor.purpose
+                    or not isinstance(descriptor.risk_tier, str)
                     or descriptor.risk_tier not in _ALLOWED_RISK
                     or step.risk_tier != descriptor.risk_tier
                     or not isinstance(descriptor.tool_permissions, tuple)
@@ -204,7 +206,10 @@ class AgentOrchestrator:
             if is_cancelled():
                 return step_id, "cancelled", None, 0, "CANCELLED"
             decision = self.policy.authorize(actor_id=actor_id, agent=descriptor, input=step.input)
-            if not isinstance(decision, AgentAuthorization) or not decision.allowed:
+            if (not isinstance(decision, AgentAuthorization)
+                    or not isinstance(decision.allowed, bool)
+                    or not isinstance(decision.step_up_verified, bool)
+                    or not decision.allowed):
                 return step_id, "blocked", None, 0, getattr(decision, "reason_code", "POLICY_DENIED")
             if step.risk_tier == "A4":
                 return step_id, "blocked", None, 0, "RISK_TIER_DENIED"
@@ -238,7 +243,8 @@ class AgentOrchestrator:
                 except Exception:
                     # Unknown side-effect outcome is never blindly retried.
                     return step_id, "failed", None, attempt, "AGENT_RUNTIME_ERROR"
-                if (not isinstance(result, AgentRunResult) or result.status not in {"succeeded", "failed"}
+                if (not isinstance(result, AgentRunResult) or not isinstance(result.status, str)
+                        or result.status not in {"succeeded", "failed"}
                         or not isinstance(result.output, dict)
                         or not isinstance(result.verified, bool)
                         or not isinstance(result.retryable, bool)):
