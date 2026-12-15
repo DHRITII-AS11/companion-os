@@ -2,7 +2,7 @@ const STATES = new Set(["idle", "listening", "planning", "working", "awaiting_ap
 const SOURCES = new Set(["intelligence", "voice", "ui", "system"]);
 const EMOTIONS = new Set(["neutral", "friendly", "happy", "sad", "angry", "curious", "confident", "concerned", "surprised", "thinking"]);
 const GESTURES = new Set(["idle", "wave", "listen", "think", "explain", "present", "point", "acknowledge", "success"]);
-const RFC3339_UTC = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{3}))?Z$/;
+const RFC3339_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{3}))?Z$/;
 
 function isUtcTimestamp(value) {
   if (typeof value !== "string") return false;
