@@ -35,7 +35,7 @@ export type SpeechRecognitionResult = {
 
 type NativeAlternative = { transcript?: string };
 type NativeResult = { isFinal: boolean; 0?: NativeAlternative };
-type NativeResultEvent = { results: ArrayLike<NativeResult> };
+type NativeResultEvent = { results: ArrayLike<NativeResult>; resultIndex?: number };
 type NativeErrorEvent = { error?: string };
 type NativeRecognition = {
   lang: string;
@@ -160,7 +160,13 @@ export function startSpeechRecognition(
 
     let currentInterim = "";
     let newFinal = "";
-    for (let index = 0; index < event.results.length; index += 1) {
+    // SpeechRecognition result lists are cumulative. Process only the changed
+    // suffix, otherwise prior final hypotheses are appended repeatedly.
+    const firstChanged = Math.max(0, Math.min(
+      Number.isInteger(event.resultIndex) ? Number(event.resultIndex) : 0,
+      event.results.length,
+    ));
+    for (let index = firstChanged; index < event.results.length; index += 1) {
       const result = event.results[index];
       const text = String(result?.[0]?.transcript ?? "").trim();
       if (!text) continue;
