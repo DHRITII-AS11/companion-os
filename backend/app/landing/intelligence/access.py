@@ -180,7 +180,7 @@ def plan_guest_to_user_transition(
     This function does not move data. Chat 06 owns identity linking and the
     transactional resource transfer. Guest permissions are never included.
     """
-    if not explicitly_consented:
+    if explicitly_consented is not True:
         raise IntelligenceAccessDenied("Explicit consent is required for guest transfer")
     if (not isinstance(guest_session_id, str) or not guest_session_id
             or not isinstance(principal_id, str) or not principal_id
