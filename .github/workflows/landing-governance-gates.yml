@@ -50,7 +50,14 @@ jobs:
       - name: Validate documentation completeness
         run: python scripts/landing_docs_gate.py
       - name: Validate release-evidence gate fails closed on starter manifest
-        run: python scripts/landing_release_evidence_gate.py docs/landing/RELEASE_EVIDENCE_MANIFEST.example.json && exit 1 || test "$?" -eq 1
+        run: |
+          if python scripts/landing_release_evidence_gate.py docs/landing/RELEASE_EVIDENCE_MANIFEST.example.json; then
+            echo "Starter manifest unexpectedly passed the release gate" >&2
+            exit 1
+          else
+            status=$?
+            test "$status" -eq 1
+          fi
 
   frontend-artifact-secret-scan:
     runs-on: ubuntu-24.04
