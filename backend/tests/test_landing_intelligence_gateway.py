@@ -28,6 +28,9 @@ def test_principal_resolution_fails_closed_for_missing_actor():
     with pytest.raises(HTTPException) as error:
         _principal({})
     assert error.value.status_code == 401
+    with pytest.raises(HTTPException) as local_error:
+        _principal({"user_id": "local", "legacy_local": True})
+    assert local_error.value.status_code == 401
 
 
 def test_landing_context_retrieval_filters_owner_before_ranking():
@@ -56,3 +59,29 @@ def test_landing_context_retrieval_filters_owner_before_ranking():
 def test_canonical_digest_is_stable_and_sensitive_fields_are_not_part_of_public_snapshot():
     from app.landing.orchestration.store import canonical_digest
     assert canonical_digest({"b": 2, "a": 1}) == canonical_digest({"a": 1, "b": 2})
+
+
+def test_gateway_rejects_model_citations_not_present_in_authorized_context():
+    from app.db import SessionLocal
+    from app.models import Resource, UserIdentity
+    from app.landing.intelligence.gateway import synthesize_response
+
+    class FakeAdapter:
+        def complete(self, **kwargs):
+            return type("Result", (), {
+                "content": {"text": "Unsupported claim", "citations": ["knowledge:999:secret"], "limitations": []},
+                "latency_ms": 1,
+            })()
+
+    with SessionLocal() as db:
+        db.add(UserIdentity(id="landing-cite", handle="landing-cite", display_name="Citation Test"))
+        db.commit()
+        db.info["principal_id"] = "landing-cite"
+        db.add(Resource(owner_id="landing-cite", resource_type="knowledge_document", title="Visible source",
+                        status="indexed", payload={"chunks":[{"id":"c1","page":2,"text":"A supported source passage about the Companion architecture."}]}))
+        db.commit()
+        result = synthesize_response(db=db, actor_id="landing-cite",
+                                     message="Explain the Companion architecture.", adapter=FakeAdapter())
+        assert result["model"]["status"] == "degraded"
+        assert result["evidence"]
+        assert all(item["source_ref"] != "knowledge:999:secret" for item in result["evidence"])
