@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     guest_trial_interaction_limit: int = 20
     guest_trial_start_limit: int = 5
     guest_trial_start_window_seconds: int = 3600
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    smtp_use_ssl: bool = False
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
     @property
     def allowed_origins(self) -> list[str]:
