@@ -144,6 +144,27 @@ Observed ancestry is deliberately not flattened in this phase:
 
 No PR was merged, retargeted or rebased by this workstream. Do not create a synthetic green end-to-end result by substituting mocks for missing producers.
 
+## 8A. Exact PR head/base snapshot (2026-12-15)
+
+The following values were fetched directly from GitHub PR metadata during Phase 1. They are a point-in-time snapshot and must be re-fetched before any merge or integration operation.
+
+| PR | Workstream | Base branch @ SHA | Head branch @ SHA | State | Integration implication |
+|---|---|---|---|---|---|
+| #37 | WS-01 | `docs/landing-phase2-contracts` @ `3632a55ceac6a88bedc436af09754bc01b23c719` | `feat/ws01-phase1-3d-technology-architecture` @ `43389d7712d6e6d07060bd12caad2aef5f003251` | Open, non-draft | Stacked on the Phase 2 contracts branch; touches shared renderer/CI surfaces per register. |
+| #38 | WS-02 | `main` @ `7a8388c55b1aca9ac8fe0d148b51cdcb15812ab5` | `feat/landing-phase1-design-system` @ `26a40226e9f77d83af520871d406b8fc769069b0` | Open, non-draft | Independent main-based design-system lineage. |
+| #39 | Chat 00 | `docs/landing-phase1-architecture` @ `7cb3d5d53858a121518790c09cfb4f8a0ed5e77d` | `docs/landing-phase2-contracts` @ `3632a55ceac6a88bedc436af09754bc01b23c719` | Open, non-draft | Publishes the v1.0.0 contracts; producer branches #37/#44/#47 use this contracts head as base. |
+| #40 | WS-02 | `feat/landing-phase1-design-system` @ `26a40226e9f77d83af520871d406b8fc769069b0` | `feat/landing-phase2-architecture` @ `42b2e1f80dcdaca8f4a3fb68aee272d06ab06f8d` | Open, draft | Stacked on #38; must preserve ancestry. |
+| #42 | WS-02 | `feat/landing-phase2-architecture` @ `42b2e1f80dcdaca8f4a3fb68aee272d06ab06f8d` | `feat/landing-phase3-hero-companion` @ `93134a01555e946bfc4452f6fb58b264eb573670` | Open, draft | Stacked on #40; must preserve ancestry. |
+| #44 | WS-03 | `docs/landing-phase2-contracts` @ `3632a55ceac6a88bedc436af09754bc01b23c719` | `feat/landing-ws03-intelligence-gateway` @ `c0c93786c98c57773d723c6b618a71b52b8f844b` | Open, draft | Gateway implementation increment; route/registry integration remains gated in PR description. |
+| #47 | WS-04 | `docs/landing-phase2-contracts` @ `3632a55ceac6a88bedc436af09754bc01b23c719` | `feat/chat04-phase2-voice-runtime` @ `c8bd64cb353573194591f2b32c30e48d4e2f0d6f` | Open, draft | Current PR mapping now exists; supersedes the earlier register note that no PR number was supplied. |
+| #48 | WS-02 | `docs/landing-phase4-workstream-plans` @ `ec79aa2f3a260817c9653ef778bb59c36e04f442` | `feat/landing-ws02-phase4-ui-state` @ `6b5c703eb0fd0574cb44b4e08391136e1585cd28` | Open, non-draft | Charter acknowledgement; does not itself integrate runtime code. |
+
+**Topology finding:** There is no single linear landing feature branch. The work is split across (a) the Chat 00 architecture/contracts lineage, (b) the WS-02 design-system → landing shell → hero stack, (c) WS-01/03/04 implementation branches based on the contracts head, and (d) Phase 4 charter/acknowledgement documentation. A future integration sequence must reconcile these ancestry chains explicitly; merging by PR number or date is unsafe.
+
+**Correction to the earlier mapping note:** PR #47 now provides the Chat 04 voice-runtime PR mapping. Its current head is `c8bd64cb353573194591f2b32c30e48d4e2f0d6f`; the older reported implementation SHA `f158c1e06483b91ad1fb739b7def4fd9022ed067` must not be treated as the current PR head.
+
+**CI evidence:** The combined-status lookup for this Chat 07 documentation commit returned an empty status list. This means no status entries were exposed by that endpoint; it is not a passing CI result. No test execution or green status is claimed for this documentation-only Phase 1 increment.
+
 ## 9. Phase 1 exit criteria
 
 - [x] Phase 1 architecture and Phase 2 v1.0.0 contract documents inspected.
@@ -151,7 +172,7 @@ No PR was merged, retargeted or rebased by this workstream. Do not create a synt
 - [x] Producer/consumer dependencies and owned-path boundaries mapped.
 - [x] Current PR/branch integration risks recorded without changing producer branches.
 - [x] Test architecture, conformance suites and negative/security classes defined.
-- [ ] Exact PR heads/base ancestry for all active producer slices revalidated immediately before integration.
+- [x] Exact PR heads/base ancestry for mapped PRs #37, #38, #39, #40, #42, #44, #47 and #48 captured; revalidation still required immediately before integration.
 - [ ] Chat 00 Phase 5 dependency plan reconciled with this technical map.
 - [ ] All producer interface versions/fixtures pinned to exact accepted commits.
 - [ ] Chat 07 Phase 1 independent review and acceptance evidence recorded.
