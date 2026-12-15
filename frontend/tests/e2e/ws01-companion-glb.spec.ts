@@ -56,6 +56,36 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     await expect(viewer).toHaveAttribute("data-last-animation", gesture);
     await expect.poll(async () => Number(await viewer.getAttribute("data-last-animation-time"))).toBeGreaterThan(0);
   }
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 1, event_id: "ws01-state-acceptance-1", occurred_at: new Date().toISOString(),
+    source: "intelligence", state: "planning", emotion: "thinking", gesture: "think"
+  } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  await expect(viewer).toHaveAttribute("data-last-animation", "think");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:speech.v1", { detail: {
+    version: 1, event_id: "ws01-speech-acceptance-1", occurred_at: new Date().toISOString(),
+    correlation_id: "ws01-speech-correlation", text: "Hello", language: "en-IN",
+    cue_source: "estimated_grapheme", visemes: [{ at_ms: 0, duration_ms: 120, viseme: "aa" }]
+  } })));
+  await expect(viewer).toHaveAttribute("data-last-speech-cue-source", "estimated_grapheme");
+  await expect(viewer).toHaveAttribute("data-companion-correlation-id", "ws01-speech-correlation");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:interrupt.v1", { detail: {
+    version: 1, event_id: "ws01-interrupt-acceptance-1", occurred_at: new Date().toISOString(),
+    correlation_id: "ws01-speech-correlation", reason: "acceptance-test"
+  } })));
+  await expect(viewer).toHaveAttribute("data-last-interrupt-event-id", "ws01-interrupt-acceptance-1");
+  await expect(viewer).toHaveAttribute("data-companion-state", "idle");
+  // Invalid versions and duplicate event IDs are ignored at the renderer boundary.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 2, event_id: "ws01-invalid-version", occurred_at: new Date().toISOString(),
+    source: "intelligence", state: "error"
+  } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "idle");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 1, event_id: "ws01-state-acceptance-1", occurred_at: new Date().toISOString(),
+    source: "intelligence", state: "error"
+  } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "idle");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(viewer).toHaveAttribute("data-reduced-motion", "true");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion-speak", { detail: { text: "Hello", gesture: "wave" } })));
