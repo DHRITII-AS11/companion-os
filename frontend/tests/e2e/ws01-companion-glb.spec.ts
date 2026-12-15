@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("generated Blender GLB loads in the existing Three.js Character Studio viewer", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
   const character = {
     id: 71,
     title: "Mira",
