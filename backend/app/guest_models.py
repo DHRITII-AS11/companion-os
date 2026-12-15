@@ -1,6 +1,7 @@
-"""Separate persistence for anonymous guest-trial identities and sessions."""
+"""Separate persistence for anonymous guest-trial identities, sessions and data."""
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String
+from typing import Any
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
@@ -36,4 +37,19 @@ class GuestQuota(Base):
     guest_id: Mapped[str] = mapped_column(ForeignKey("guest_trials.id", ondelete="CASCADE"), primary_key=True)
     interactions_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     interaction_limit: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
+class GuestTrialRecord(Base):
+    """Allowlisted guest-owned scratch records; never a principal-owned Resource."""
+    __tablename__ = "guest_trial_records"
+    __table_args__ = (
+        CheckConstraint("record_type = 'trial_note'", name="ck_guest_trial_records_type"),
+        Index("ix_guest_trial_records_guest_created", "guest_id", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    guest_id: Mapped[str] = mapped_column(ForeignKey("guest_trials.id", ondelete="CASCADE"), nullable=False)
+    record_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)

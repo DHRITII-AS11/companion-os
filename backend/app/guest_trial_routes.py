@@ -1,16 +1,19 @@
-"""Guest-trial session lifecycle. Guest credentials are never principal tokens."""
+"""Guest-trial session and isolated trial-data lifecycle."""
 import hashlib
+import json
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.guest_models import GuestTrial, GuestSession, GuestQuota
+from app.guest_models import GuestTrial, GuestSession, GuestQuota, GuestTrialRecord
 from app.security import consume_shared_rate_limit
 
 router = APIRouter(prefix="/api/v1/guest-trials", tags=["Guest trials"])
@@ -18,6 +21,23 @@ router = APIRouter(prefix="/api/v1/guest-trials", tags=["Guest trials"])
 
 def _digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+class GuestTrialRecordInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    record_type: Literal["trial_note"] = "trial_note"
+    payload: dict[str, Any] = Field(min_length=1)
+
+    @field_validator("payload")
+    @classmethod
+    def validate_payload_size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            encoded = json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Payload must be JSON serializable") from exc
+        if len(encoded) > 8192:
+            raise ValueError("Guest trial record payload must not exceed 8192 bytes")
+        return value
 
 
 def require_guest_access(
@@ -85,8 +105,6 @@ def start_guest_trial(request: Request, db: Session = Depends(get_db)):
         guest_id=guest_id, interactions_used=0,
         interaction_limit=settings.guest_trial_interaction_limit, updated_at=now,
     )
-    # Flush the parent first: these tables have independent ORM mappers and
-    # no relationship ordering, while both child rows enforce guest_id FKs.
     db.add(guest)
     db.flush()
     db.add_all([session, quota])
@@ -112,6 +130,107 @@ def guest_trial_me(context=Depends(require_guest_access)):
             "interaction_limit": quota.interaction_limit,
             "remaining": max(0, quota.interaction_limit - quota.interactions_used),
         },
+    }
+
+
+@router.post("/data", status_code=201)
+def create_guest_trial_record(
+    body: GuestTrialRecordInput,
+    context=Depends(require_guest_access),
+    db: Session = Depends(get_db),
+):
+    """Persist a bounded trial note under the authenticated guest identity only."""
+    if not consume_guest_interaction(db, context["guest_id"], 1):
+        db.rollback()
+        raise HTTPException(status_code=429, detail="Guest trial interaction quota exhausted")
+    record = GuestTrialRecord(
+        id=str(uuid.uuid4()),
+        guest_id=context["guest_id"],
+        record_type=body.record_type,
+        payload=body.payload,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+    return _serialize_guest_record(record)
+
+
+@router.get("/data")
+def list_guest_trial_records(
+    context=Depends(require_guest_access),
+    db: Session = Depends(get_db),
+):
+    records = db.scalars(
+        select(GuestTrialRecord)
+        .where(GuestTrialRecord.guest_id == context["guest_id"])
+        .order_by(GuestTrialRecord.created_at.asc())
+    ).all()
+    return {"items": [_serialize_guest_record(record) for record in records]}
+
+
+@router.get("/data/{record_id}")
+def get_guest_trial_record(
+    record_id: str,
+    context=Depends(require_guest_access),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(select(GuestTrialRecord).where(
+        GuestTrialRecord.id == record_id,
+        GuestTrialRecord.guest_id == context["guest_id"],
+    ))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Guest trial record not found")
+    return _serialize_guest_record(record)
+
+
+@router.put("/data/{record_id}")
+def update_guest_trial_record(
+    record_id: str,
+    body: GuestTrialRecordInput,
+    context=Depends(require_guest_access),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(select(GuestTrialRecord).where(
+        GuestTrialRecord.id == record_id,
+        GuestTrialRecord.guest_id == context["guest_id"],
+    ))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Guest trial record not found")
+    if not consume_guest_interaction(db, context["guest_id"], 1):
+        db.rollback()
+        raise HTTPException(status_code=429, detail="Guest trial interaction quota exhausted")
+    record.record_type = body.record_type
+    record.payload = body.payload
+    record.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(record)
+    return _serialize_guest_record(record)
+
+
+@router.delete("/data/{record_id}")
+def delete_guest_trial_record(
+    record_id: str,
+    context=Depends(require_guest_access),
+    db: Session = Depends(get_db),
+):
+    record = db.scalar(select(GuestTrialRecord).where(
+        GuestTrialRecord.id == record_id,
+        GuestTrialRecord.guest_id == context["guest_id"],
+    ))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Guest trial record not found")
+    db.delete(record)
+    db.commit()
+    return {"deleted": True}
+
+
+def _serialize_guest_record(record: GuestTrialRecord) -> dict:
+    return {
+        "id": record.id,
+        "record_type": record.record_type,
+        "payload": record.payload,
+        "created_at": record.created_at.isoformat(),
+        "updated_at": record.updated_at.isoformat(),
     }
 
 
