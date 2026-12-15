@@ -136,3 +136,104 @@ def test_recovery_rejects_unsafe_batch_parameters():
         worker.recover_pending_tasks(process_task=lambda *_: None, stale_after_seconds=1)
     with pytest.raises(ValueError, match="limit"):
         worker.recover_pending_tasks(process_task=lambda *_: None, limit=501)
+
+
+def test_recovery_batch_does_not_starve_accepted_tasks_behind_fresh_planning_rows():
+    owner = "landing-recovery-no-starvation"
+    fresh_ids = [str(uuid.uuid4()) for _ in range(3)]
+    accepted_id = str(uuid.uuid4())
+    conversation_id = str(uuid.uuid4())
+    calls = []
+
+    with SessionLocal() as db:
+        if db.get(UserIdentity, owner) is None:
+            db.add(UserIdentity(id=owner, handle=owner, display_name="Recovery Fairness"))
+            db.commit()
+        db.add_all([
+            Resource(
+                owner_id=owner, resource_type=TASK_TYPE, title="fresh planning",
+                status="planning", updated_at=datetime.now(timezone.utc),
+                payload={
+                    "task_id": task_id, "conversation_id": conversation_id,
+                    "status_version": 2, "events": [],
+                    "created_at": "2026-12-15T00:00:00+00:00",
+                    "updated_at": "2026-12-15T00:00:00+00:00",
+                },
+            )
+            for task_id in fresh_ids
+        ])
+        db.add(Resource(
+            owner_id=owner, resource_type=TASK_TYPE, title="accepted behind fresh rows",
+            status="accepted",
+            payload={
+                "task_id": accepted_id, "conversation_id": conversation_id,
+                "status_version": 1, "events": [],
+                "created_at": "2026-12-15T00:00:00+00:00",
+                "updated_at": "2026-12-15T00:00:00+00:00",
+            },
+        ))
+        db.commit()
+
+    try:
+        result = worker.recover_pending_tasks(
+            process_task=lambda actor_id, task_id: calls.append((actor_id, task_id)),
+            stale_after_seconds=120,
+            limit=1,
+        )
+        assert result == {"resumed": 1, "reclaimed": 0, "skipped": 0}
+        assert calls == [(owner, accepted_id)]
+    finally:
+        with SessionLocal() as db:
+            db.query(Resource).filter(
+                Resource.owner_id == owner,
+                Resource.resource_type == TASK_TYPE,
+                Resource.payload["task_id"].as_string().in_([*fresh_ids, accepted_id]),
+            ).delete(synchronize_session=False)
+            db.commit()
+
+
+def test_recovery_continues_when_one_task_callback_raises():
+    owner = "landing-recovery-callback-error"
+    task_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
+    conversation_id = str(uuid.uuid4())
+    calls = []
+
+    with SessionLocal() as db:
+        if db.get(UserIdentity, owner) is None:
+            db.add(UserIdentity(id=owner, handle=owner, display_name="Recovery Callback"))
+            db.commit()
+        db.add_all([
+            Resource(
+                owner_id=owner, resource_type=TASK_TYPE, title="accepted",
+                status="accepted",
+                payload={
+                    "task_id": task_id, "conversation_id": conversation_id,
+                    "status_version": 1, "events": [],
+                    "created_at": "2026-12-15T00:00:00+00:00",
+                    "updated_at": "2026-12-15T00:00:00+00:00",
+                },
+            )
+            for task_id in task_ids
+        ])
+        db.commit()
+
+    def process(actor_id, task_id):
+        calls.append(task_id)
+        if task_id == task_ids[0]:
+            raise RuntimeError("simulated worker callback failure")
+
+    try:
+        result = worker.recover_pending_tasks(
+            process_task=process, stale_after_seconds=120, limit=10,
+        )
+        assert result["resumed"] == 1
+        assert result["skipped"] == 1
+        assert set(calls) == set(task_ids)
+    finally:
+        with SessionLocal() as db:
+            db.query(Resource).filter(
+                Resource.owner_id == owner,
+                Resource.resource_type == TASK_TYPE,
+                Resource.payload["task_id"].as_string().in_(task_ids),
+            ).delete(synchronize_session=False)
+            db.commit()
