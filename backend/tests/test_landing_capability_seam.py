@@ -255,6 +255,48 @@ def test_plan_proposal_is_bound_to_registry_and_policy_risk():
     assert all(step["approval_id"] is None for step in plan["steps"])
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [{"blob": "x" * 9000}, {"nested": {"value": float("nan")}}],
+)
+def test_plan_proposal_rejects_unbounded_or_non_json_arguments_before_policy(arguments):
+    from app.landing.orchestration.capabilities import (
+        CapabilityDescriptor, propose_capability_plan,
+    )
+
+    descriptor = CapabilityDescriptor("read.one", "1.0.0", "Read one", "A0")
+
+    class PlanRegistry:
+        def list_available(self, actor_id):
+            return [descriptor]
+
+        def resolve(self, capability_id, version):
+            return descriptor
+
+    class PlanAdapter:
+        def complete(self, **kwargs):
+            return type("Result", (), {"content": {
+                "summary": "Bounded plan",
+                "steps": [{
+                    "capability_id": descriptor.capability_id,
+                    "capability_version": descriptor.capability_version,
+                    "label": descriptor.label, "risk_tier": descriptor.risk_tier,
+                    "public_arguments": arguments,
+                }],
+            }})()
+
+    class MustNotRunPolicy:
+        def evaluate(self, **kwargs):
+            pytest.fail("unbounded arguments must be rejected before policy evaluation")
+
+    with pytest.raises(ValueError, match="arguments"):
+        propose_capability_plan(
+            actor_id="principal-1", task_id="task-1", plan_revision=1,
+            objective="Prepare a safe task plan.", registry=PlanRegistry(),
+            policy=MustNotRunPolicy(), adapter=PlanAdapter(),
+        )
+
+
 def test_plan_proposal_rejects_model_invented_capability():
     from app.landing.orchestration.capabilities import (
         CapabilityDescriptor, propose_capability_plan,
