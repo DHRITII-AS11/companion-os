@@ -139,10 +139,10 @@ The audited `main` AuthGate signup calls `POST /api/v1/auth/principals` using a 
 
 ## 10. Audit-branch exact-head verification and deployment boundary (2026-12-15)
 
-- Audit PR #34 head: `95b4abf9c31af04cf91de5119a753001392f4ead`.
+- Audit PR #34 latest head: `115eb41df467eb960fd10046164d64fe536f2f3e` (audit report finalized in this commit).
 - PR #34 changes exactly one file: `docs/landing/PHASE_0_AUDIT.md`; no application code, migrations, auth, CI configuration or deployment configuration is changed.
-- Exact-head GitHub Actions workflow: **Daily OS backend CI — success**.
-- Cloudflare's PR preview/build integration reported **Failed / Not deployed** for this documentation-only branch. This is an external deployment check, not the repository CI workflow and not a deployment acceptance criterion for a docs-only audit. No production deployment is claimed.
+- The preceding audit commit `95b4abf9c31af04cf91de5119a753001392f4ead` had a successful **Daily OS backend CI** workflow. The latest report-only commit's **Daily OS backend CI** was still in progress at the time of this verification; do not treat it as passed until GitHub reports a completed success.
+- Cloudflare's PR preview/build integration reported **Failed / Not deployed** for the documentation-only branch. This is an external deployment check, not the repository CI workflow and not a deployment acceptance criterion for a docs-only audit. No production deployment is claimed.
 - PR #31 exact head `8dccf71dcff1b68689ee55fcf5f080cb18e2b46e`: latest recorded backend workflow failed; the PR remains draft and must not be treated as accepted.
 - PR #32 exact head `ee1fd3aae86ef66c9fe366b0efac0027bd6dcaec`: recorded backend workflow succeeded; it is a strict 90-commit child of #31, remains draft and unmerged, and does not constitute independent security certification.
 - Candidate integration order remains #31 → #32 for a later, separate integration/review workstream. Do not merge #32 without first resolving #31's failed exact-head CI and the external release gates documented in the respective PRs.
