@@ -151,6 +151,16 @@ def propose_capability_plan(*, actor_id: str, task_id: str, plan_revision: int,
         if proposed["risk_tier"] != descriptor.risk_tier:
             raise ValueError("Model risk tier does not match the canonical catalogue")
         arguments = proposed.get("public_arguments", {})
+        if not isinstance(arguments, dict) or len(arguments) > 30:
+            raise ValueError("Proposed capability arguments are invalid")
+        try:
+            encoded_arguments = json.dumps(
+                arguments, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+            )
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Proposed capability arguments are not valid JSON") from exc
+        if len(encoded_arguments) > MAX_ARGUMENT_CHARS:
+            raise ValueError("Proposed capability arguments exceed the landing limit")
         capability = registry.resolve(*key)
         if capability is None:
             raise ValueError("Canonical capability disappeared during proposal")
