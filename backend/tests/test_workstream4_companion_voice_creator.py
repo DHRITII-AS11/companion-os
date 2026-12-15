@@ -345,3 +345,35 @@ def test_video_project_timeline_history_and_render_job_are_owner_scoped(monkeypa
             f"/api/v1/character-studio/projects/{project_id}",
             headers=headers,
         ).status_code == 404
+
+
+def test_voice_speech_request_rejects_empty_and_overlong_transcripts():
+    with TestClient(app) as client:
+        created = client.post("/api/v1/character-studio/characters", json={"name": "Voice Validation"})
+        assert created.status_code == 200
+        character_id = created.json()["id"]
+        empty = client.post("/api/v1/character-studio/avatar/speak", json={"character_id": character_id, "text": ""})
+        assert empty.status_code == 422
+        overlong = client.post("/api/v1/character-studio/avatar/speak", json={"character_id": character_id, "text": "x" * 12001})
+        assert overlong.status_code == 422
+
+
+def test_voice_speech_asset_is_registered_and_downloadable(monkeypatch, tmp_path):
+    import wave
+    from app.character_studio import service
+    audio_root = tmp_path / "audio"
+    audio_root.mkdir()
+    monkeypatch.setattr(service, "AUDIO_DIR", audio_root)
+    audio_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    def fake_synthesize(*_args, **_kwargs):
+        path = audio_root / f"{audio_id}.wav"
+        with wave.open(str(path), "wb") as wav:
+            wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(16000); wav.writeframes(b"\\x00\\x00" * 160)
+        return {"audio_id": audio_id, "audio_url": f"/api/v1/character-studio/audio/{audio_id}.wav", "engine": "test", "duration_ms": 10, "visemes": [], "alignment_mode": "estimated", "warning": None, "browser_speech_fallback": False}
+    monkeypatch.setattr(service, "synthesize_speech", fake_synthesize)
+    with TestClient(app) as client:
+        character = client.post("/api/v1/character-studio/characters", json={"name": "Voice Asset"}).json()
+        spoken = client.post("/api/v1/character-studio/avatar/speak", json={"character_id": character["id"], "text": "Hello."})
+        assert spoken.status_code == 200
+        assert spoken.json()["audio_id"] == audio_id
+        assert client.get(f"/api/v1/character-studio/audio/{audio_id}.wav").status_code == 200
