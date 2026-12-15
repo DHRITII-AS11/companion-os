@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { VoiceConversationController, type SpeechOutputCallbacks } from "../../src/chat04/voiceConversation";
+import type { VoiceActivityCallbacks } from "../../src/chat04/sileroVad";
 
 class FakeRecognition {
   lang = "";
@@ -304,6 +305,46 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     controller.pause();
     expect(staleStopCalls).toBe(0);
     controller.stop();
+  });
+
+  test("runs neural VAD alongside TTS, uses it for barge-in and releases it on stop", async () => {
+    const recognition = new FakeRecognition();
+    let vadCallbacks: VoiceActivityCallbacks | undefined;
+    let vadStops = 0;
+    let outputStops = 0;
+    let outputCallbacks: SpeechOutputCallbacks | undefined;
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      enableNeuralVAD: true,
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 1,
+      voiceActivityFactory: async (callbacks) => {
+        vadCallbacks = callbacks;
+        return { stop() { vadStops += 1; }, get active() { return vadStops === 0; } };
+      },
+      submitUserText: async () => "A full-duplex answer.",
+      speak: (_text, _locale, callbacks) => {
+        outputCallbacks = callbacks;
+        return { stop() { outputStops += 1; } };
+      },
+    });
+
+    controller.start();
+    await wait();
+    expect(vadCallbacks).toBeDefined();
+    recognition.speechStart();
+    recognition.result("Interrupt the assistant");
+    recognition.speechEnd();
+    await wait();
+    await controller.confirmTranscript();
+    outputCallbacks?.onStart?.();
+    expect(controller.currentState).toBe("speaking");
+
+    vadCallbacks?.onSpeechStart?.();
+    expect(outputStops).toBe(1);
+    expect(controller.currentState).toBe("transcribing");
+    controller.stop();
+    expect(vadStops).toBe(1);
   });
 
 });
