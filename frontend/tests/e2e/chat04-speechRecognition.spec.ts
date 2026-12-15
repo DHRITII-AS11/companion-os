@@ -3,7 +3,7 @@ import {speechRecognitionAvailable,startSpeechRecognition,type SpeechRecognition
 import { classifySpeechText, preserveSpeechTranscript, resolveSpeechLocale } from "../../src/chat04/speechLocale";
 
 class FakeRecognition {
- lang=""; continuous=true; interimResults=false; maxAlternatives=0;
+ lang=""; continuous=false; interimResults=false; maxAlternatives=0;
  onstart:(()=>void)|null=null; onspeechstart:(()=>void)|null=null; onspeechend:(()=>void)|null=null; onresult:((event:any)=>void)|null=null; onerror:((event:any)=>void)|null=null; onend:(()=>void)|null=null;
  started=false; stopped=false; aborted=false;
  start(){this.started=true;this.onstart?.();}
