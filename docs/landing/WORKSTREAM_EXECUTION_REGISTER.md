@@ -1,23 +1,50 @@
 # Phase 4 — Workstream Execution Register
 
-**Status:** IN PROGRESS  
+**Status:** IN PROGRESS — CHAT 00 CHARTERS AND REPOSITORY MAPPING COMPLETE; OWNER ACKNOWLEDGEMENTS PENDING  
 **Baseline:** Phase 2 contracts v1.0.0; Phase 3 governance accepted  
-**Charter:** `PHASE_4_WORKSTREAM_EXECUTION_PLANS.md`
+**Charter:** `PHASE_4_WORKSTREAM_EXECUTION_PLANS.md`  
+**Mapping audit date:** 2026-12-15  
+**Scope:** Open landing PRs and branch activity visible in the repository at audit time. PR existence is not acceptance evidence.
 
-| Workstream | Owner | Charter defined | Repository activity observed | Required owner response | Phase 4 status |
-|---|---|---:|---|---|---|
-| WS-01 | Chat 01 | Yes | PR #35 audit, PR #37 architecture; companion branch activity | Confirm charter, map current implementation PRs and identify deviations/blockers | Acknowledgement pending |
-| WS-02 | Chat 02 | Yes | PR #38 design system, PR #40 landing architecture; PR #42 hero companion | Confirm charter, map current implementation PRs and identify deviations/blockers | Acknowledgement pending |
-| WS-03 | Chat 03 | Yes | PR #41 Phase 0 audit; PR #44 intelligence gateway Phase 1 | Confirm charter, map current implementation PR and identify deviations/blockers | Acknowledgement pending |
-| WS-04 | Chat 04 | Yes | Phase 0 accepted in issue #45; voice implementation branches observed | Confirm charter, map current implementation PRs and identify deviations/blockers | Acknowledgement pending |
-| WS-05 | Chat 05 | Yes | No dedicated WS-05 PR/branch identified in current search | Confirm charter and propose first implementation slice after dependencies are ready | Acknowledgement pending |
-| WS-06 | Chat 06 | Yes | No dedicated WS-06 landing PR/branch identified in current search | Confirm charter and propose first implementation slice after dependencies are ready | Acknowledgement pending |
-| WS-07 | Chat 07 | Yes | No dedicated WS-07 landing QA PR/branch identified in current search | Confirm test ownership and initial contract-conformance suite | Acknowledgement pending |
+## Workstream mapping
 
-## Current controls
+| Workstream | Owner | Observed PRs / files | Mapping decision | Owner acknowledgement |
+|---|---|---|---|---|
+| WS-01 | Chat 01 | #35: WS01 audit/spec docs. #37: Blender tooling, manifest/GLB validation, `Companion3D.tsx`, Playwright config/tests, CI workflow. | Mapped. PR #37 touches shared/protected `frontend/src/components/Companion3D.tsx` and `.github/workflows/daily-os-ci.yml`; explicit Chat 00 coordination/review required before integration. | PENDING |
+| WS-02 | Chat 02 | #38: design-system docs and `frontend/src/styles.css`. #40: landing route/experience/router/bootstrap and tests. #42: hero companion stage, LandingExperience/styles/tests and Wrangler config. | Mapped. #38/#40/#42 overlap shared styling and landing integration surfaces. Resolve sequencing and ownership in Phase 5; do not independently merge or overwrite overlapping changes. | PENDING |
+| WS-03 | Chat 03 | #41: AI inventory/audit docs. #44: landing intelligence/orchestration modules, tests and implementation plan. | Mapped. Preserve canonical agent runtime and existing model/knowledge services. Verify central gateway/route or shared-file changes with Chat 00 before integration. | PENDING |
+| WS-04 | Chat 04 | Phase 0 accepted via issue #45; Phase 1 design commit `049e3031214524e47d451bfad0a34a00c57534a9` on `feat/landing-voice-multilingual`. No dedicated WS-04 runtime PR found in current open-PR search. | Design approved and runtime authorized by Chat 00 comment #7726144100. Runtime branch/PR mapping still required. | PENDING |
+| WS-05 | Chat 05 | No dedicated WS-05 PR or branch identified in current search. | Charter ready. Await acknowledgement and implementation branch/first-slice proposal. | PENDING |
+| WS-06 | Chat 06 | No dedicated WS-06 landing PR or branch identified in current search. | Charter ready. Await acknowledgement and implementation branch/first-slice proposal. | PENDING |
+| WS-07 | Chat 07 | No dedicated WS-07 landing QA PR or branch identified in current search. | Charter ready. Await acknowledgement and test-suite/branch proposal. | PENDING |
 
-- The Phase 3 file-ownership map remains authoritative.
-- Existing PRs are not presumed accepted based on their existence or CI state.
-- Do not retarget, rebase, merge or close existing PRs as part of Phase 4 charter preparation.
-- Phase 4 is a planning/assignment phase; no runtime feature implementation is included in this branch.
-- Phase 5 dependency management begins only after all seven workstream acknowledgements and branch mappings are reviewed.
+## Repository-wide observations
+
+- PRs #35, #37, #38, #40, #41, #42, #44 and #46 were open at mapping review.
+- PRs #40, #41, #42 and #44 were marked draft in fetched metadata; #35, #37, #38 and #46 were not.
+- PR #46 changes only `docs/landing/PHASE_4_WORKSTREAM_EXECUTION_PLANS.md` and this register.
+- Existing PR bases and dependency topology are preserved. No PR was retargeted, merged or closed.
+- These mappings are based on GitHub changed-file lists, not assumptions about runtime acceptance.
+
+## Required owner acknowledgement format
+
+Each Chat 01–07 must confirm:
+1. Acceptance of its Phase 4 charter and owned path boundaries.
+2. Active branch and PR number(s), or explicitly state none exists yet.
+3. Any necessary out-of-scope files, rationale and requested authorization.
+4. Current blockers and dependencies.
+5. Confirmation that Phase 2 v1.0.0 remains the baseline unless a separately approved change exists.
+
+## Chat 00 completion
+
+- [x] Seven workstream scopes, boundaries, deliverables, non-goals and acceptance criteria documented.
+- [x] Cross-workstream interface producers/consumers documented.
+- [x] Current open PRs mapped using GitHub changed-file lists.
+- [x] Shared/protected-file overlaps and integration risks flagged.
+- [x] Existing branch topology preserved.
+- [x] Phase 4 charter and register committed in PR #46.
+- [ ] Chat 01–07 owner acknowledgements recorded.
+- [ ] Chat 04 supplies runtime branch/PR mapping.
+- [ ] Chat 00 reconciles acknowledgements and issues final Phase 4 acceptance.
+
+**Formal decision: Phase 4 remains IN PROGRESS. Chat 00's chartering and repository-mapping responsibilities are complete. Phase 5 is not authorized until all seven owner acknowledgements and outstanding mappings are reviewed.**
