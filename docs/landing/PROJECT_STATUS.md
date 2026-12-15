@@ -104,3 +104,11 @@ The live refresh supersedes older snapshots above where the same PR is listed:
 - #56 governance head `77527df7f473e2b5499a2460f665233a586d58c8`, run 49492669960: SUCCESS (docs only).
 
 Chat 00's composition-root implementation remains in draft PR #61: router registration and informational-task startup recovery, with guest access fail-closed and capability invocation disabled. No cross-workstream source files were changed. Phase 6 remains BLOCKED pending producer fixes, safe ancestry reconciliation, and exact-SHA integrated conformance/E2E evidence. No merges or approvals were performed.
+
+
+## Phase 6 composition candidate v3 — 2026-12-15
+
+- Created draft PR #69 from the exact current WS-03 producer head `50ab4d969f1a87be3a923c4117a6a2592fb57ce9`; only Chat 00-owned `backend/app/main.py` changed (16 additions). The producer delta from the previous base is six commits and does not touch that file.
+- PR #69 head: `c61e87b832c79e5fd54131fb871b58bba4a3557e`; exact-head `pull_request` workflow has not yet appeared. PR #61 was closed unmerged as superseded.
+- The router-registration stale 404 test remains in WS-03-owned tests. WS-03 must correct it without weakening principal/auth checks. Guest access remains fail-closed; capability invocation remains disabled.
+- Phase 6 remains **BLOCKED** pending exact-head CI, producer fixes, trusted WS-06 actor/quota integration, WS-07 conformance/E2E against the integrated candidate, and a complete candidate manifest. No PRs were merged and approvals remain deferred.
