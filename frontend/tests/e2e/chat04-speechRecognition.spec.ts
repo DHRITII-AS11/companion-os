@@ -10,7 +10,7 @@ class FakeRecognition {
  abort(){this.aborted=true;this.onend?.();}
  emit(results:Array<{isFinal:boolean;transcript:string}>,resultIndex=0){this.onresult?.({results:results.map(row=>({isFinal:row.isFinal,0:{transcript:row.transcript}})),resultIndex});}
 }
-function targetWith(instance?:FakeRecognition):Window {const w:any={};if(instance)w.SpeechRecognition=class extends FakeRecognition{constructor(){super();Object.assign(this,instance);}};return w as Window;}
+function targetWith(instance?:FakeRecognition):Window {const w:any={};if(instance)w.SpeechRecognition=function(){return instance;};return w as Window;}
 
 test.describe("Chat 04 speech recognition adapter",()=>{
  test("detects browser support",()=>{expect(speechRecognitionAvailable(targetWith())).toBe(false);expect(speechRecognitionAvailable(targetWith(new FakeRecognition()))).toBe(true);});
