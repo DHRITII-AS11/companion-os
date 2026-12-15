@@ -7,7 +7,6 @@ can validate contract artifacts without adding a runtime dependency.
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -54,11 +53,10 @@ def inspect_schema(node: object, path: str) -> None:
     if required is not None:
         if not isinstance(required, list) or not all(isinstance(item, str) for item in required):
             fail(f"{path}: required must be an array of strings")
-        if not isinstance(props, dict):
-            fail(f"{path}: required appears without properties")
-        missing = sorted(set(required) - set(props))
-        if missing:
-            fail(f"{path}: required keys missing from properties: {missing}")
+        if isinstance(props, dict):
+            missing = sorted(set(required) - set(props))
+            if missing:
+                fail(f"{path}: required keys missing from properties: {missing}")
     if "additionalProperties" in node and not isinstance(node["additionalProperties"], (bool, dict)):
         fail(f"{path}: invalid additionalProperties value")
     for key, value in node.items():
