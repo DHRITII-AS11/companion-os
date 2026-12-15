@@ -3,19 +3,24 @@ import type { CapabilityCardModel } from "./types";
 import { CapabilityCard, CapabilityCardGrid } from "./CapabilityCard";
 import { buildCapabilityExplorerIA } from "./informationArchitecture";
 import { INITIAL_CAPABILITY_EXPLORER_STATE, reduceCapabilityExplorerState, selectVisibleCapabilities } from "./explorerInteractions";
+import { applyIntentDiscoveryOrder, hasIntentDiscoveryMatch } from "./intentDiscovery";
 import "./capabilityExplorer.css";
 
 export type CapabilityExplorerProps = {
   capabilities: CapabilityCardModel[];
   featuredIds?: readonly string[];
   onCapabilitySelect?: (capability: CapabilityCardModel) => void;
+  /** Validated output from Chat 03 intent_classification; never raw user text. */
+  intentClassification?: unknown;
 };
 
 /** Interactive discovery surface over an already policy-filtered projection. */
-export function CapabilityExplorer({ capabilities, featuredIds = [], onCapabilitySelect }: CapabilityExplorerProps) {
+export function CapabilityExplorer({ capabilities, featuredIds = [], onCapabilitySelect, intentClassification }: CapabilityExplorerProps) {
   const architecture = useMemo(() => buildCapabilityExplorerIA(capabilities, featuredIds), [capabilities, featuredIds]);
   const [state, setState] = useState(INITIAL_CAPABILITY_EXPLORER_STATE);
-  const visible = selectVisibleCapabilities(state, architecture.featured, architecture.categories, architecture.all);
+  const baseVisible = selectVisibleCapabilities(state, architecture.featured, architecture.categories, architecture.all);
+  const hasIntentMatch = hasIntentDiscoveryMatch(baseVisible, intentClassification);
+  const visible = applyIntentDiscoveryOrder(baseVisible, intentClassification);
   const dispatch = (event: Parameters<typeof reduceCapabilityExplorerState>[1]) =>
     setState((current) => reduceCapabilityExplorerState(current, event, architecture.all));
 
@@ -38,7 +43,7 @@ export function CapabilityExplorer({ capabilities, featuredIds = [], onCapabilit
         </nav>
       )}
       <p className="cos-capability-explorer__count" aria-live="polite">
-        {visible.length} {visible.length === 1 ? "capability" : "capabilities"}
+        {hasIntentMatch ? "Suggested for your goal · " : ""}{visible.length} {visible.length === 1 ? "capability" : "capabilities"}
       </p>
       {visible.length ? (
         <CapabilityCardGrid>
