@@ -144,7 +144,12 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
                     and func.attr == "connection" and isinstance(func.value, ast.Call)
                     and isinstance(func.value.func, ast.Name) and func.value.func.id == "super"
                 )
-                if not guarded_session_delegate:
+                guarded_engine_delegate = (
+                    relative == "db.py" and self.function == "get_bind"
+                    and func.attr == "get_bind" and isinstance(func.value, ast.Call)
+                    and isinstance(func.value.func, ast.Name) and func.value.func.id == "super"
+                )
+                if not (guarded_session_delegate or guarded_engine_delegate):
                     violations.append(f"{relative}:{node.lineno}: direct connection escape hatch ({func.attr})")
             self.generic_visit(node)
 
@@ -209,3 +214,13 @@ def test_principal_session_rejects_bulk_owner_and_refund_parent_reassignment():
                 .values(payment_resource_id=beta_payment_id)
             )
         db.rollback()
+
+
+def test_principal_session_rejects_public_engine_extraction_but_orm_still_works():
+    _seed_two_tenants()
+    with SessionLocal() as db:
+        db.info["principal_id"] = "sql-alpha"
+        rows = db.scalars(select(Resource).where(Resource.resource_type == "private_note")).all()
+        assert [row.title for row in rows] == ["alpha row"]
+        with pytest.raises(PermissionError, match="Direct Engine access"):
+            db.get_bind()
