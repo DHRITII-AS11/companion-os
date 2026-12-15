@@ -325,3 +325,29 @@ test("missing status leaves the existing catalogue projection unchanged", () => 
   expect(applyCapabilityStatusProjections([known], null)).toBeNull();
   expect(known.status).toBeNull();
 });
+
+
+import { normalizeLandingCatalogueForActor } from "../../src/capabilities/capabilityAudience";
+
+test("guest audience accepts only explicitly guest-allowed A0 registry records", () => {
+  const base = {
+    id: "public.research", version: "1.0.0", name: "Public Research",
+    description: "A public research capability.", category: "research",
+    risk_tier: "A0", guest_allowed: true, requires_confirmation: false, availability: "available",
+  };
+  expect(normalizeLandingCatalogueForActor([base], "guest")?.map((item) => item.id)).toEqual(["public.research"]);
+  expect(normalizeLandingCatalogueForActor([{ ...base, risk_tier: "A1" }], "guest")).toBeNull();
+  expect(normalizeLandingCatalogueForActor([{ ...base, guest_allowed: false }], "guest")).toBeNull();
+});
+
+test("guest audience boundary fails closed for missing or untrusted audience values", () => {
+  const base = {
+    id: "private.research", version: "1.0.0", name: "Private Research",
+    description: "An authenticated research capability.", category: "research",
+    risk_tier: "A1", guest_allowed: false, requires_confirmation: true, availability: "available",
+  };
+  expect(normalizeLandingCatalogueForActor([base], "principal")?.[0].accessRequirement).toBe("authenticated");
+  expect(normalizeLandingCatalogueForActor([base], undefined)).toBeNull();
+  expect(normalizeLandingCatalogueForActor([base], "admin")).toBeNull();
+  expect(normalizeLandingCatalogueForActor([base], "guest ")).toBeNull();
+});
