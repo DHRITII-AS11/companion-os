@@ -112,8 +112,11 @@ def _assign_resource_owner(session, _flush_context, _instances):
         if isinstance(row, Resource) and session.info.get("allow_shared_resource_seed") and row.resource_type in SHARED_RESOURCE_TYPES:
             continue
         if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory,
-                                                   BusinessLedgerEntry, Notification, PaymentRefundRequest)) and row.owner_id is None:
-            row.owner_id = principal_id
+                                                   BusinessLedgerEntry, Notification, PaymentRefundRequest)):
+            if row.owner_id is None:
+                row.owner_id = principal_id
+            elif row.owner_id != principal_id:
+                raise PermissionError("Rows can only be created for the active principal")
     # Child rows without their own owner column must be attached only to a
     # parent owned by the active principal. This protects future routes too.
     for row in session.new:
@@ -127,6 +130,21 @@ def _assign_resource_owner(session, _flush_context, _instances):
                 parent = session.get(Workflow, row.workflow_id)
             if parent is None or parent.owner_id != principal_id:
                 raise PermissionError("Workflow steps can only be created inside the active principal's workflows")
+        elif isinstance(row, PaymentRefundRequest):
+            payment = session.get(Resource, row.payment_resource_id)
+            if payment is None or payment.owner_id != principal_id:
+                raise PermissionError("Refunds can only reference payments owned by the active principal")
+    # Existing owned rows must never be reassigned to another principal, and
+    # refund foreign keys must remain attached to a payment owned by this tenant.
+    for row in session.dirty:
+        if isinstance(row, (Resource, Conversation, Memory, Workflow, ActivityEvent, ActivityConsent, ActivityConsentHistory,
+                            BusinessLedgerEntry, Notification, PaymentRefundRequest)):
+            if row.owner_id != principal_id:
+                raise PermissionError("Rows cannot be reassigned outside the active principal")
+        if isinstance(row, PaymentRefundRequest):
+            payment = session.get(Resource, row.payment_resource_id)
+            if payment is None or payment.owner_id != principal_id:
+                raise PermissionError("Refunds can only reference payments owned by the active principal")
     # Shared catalogue rows are readable but immutable from ordinary principal sessions.
     for row in (*session.dirty, *session.deleted):
         if isinstance(row, Resource) and row.owner_id is None and row.resource_type in SHARED_RESOURCE_TYPES:
