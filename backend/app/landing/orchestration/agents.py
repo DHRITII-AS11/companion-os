@@ -28,6 +28,7 @@ class AgentDescriptor:
     agent_id: str
     version: str
     purpose: str
+    risk_tier: str = "A0"
     tool_permissions: tuple[str, ...] = ()
     memory_scope: str = "task"
     max_attempts: int = 2
@@ -169,6 +170,8 @@ class AgentOrchestrator:
                     or descriptor.agent_id != step.agent_id
                     or descriptor.version != step.agent_version
                     or not isinstance(descriptor.purpose, str) or not descriptor.purpose
+                    or descriptor.risk_tier not in _ALLOWED_RISK
+                    or step.risk_tier != descriptor.risk_tier
                     or not isinstance(descriptor.tool_permissions, tuple)
                     or len(descriptor.tool_permissions) > 30
                     or any(not isinstance(item, str) or not item or len(item) > 100
@@ -235,7 +238,10 @@ class AgentOrchestrator:
                 except Exception:
                     # Unknown side-effect outcome is never blindly retried.
                     return step_id, "failed", None, attempt, "AGENT_RUNTIME_ERROR"
-                if not isinstance(result, AgentRunResult) or result.status not in {"succeeded", "failed"}:
+                if (not isinstance(result, AgentRunResult) or result.status not in {"succeeded", "failed"}
+                        or not isinstance(result.output, dict)
+                        or not isinstance(result.verified, bool)
+                        or not isinstance(result.retryable, bool)):
                     return step_id, "failed", None, attempt, "INVALID_AGENT_RESULT"
                 try:
                     _bounded_json(result.output, MAX_AGENT_OUTPUT_CHARS, "Agent output")

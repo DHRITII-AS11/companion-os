@@ -9,7 +9,8 @@ from app.landing.orchestration.agents import (
 
 class Catalog:
     def resolve(self, agent_id, version):
-        return AgentDescriptor(agent_id, version, f"{agent_id} purpose",
+        risk = {"sensitive": "A2", "admin": "A3", "never": "A4"}.get(agent_id, "A0")
+        return AgentDescriptor(agent_id, version, f"{agent_id} purpose", risk_tier=risk,
                                tool_permissions=("knowledge.read",), max_attempts=2)
 
 
@@ -203,3 +204,20 @@ def test_checkpoint_failure_stops_execution_and_propagates():
             checkpoint=checkpoint,
         )
     assert len(runner.calls) == 1
+
+
+def test_model_cannot_lower_agent_risk_tier_below_trusted_descriptor():
+    class HighRiskCatalog:
+        def resolve(self, agent_id, version):
+            return AgentDescriptor(agent_id, version, "sensitive agent", risk_tier="A3")
+
+    runner = Runner()
+    orchestrator = AgentOrchestrator(
+        catalog=HighRiskCatalog(), policy=Policy(step_up=True), approvals=Approvals(), runner=runner,
+    )
+    with pytest.raises(ValueError, match="descriptor"):
+        orchestrator.execute(
+            actor_id="principal-1", task_id="task-1", plan_revision=1,
+            steps=[step("lowered", tier="A0")], checkpoint=lambda _: None,
+        )
+    assert runner.calls == []
