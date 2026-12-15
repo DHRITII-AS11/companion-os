@@ -41,3 +41,16 @@ An initial experimental edit to the broad workspace entrypoint `frontend/src/App
 3. Coordinate the UI integration with Chat 02 without editing its files from this workstream.
 4. Test microphone permission-denial/recovery and real `en-IN` / `hi-IN` behavior in supported browsers/devices.
 5. Preserve text-only operation and existing audio asset authorization.
+
+
+## Phase 2 completion increment — recognition metadata and recovery
+
+The follow-on hardening adds:
+- Native confidence when the browser exposes it, without inventing a confidence score when unavailable.
+- Capture-start and last-result wall-clock timestamps for diagnostics and caller-side latency measurement.
+- Bounded exponential retry for transient `network` / `unknown` recognition failures; permission denial, service denial, unsupported runtime and missing audio capture fail closed.
+- Single delivery of fatal recognition errors rather than duplicate reporting from both `onerror` and `onend`.
+- Unicode-safe transcript submission using NFC normalization and outer-whitespace trimming, without transliterating or translating code-switched content.
+- Playwright coverage for confidence/timestamps, retry limits, permission failure and multilingual text preservation.
+
+This remains browser Web Speech recognition. Browser-vendor processing and language/accuracy variability are disclosed; this does not claim an offline/local recognizer or a hosted provider-independent streaming STT service.
