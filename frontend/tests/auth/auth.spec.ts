@@ -16,7 +16,7 @@ test("real browser bearer login, logout and revoked-token rejection", async ({ p
     "    db.commit()",
     "    token = issue_principal_token(identity.id, token_version=identity.token_version)",
     "print(json.dumps({'token': token}))",
-  ].join("\\n");
+  ].join("\n");
   const output = execFileSync("python", ["-c", python], {
     cwd: "../backend",
     env: {
