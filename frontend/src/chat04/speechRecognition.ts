@@ -16,6 +16,11 @@ export type SpeechTranscript = {
   interimText: string;
   /** Locale requested from the browser recognition engine. */
   locale: SpeechLocale;
+  /** Native confidence for the most recent finalized result, when exposed. */
+  confidence?: number | null;
+  /** Browser wall-clock timestamp for capture start and most recent result. */
+  captureStartedAt?: number | null;
+  lastResultAt?: number | null;
 };
 
 export type SpeechRecognitionFailure =
@@ -137,12 +142,18 @@ export function startSpeechRecognition(
   let ended = false;
   let finalText = "";
   let interimText = "";
+  let confidence: number | null = null;
+  let captureStartedAt: number | null = null;
+  let lastResultAt: number | null = null;
   let failure: SpeechRecognitionFailure | undefined;
 
   const snapshot = (): SpeechTranscript => ({
     finalText,
     interimText,
     locale,
+    confidence,
+    captureStartedAt,
+    lastResultAt,
   });
 
   const finish = () => {
@@ -160,6 +171,7 @@ export function startSpeechRecognition(
   native.onstart = () => {
     if (ended) return;
     isActive = true;
+    captureStartedAt = Date.now();
     callbacks.onStart?.();
   };
 
@@ -176,6 +188,7 @@ export function startSpeechRecognition(
 
     let currentInterim = "";
     let newFinal = "";
+    let latestConfidence: number | null = null;
     // SpeechRecognition result lists are cumulative. Process only the changed
     // suffix, otherwise prior final hypotheses are appended repeatedly.
     const firstChanged = Math.max(0, Math.min(
@@ -187,7 +200,11 @@ export function startSpeechRecognition(
       const text = String(result?.[0]?.transcript ?? "").trim();
       if (!text) continue;
       if (result.isFinal) {
-        if (index >= firstChanged) newFinal += (newFinal ? " " : "") + text;
+        if (index >= firstChanged) {
+          newFinal += (newFinal ? " " : "") + text;
+          const value = result[0]?.confidence;
+          if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1) latestConfidence = value;
+        }
       } else {
         // Interim results before resultIndex are unchanged but still belong
         // in the current display hypothesis.
@@ -197,6 +214,8 @@ export function startSpeechRecognition(
 
     if (newFinal) finalText = [finalText, newFinal].filter(Boolean).join(" ").trim();
     interimText = currentInterim;
+    if (latestConfidence !== null) confidence = latestConfidence;
+    lastResultAt = Date.now();
     callbacks.onTranscript?.(snapshot());
   };
 
