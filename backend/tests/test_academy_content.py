@@ -10,6 +10,7 @@ def _seed_catalog_as_master(client, monkeypatch):
     monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
     monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
     monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
     monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
     response = client.post("/api/v1/academy/courses/catalog/seed",
                            headers={"Authorization": "Bearer " + "M" * 48}, json={})
