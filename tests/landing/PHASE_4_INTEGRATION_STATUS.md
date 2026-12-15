@@ -17,7 +17,7 @@ Chat 00 updated its composition branch to include `tests/landing/**` in the pull
 
 **Pending:** the new branch's exact-head Actions result. Do not infer Wave A pass until the dedicated job completes successfully.
 
-- **Wave E — Chat 04 advanced voice integration:** PR #90 adds WS-07-owned integration tests on Chat 04 Phase 6 head `16819468d376bb3d35f5bf392d7b0f7d69c8b019`. It composes the real `VoiceConversationController` with `createCharacterSpeechOutput`, checks confirmed Hindi transcript submission, incremental WAV segments, cumulative viseme offsets and neural-VAD barge-in. Exact-head workflow run `49571378628` is in progress; no result claimed. Chat 04's producer implementation PR #84 reports a successful code head and pending final documentation-head run.
+- **Wave E — Chat 04 advanced voice integration:** PR #90 adds WS-07-owned integration tests on Chat 04 Phase 6 head `16819468d376bb3d35f5bf392d7b0f7d69c8b019`. It composes the real `VoiceConversationController` with `createCharacterSpeechOutput`, checks confirmed Hindi transcript submission, incremental WAV segments, cumulative viseme offsets and neural-VAD barge-in. Exact-head workflow run `49571378628` completed successfully on exact head `a8025c018bb1212125595609dabbbebb81381109` (frontend-build and backend-tests both SUCCESS). Chat 04's producer implementation PR #84 reports a successful code head and pending final documentation-head run.
 - **New producer interface evidence:** Chat 01 PR #83 adds a shared browser bridge for model loading, speech, interrupt and voice activity, with bounded payload validation and successful producer CI. This bridge is not yet composed with the Chat 04 voice controller inside the public Landing shell.
 
 ## Remaining integration gates
@@ -32,10 +32,10 @@ Chat 00 updated its composition branch to include `tests/landing/**` in the pull
 
 ## Verification boundaries
 
-- Green runs cited above belong to the exact PR #79 and #82 heads only.
+- Green runs cited above belong to exact PR #79 and #82 heads; PR #90 adds a separate exact-head green voice integration run.
 - The new Wave A branch has not yet produced an exact-head result; Chat 00's current job-level `hashFiles()` conditional prevents workflow jobs from starting, reported on PR #75 comment `7738957221`.
 - No device, microphone, supported-browser matrix, visual identity, deployment or production certification is claimed.
 - No producer implementation, shared schema, workflow, auth core, central composition code or other workstream-owned production path is changed by this branch.
 - No approvals, merges or releases are performed.
 
-**Disposition:** Phase 4 implementation is advanced, with a new cross-adapter voice integration suite under CI. It is not complete until guest actor resolution, trusted live capability metadata, combined app composition and one integrated task→renderer→voice journey pass on a single application SHA.
+**Disposition:** Phase 4 implementation is advanced, with a verified cross-adapter voice integration suite.  It is not complete until guest actor resolution, trusted live capability metadata, combined app composition and one integrated task→renderer→voice journey pass on a single application SHA.
