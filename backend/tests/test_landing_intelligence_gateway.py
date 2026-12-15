@@ -54,6 +54,11 @@ def test_landing_context_retrieval_filters_owner_before_ranking():
         assert len(found) == 1
         assert found[0]["title"] == "Alpha source"
         assert found[0]["access_checked"] is True
+        assert found[0]["source_ref"].startswith("kl_")
+        assert "landing-alpha" not in found[0]["source_ref"]
+        assert ":a1" not in found[0]["source_ref"]
+        repeated = retrieve_knowledge_context(db, actor_id="landing-alpha", query="alpha private retrieval marker")
+        assert repeated[0]["source_ref"] == found[0]["source_ref"]
 
 
 def test_canonical_digest_is_stable_and_sensitive_fields_are_not_part_of_public_snapshot():
