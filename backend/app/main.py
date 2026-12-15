@@ -352,6 +352,7 @@ def update_memory(memory_id:int,body:MemoryUpdate,db:Session=Depends(get_db),_=D
     data=body.model_dump(exclude_unset=True)
     if "content" in data: data["content"]=data["content"].strip()
     if "tags" in data: data["tags"]=list(dict.fromkeys(t.strip()[:64] for t in data["tags"] if t.strip()))[:30]
+    if "source_ref" in data and data["source_ref"] is not None: data["source_ref"]=data["source_ref"].strip()[:240] or None
     for key,value in data.items(): setattr(row,key,value)
     db.commit();db.refresh(row)
     return {"id":row.id,"category":row.category,"content":row.content,"importance":row.importance,"tags":row.tags,"source_type":row.source_type,"source_ref":row.source_ref,"confidence":row.confidence,"updated_at":row.updated_at.isoformat() if row.updated_at else None}
