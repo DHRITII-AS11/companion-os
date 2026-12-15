@@ -15,6 +15,10 @@ export type CharacterSpeechMetadata = {
   alignment_mode: string;
   warning: string | null;
   browser_speech_fallback: boolean;
+  /** Internal chunk metadata; not a public event/schema contract. */
+  streaming?: boolean;
+  segment_index?: number;
+  segment_start_ms?: number;
 };
 
 type SpeechSynthesisResponse = CharacterSpeechMetadata & {
@@ -42,6 +46,7 @@ export type SpeechOutputRuntime = {
 };
 
 const AUDIO_PATH = /^\/api\/v1\/character-studio\/audio\/[0-9a-f-]{36}\.wav$/i;
+const MAX_SEGMENT_CHARS = 240;
 const AUTH_FAILURE = (error: unknown) => {
   if (!error || typeof error !== "object" || !("status" in error)) return false;
   const status = (error as { status?: unknown }).status;
@@ -81,11 +86,47 @@ function isSafeAudioPath(value: string | null): value is string {
   return Boolean(value && AUDIO_PATH.test(value));
 }
 
+/** Split at sentence/phrase boundaries first, then whitespace, without losing punctuation. */
+export function splitSpeechIntoChunks(text: string, maxChars = MAX_SEGMENT_CHARS): string[] {
+  const source = text.trim();
+  if (!source) return [];
+  const limit = Number.isFinite(maxChars) ? Math.max(40, Math.floor(maxChars)) : MAX_SEGMENT_CHARS;
+  const chunks: string[] = [];
+  let remaining = source;
+
+  while (remaining.length > limit) {
+    const window = remaining.slice(0, limit + 1);
+    let boundary = -1;
+    for (let index = window.length - 1; index >= Math.floor(limit * 0.55); index -= 1) {
+      if (".!?।;:\n".includes(window[index])) {
+        boundary = index + 1;
+        break;
+      }
+    }
+    if (boundary < Math.floor(limit * 0.55)) {
+      boundary = window.lastIndexOf(" ");
+    }
+    if (boundary <= 0) boundary = limit;
+    // Never split a UTF-16 surrogate pair.
+    if (boundary < remaining.length && boundary > 0) {
+      const before = remaining.charCodeAt(boundary - 1);
+      const after = remaining.charCodeAt(boundary);
+      if (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff) boundary -= 1;
+    }
+    const chunk = remaining.slice(0, boundary).trim();
+    if (chunk) chunks.push(chunk);
+    remaining = remaining.slice(boundary).trimStart();
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
 /**
- * Reuses Character Studio's existing synthesis endpoint and actor-protected
- * audio route. No second TTS service, token transport or audio asset store.
- * If the local engine explicitly reports browser fallback, the browser voice
- * is used; authorization failures are never hidden by fallback.
+ * Reuses Character Studio's actor-protected WAV route. Long utterances are
+ * synthesized as bounded sentence/phrase segments and each segment starts
+ * playback as soon as its own synthesis/download completes. This is incremental
+ * chunked synthesis/playback over the existing endpoint (not PCM/WebSocket
+ * transport). The next segment is requested only after the current one ends.
  */
 export function createCharacterSpeechOutput(
   characterId: number,
@@ -101,16 +142,18 @@ export function createCharacterSpeechOutput(
         callbacks.onError?.(new Error("Speech text must contain 1–12,000 characters."));
         return { stop() {} };
       }
+      const chunks = splitSpeechIntoChunks(text);
       const request = new AbortController();
       let stopped = false;
       let completed = false;
       let active: SpeechOutputSession | null = null;
       let objectUrl: string | null = null;
+      let segmentIndex = 0;
+      let elapsedMs = 0;
 
       const revoke = () => {
         if (!objectUrl) return;
-        runtime.revokeObjectURL(objectUrl);
-        objectUrl = null;
+        try { runtime.revokeObjectURL(objectUrl); } finally { objectUrl = null; }
       };
       const finish = () => {
         if (completed || stopped) return;
@@ -126,15 +169,19 @@ export function createCharacterSpeechOutput(
         revoke();
         callbacks.onError?.(error);
       };
-
-      const useBrowserFallback = (reason: string) => {
+      const speakBrowserRemainder = (reason: string, firstUnspokenSegment: number) => {
         if (stopped || completed) return;
-        try { active?.stop(); } catch { /* Continue with the browser fallback. */ }
+        try { active?.stop(); } catch { /* Continue with the fallback. */ }
         active = null;
         revoke();
+        const remainder = chunks.slice(firstUnspokenSegment).join(" ").trim();
+        if (!remainder) {
+          finish();
+          return;
+        }
         callbacks.onFallback?.(reason);
         try {
-          const browser = runtime.speakBrowser(text, locale, {
+          const browser = runtime.speakBrowser(remainder, locale, {
             onStart: () => { if (!stopped && !completed) callbacks.onStart?.(); },
             onEnd: finish,
             onError: fail,
@@ -149,89 +196,132 @@ export function createCharacterSpeechOutput(
         }
       };
 
-      const playLocalAudio = (blob: Blob) => {
+      const playLocalAudio = (blob: Blob, onDone: () => void, onFailure: (alreadyStarted: boolean) => void) => {
         if (stopped || completed) return;
         objectUrl = runtime.createObjectURL(blob);
         const audio = runtime.createAudio(objectUrl);
-        let localEnded = false;
+        let released = false;
+        let playbackStarted = false;
         const release = () => {
-          if (localEnded) return;
-          localEnded = true;
+          if (released) return;
+          released = true;
           audio.onplay = null;
           audio.onended = null;
           audio.onerror = null;
-          audio.pause();
-          audio.removeAttribute("src");
-          audio.load();
-          revoke();
+          try {
+            audio.pause();
+            audio.removeAttribute("src");
+            audio.load();
+          } finally {
+            revoke();
+          }
         };
-        audio.onplay = () => { if (!stopped && !completed) callbacks.onStart?.(); };
+        audio.onplay = () => {
+          playbackStarted = true;
+          if (!stopped && !completed) callbacks.onStart?.();
+        };
         audio.onended = () => {
-          if (localEnded || stopped || completed) return;
+          if (released || stopped || completed) return;
           release();
-          finish();
+          active = null;
+          onDone();
         };
         audio.onerror = () => {
-          if (localEnded || stopped || completed) return;
+          if (released || stopped || completed) return;
           release();
-          useBrowserFallback("Local speech audio could not be played.");
+          active = null;
+          onFailure(playbackStarted);
         };
-        active = {
-          stop: () => {
-            release();
-          },
-        };
+        active = { stop: release };
         try {
           const result = audio.play();
           if (result && typeof result.catch === "function") {
             result.catch(() => {
-              if (localEnded || stopped || completed) return;
+              if (released || stopped || completed) return;
               release();
-              useBrowserFallback("Local speech playback was blocked or unavailable.");
+              active = null;
+              onFailure(playbackStarted);
             });
           }
         } catch {
-          release();
-          useBrowserFallback("Local speech playback was blocked or unavailable.");
+          if (!released && !stopped && !completed) {
+            release();
+            active = null;
+            onFailure(playbackStarted);
+          }
         }
       };
 
-      const run = async () => {
+      const runSegment = async (index: number): Promise<void> => {
+        if (stopped || completed) return;
+        if (index >= chunks.length) {
+          finish();
+          return;
+        }
+        segmentIndex = index;
+        const segment = chunks[index];
         try {
-          const result = await runtime.synthesize(characterId, text, locale, request.signal);
+          const result = await runtime.synthesize(characterId, segment, locale, request.signal);
           if (stopped || request.signal.aborted) return;
-          callbacks.onMetadata?.(result);
+          const offset = elapsedMs;
+          callbacks.onMetadata?.({
+            engine: result.engine,
+            language: result.language,
+            duration_ms: result.duration_ms,
+            visemes: result.visemes.map((cue) => ({ ...cue, at_ms: cue.at_ms + offset })),
+            alignment_mode: result.alignment_mode,
+            warning: result.warning,
+            browser_speech_fallback: result.browser_speech_fallback,
+            streaming: chunks.length > 1,
+            segment_index: index,
+            segment_start_ms: offset,
+          });
+
           if (result.browser_speech_fallback || !isSafeAudioPath(result.audio_url)) {
-            useBrowserFallback(result.warning || "A local speech engine is not configured.");
+            speakBrowserRemainder(result.warning || "A local speech engine is not configured.", index);
             return;
           }
+
+          let blob: Blob;
           try {
-            const blob = await runtime.fetchAudio(result.audio_url, request.signal);
-            if (stopped || request.signal.aborted) return;
-            if (!(blob instanceof Blob) || blob.size === 0) {
-              useBrowserFallback("The local speech endpoint returned an empty audio asset.");
-              return;
-            }
-            playLocalAudio(blob);
+            blob = await runtime.fetchAudio(result.audio_url, request.signal);
           } catch (error) {
             if (stopped || request.signal.aborted) return;
             if (AUTH_FAILURE(error)) {
               fail(error);
               return;
             }
-            useBrowserFallback("The generated speech asset could not be retrieved.");
+            speakBrowserRemainder("The generated speech segment could not be retrieved.", index);
+            return;
           }
+          if (stopped || request.signal.aborted) return;
+          if (!(blob instanceof Blob) || blob.size === 0) {
+            speakBrowserRemainder("The local speech service returned an empty audio segment.", index);
+            return;
+          }
+
+          playLocalAudio(
+            blob,
+            () => {
+              elapsedMs += Math.max(0, Number.isFinite(result.duration_ms) ? result.duration_ms : 0);
+              void runSegment(index + 1);
+            },
+            (alreadyStarted) => speakBrowserRemainder(
+              "Local speech playback failed; browser speech is continuing with the remaining text.",
+              alreadyStarted ? index + 1 : index,
+            ),
+          );
         } catch (error) {
           if (stopped || request.signal.aborted) return;
           if (AUTH_FAILURE(error)) {
             fail(error);
             return;
           }
-          useBrowserFallback("The local speech service is unavailable.");
+          speakBrowserRemainder("The local speech service is unavailable.", index);
         }
       };
 
-      void run();
+      void runSegment(0);
       return {
         stop() {
           if (stopped || completed) return;
