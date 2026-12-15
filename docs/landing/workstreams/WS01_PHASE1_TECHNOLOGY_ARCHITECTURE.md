@@ -402,7 +402,7 @@ Optimization sequence:
 | 4. Define system architecture and ownership | Architecture diagram and responsibility matrix | No duplicate renderer/backend/voice ownership | Complete |
 | 5. Define asset manifest and event envelopes | Versioned contract draft | Schema and validation rules documented | Complete — review required |
 | 6. Define desktop/mobile performance budgets | Target matrix | Metrics and measurement sequence documented | Complete — budgets provisional |
-| 7. Build technical proof-of-concept | Generate a real GLB using Blender; inspect manifest, clips and morph targets; load it in existing viewer | Blender logs, GLB structural report, browser loader acceptance and retained CI artifacts | PARTIAL — GLB + manifest validated; GLTFLoader acceptance passed in no-WebGL fallback; visual renderer/device proof remains open |
+| 7. Build technical proof-of-concept | Generate a real GLB using Blender; inspect manifest, clips and morph targets; load it in existing viewer | Blender logs, GLB structural report, browser loader acceptance and retained CI artifacts | COMPLETE — Blender GLB + manifest validated; dedicated SwiftShader WebGL viewer acceptance and gesture/morph/reduced-motion checks passed; physical-device GPU and visual QA remain open |
 | 8. Review cross-workstream contracts | Chat 00 + Voice + Intelligence + UI review | Accepted contract or recorded changes | NOT STARTED |
 | 9. Phase 1 gate | Signed architecture and successful proof-of-concept | All mandatory evidence attached to PR | BLOCKED — WebGL/device/performance evidence and cross-workstream approval outstanding |
 
@@ -440,6 +440,13 @@ The next Phase 1 task must run on a host with Blender 4.x and a supported browse
 No item in this section is marked complete by documentation alone.
 
 ## 10. Verified proof-of-concept evidence — 2026-12-15
+
+Latest verification on the current Phase 1 head:
+- Commit: `eca10486d2f3645e44053f2dc88fa6093f735319`.
+- GitHub Actions run [49475173439](https://github.com/DHRITII-AS11/companion-os/actions/runs/49475173439): `companion-glb`, `backend-tests` and `frontend-build` all **SUCCESS**.
+- Dedicated WS-01 Playwright viewer test: **1 passed**; baseline browser/accessibility suite: **28 passed**.
+- The viewer test ran with SwiftShader WebGL and asserted the generated model loaded, included skinned meshes, required morph targets and animation clips, responded to gesture events, honored reduced motion and interrupt behavior, and remained visible at a 390px viewport.
+
 
 GitHub Actions run [49468720496](https://github.com/DHRITII-AS11/companion-os/actions/runs/49468720496) completed the following jobs successfully:
 - `companion-glb`: Blender 4.0.2 on Ubuntu 24.04 generated the editable scene and GLB; structural validation and manifest generation passed.
