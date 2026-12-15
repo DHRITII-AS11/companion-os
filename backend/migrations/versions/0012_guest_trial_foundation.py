@@ -47,6 +47,8 @@ def upgrade():
     if "ix_guest_trials_status_expiry" not in existing_indexes:
         op.create_index("ix_guest_trials_status_expiry", "guest_trials", ["status", "expires_at"])
     existing_indexes = {index["name"] for index in inspector.get_indexes("guest_sessions")}
+    if "ix_guest_sessions_guest_id" not in existing_indexes:
+        op.create_index("ix_guest_sessions_guest_id", "guest_sessions", ["guest_id"])
     if "ix_guest_sessions_guest_expiry" not in existing_indexes:
         op.create_index("ix_guest_sessions_guest_expiry", "guest_sessions", ["guest_id", "expires_at"])
 
