@@ -33,7 +33,7 @@ export type SpeechRecognitionResult = {
   error?: SpeechRecognitionFailure;
 };
 
-type NativeAlternative = { transcript?: string };
+type NativeAlternative = { transcript?: string; confidence?: number };
 type NativeResult = { isFinal: boolean; 0?: NativeAlternative };
 type NativeResultEvent = { results: ArrayLike<NativeResult>; resultIndex?: number };
 type NativeErrorEvent = { error?: string };
