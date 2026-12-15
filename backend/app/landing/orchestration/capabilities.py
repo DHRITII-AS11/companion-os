@@ -39,6 +39,7 @@ class CapabilityPolicyDecision:
     risk_tier: str
     permission: str
     feature_enabled: bool
+    step_up_verified: bool = False
     reason: str | None = None
 
 
@@ -91,8 +92,10 @@ class LandingCapabilityService:
     def invoke(self, db: Any, invocation: CapabilityInvocation) -> CapabilityExecutionResult:
         if not all((self._registry, self._policy, self._approvals, self._executor)):
             raise RuntimeError("Canonical capability execution seam is not configured.")
-        if (not invocation.actor_id or not invocation.task_id or not invocation.step_id
-                or invocation.plan_revision < 1):
+        if (not isinstance(invocation.actor_id, str) or not invocation.actor_id
+                or not isinstance(invocation.task_id, str) or not invocation.task_id
+                or not isinstance(invocation.step_id, str) or not invocation.step_id
+                or isinstance(invocation.plan_revision, bool) or invocation.plan_revision < 1):
             raise ValueError("Capability invocation identity is invalid")
         if not isinstance(invocation.capability_id, str) or not 1 <= len(invocation.capability_id) <= 100:
             raise ValueError("Capability identifier is invalid")
@@ -108,6 +111,10 @@ class LandingCapabilityService:
         if len(encoded) > MAX_ARGUMENT_CHARS:
             raise ValueError("Capability arguments exceed the landing limit")
 
+        if (not isinstance(invocation.target_effect_digest, str)
+                or not re.fullmatch(r"sha256:[0-9a-f]{64}", invocation.target_effect_digest)):
+            raise ValueError("Capability target/effect digest is invalid")
+
         capability = self._registry.resolve(invocation.capability_id, invocation.capability_version)
         if capability is None:
             raise PermissionError("Unknown or unavailable capability")
@@ -120,7 +127,8 @@ class LandingCapabilityService:
                 or decision.capability_version != invocation.capability_version
                 or decision.risk_tier not in _ALLOWED_RISK_TIERS
                 or decision.risk_tier == "A4"
-                or not decision.permission):
+                or not isinstance(decision.permission, str) or not decision.permission
+                or (decision.risk_tier == "A3" and not decision.step_up_verified)):
             raise PermissionError(decision.reason or "Capability policy denied invocation")
         if decision.risk_tier in {"A2", "A3"}:
             if not self._approvals.consume_once(
@@ -154,6 +162,11 @@ class LandingCapabilityService:
             raise ValueError("Canonical capability result is not valid JSON") from exc
         if result_size > MAX_RESULT_CHARS:
             raise ValueError("Canonical capability result exceeds the landing limit")
+        if result.effect_digest is not None and (
+            not isinstance(result.effect_digest, str)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", result.effect_digest)
+        ):
+            raise ValueError("Canonical capability effect digest is invalid")
         return result
 
 
