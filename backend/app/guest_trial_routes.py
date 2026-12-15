@@ -85,7 +85,11 @@ def start_guest_trial(request: Request, db: Session = Depends(get_db)):
         guest_id=guest_id, interactions_used=0,
         interaction_limit=settings.guest_trial_interaction_limit, updated_at=now,
     )
-    db.add_all([guest, session, quota])
+    # Flush the parent first: these tables have independent ORM mappers and
+    # no relationship ordering, while both child rows enforce guest_id FKs.
+    db.add(guest)
+    db.flush()
+    db.add_all([session, quota])
     db.commit()
     return {
         "guest_id": guest_id,
