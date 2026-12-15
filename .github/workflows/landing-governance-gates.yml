@@ -1,0 +1,42 @@
+name: Landing governance gates
+on:
+  pull_request:
+    paths:
+      - "docs/landing/**"
+      - "scripts/landing_*.py"
+      - "backend/tests/test_landing_governance_tooling.py"
+      - ".github/workflows/landing-governance-gates.yml"
+  push:
+    branches: ["**"]
+    paths:
+      - "docs/landing/**"
+      - "scripts/landing_*.py"
+      - "backend/tests/test_landing_governance_tooling.py"
+      - ".github/workflows/landing-governance-gates.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: landing-governance-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  governance-regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Run security and release-gate regression tests
+        run: python -m unittest discover -s backend/tests -p "test_landing_governance_tooling.py" -v
+      - name: Scan governance source and documentation for credential leakage
+        run: python scripts/landing_secret_scan.py docs/landing scripts
+      - name: Validate release commit identity
+        env:
+          COMPANION_RELEASE_SHA: \${{ github.sha }}
+        run: python scripts/landing_release_gate.py --profile metadata
+      - name: Validate documentation completeness
+        run: python scripts/landing_docs_gate.py
