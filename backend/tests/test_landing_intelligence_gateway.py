@@ -180,6 +180,8 @@ def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
         actor["user_id"] = other_id
         denied = client.get(f"/api/v1/landing/tasks/{task_id}")
         assert denied.status_code == 404
+        denied_events = client.get(f"/api/v1/landing/tasks/{task_id}/events?after=0")
+        assert denied_events.status_code == 404
 
     with SessionLocal() as db:
         db.info["principal_id"] = owner_id
