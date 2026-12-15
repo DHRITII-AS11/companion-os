@@ -91,3 +91,29 @@ These comments request implementation/evidence only. No owner approval, review s
 ## 5. Phase 7 disposition
 
 **Phase 7 remains IN PROGRESS and is not accepted.** The source inspection confirms several existing security controls, but route coverage, raw SQL/Core coverage, guest boundary evidence, retrieval/model safeguards, capability controls, secret redaction, abuse-resistance tests and independent integrated verification are not yet demonstrated. The current record contains open assurance gaps and one potentially high distributed-rate-limit concern whose production callsite impact remains unverified. Phase 6 remains BLOCKED; its blockers carry into Phase 7.
+
+
+## 6. Chat 00 implementation addendum — 2026-12-15
+
+The following additional regression coverage has been implemented on the Chat 00 security-test branch (PR #77); it is separate from and does not modify WS-owned implementation files:
+
+- Principal-token tests exercise signed-but-invalid claims, strict header validation, signature tampering, malformed segment counts and a valid boundary token.
+- Secret-field tests exercise nested camelCase/provider aliases and confirm ordinary non-credential metadata remains accepted.
+- Platform tenant-isolation tests exercise owner-filtered Resource reads, owner-filtered bulk updates, allow-listed shared catalogue reads, denial of unknown ownerless resource types, foreign-parent child creation denial and shared-catalogue immutability.
+- A contention test exercises the process-local sliding-window limiter's lock-protected budget under concurrent threads.
+- Structured-model adapter tests exercise HTTPS enforcement, disabled redirects, bounded token request settings, object-only JSON output, invalid JSON and oversized model responses.
+
+**Exact test branch head at this addendum:** `e2aa4d3c14810ca5deab5cfee9a598728c5e93c4`. The workflow run for the immediately preceding head was cancelled when a newer commit arrived; a fresh workflow run for this head is being tracked. Do not count these new tests as passing until that exact-head run completes successfully.
+
+### Remaining unverified controls — explicit boundaries
+
+- Guest-specific opaque token issuance/resolution, A0 deny matrix and guest quota are WS-06-owned and are not present in this Phase 7 base branch. They remain unverified here; do not infer guest security from principal-token tests.
+- Landing router task/SSE/retrieval route authorization requires the WS-03 implementation branch/candidate and is not available in this Phase 7 governance base. It remains an integration-dependent security evidence gap.
+- The current ORM regression coverage does not prove raw SQL/Core, direct engine calls, every background job, export or every scheduler callsite is tenant-safe. A complete inventory and owner-context tests remain required.
+- The process-local limiter test is not a distributed PostgreSQL concurrency test. Shared database limiter first-insert and multi-connection race evidence remains outstanding.
+- AI adapter boundary tests do not constitute full prompt-injection testing of WS-03 prompts, retrieved documents, citations or model-to-capability policy.
+- Voice provenance/transcript confirmation and WS-05 capability-card trust boundaries remain producer-owned evidence gaps.
+- No secret-canary scan across runtime logs, traces, frontend bundles and CI artifacts has been executed.
+- No independent WS-07 security/conformance run on a pinned integrated candidate has been demonstrated.
+
+**Disposition remains IN PROGRESS / NOT ACCEPTED.** The addendum records implementation coverage only. It does not clear Phase 6, enable capability execution, claim penetration testing, or authorize merge/release.
