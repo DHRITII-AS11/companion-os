@@ -66,3 +66,49 @@ def test_forced_alignment_rejects_invalid_audio_and_missing_models(monkeypatch):
     monkeypatch.delenv("COMPANION_MFA_ACOUSTIC_MODEL", raising=False)
     with pytest.raises(RuntimeError, match="requires MFA"):
         service.forced_align_audio(b"x", "hello")
+
+
+def test_alignment_audio_route_returns_protected_original_recording(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.main import app
+    from app.db import get_db
+    from app.models import Base, Resource
+    import app.character_studio.routes as routes
+
+    audio_root = tmp_path / "audio"
+    job_id = "d5a6ec35-2d66-48ae-b875-d0b80f6be290"
+    job_dir = audio_root / f"alignment_{job_id}"
+    job_dir.mkdir(parents=True)
+    payload = b"RIFF" + b"test-wave-pcm-data"
+    (job_dir / "input.wav").write_bytes(payload)
+    monkeypatch.setattr(routes.service, "AUDIO_DIR", audio_root)
+
+    engine = create_engine("sqlite:///" + str(tmp_path / "character-studio-test.db"))
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine)
+    with SessionLocal() as session:
+        session.add(Resource(resource_type="character_asset", title=job_id, status="ready",
+                            payload={"asset_type": "alignment"}))
+        session.commit()
+
+    def override_db():
+        db = SessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with TestClient(app) as client:
+            response = client.get(f"/api/v1/character-studio/audio/alignment/{job_id}.wav")
+            assert response.status_code == 200
+            assert response.content == payload
+            assert response.headers["content-type"].startswith("audio/wav")
+            invalid = client.get("/api/v1/character-studio/audio/alignment/not-a-uuid.wav")
+            assert invalid.status_code == 400
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        engine.dispose()
