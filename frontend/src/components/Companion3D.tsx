@@ -321,8 +321,11 @@ export default function Companion3D() {
       applyGesture("idle");
     };
 
+    let speechFallbackCount = 0;
     const startBrowserSpeech = (detail: SpeakDetail) => {
       if (!detail.text || !("speechSynthesis" in window)) return;
+      speechFallbackCount += 1;
+      element.dataset.ttsFallbackCount = String(speechFallbackCount);
       const utterance = new SpeechSynthesisUtterance(detail.text);
       utterance.lang = detail.lang || "en-IN";
       utterance.onboundary = e => {
@@ -493,12 +496,14 @@ export default function Companion3D() {
       const requestId = ++latestModelRequest;
       const url = URL.createObjectURL(file);
       pendingModelUrls.set(requestId, url);
+      element.dataset.pendingModelCount = String(pendingModelUrls.size);
       element.dataset.modelRequestId = String(requestId);
       element.dataset.modelLoaded = "false";
       element.dataset.modelAnimations = "";
       new GLTFLoader().load(url, gltf => {
         URL.revokeObjectURL(url);
         pendingModelUrls.delete(requestId);
+        element.dataset.pendingModelCount = String(pendingModelUrls.size);
         const loadedModel = gltf.scene as THREE.Object3D;
         if (disposed || requestId !== latestModelRequest) { disposeObjectResources(loadedModel); return; }
         if (model) {
@@ -552,6 +557,7 @@ export default function Companion3D() {
       }, undefined, error => {
         URL.revokeObjectURL(url);
         pendingModelUrls.delete(requestId);
+        element.dataset.pendingModelCount = String(pendingModelUrls.size);
         if (requestId === latestModelRequest) {
           element.dataset.modelLoaded = "false";
           element.dataset.modelError = error instanceof Error ? error.message : String(error);
