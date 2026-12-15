@@ -251,29 +251,33 @@ def consume_shared_rate_limit(client_key: str, limit: int, window_seconds: int, 
     window_start = datetime.fromtimestamp(window_start_epoch, timezone.utc)
     bucket_key = hashlib.sha256(f"{client_key}:{window_start_epoch}".encode()).hexdigest()
     with SessionLocal() as db:
-        changed = db.execute(
+        # RETURNING captures this transaction's own atomic increment. A
+        # follow-up SELECT could observe a later concurrent increment and
+        # incorrectly deny requests that were within the configured budget.
+        count = db.execute(
             update(RateLimitBucket)
             .where(RateLimitBucket.bucket_key == bucket_key)
             .values(request_count=RateLimitBucket.request_count + 1)
-        ).rowcount
-        if changed:
-            count = db.scalar(select(RateLimitBucket.request_count).where(RateLimitBucket.bucket_key == bucket_key))
+            .returning(RateLimitBucket.request_count)
+        ).scalar_one_or_none()
+        if count is not None:
             db.commit()
-            return int(count or 0) <= limit
+            return int(count) <= limit
         db.add(RateLimitBucket(bucket_key=bucket_key, request_count=1, window_started_at=window_start))
         try:
             db.commit()
             return True
         except IntegrityError:
             # Another worker created the same bucket concurrently. Retry as an
-            # atomic increment rather than allowing both first requests through.
+            # atomic increment and return this transaction's own incremented
+            # value rather than a racy subsequent SELECT.
             db.rollback()
-            db.execute(
+            count = db.execute(
                 update(RateLimitBucket)
                 .where(RateLimitBucket.bucket_key == bucket_key)
                 .values(request_count=RateLimitBucket.request_count + 1)
-            )
-            count = db.scalar(select(RateLimitBucket.request_count).where(RateLimitBucket.bucket_key == bucket_key))
+                .returning(RateLimitBucket.request_count)
+            ).scalar_one_or_none()
             db.commit()
-            return int(count or 0) <= limit
+            return count is not None and int(count) <= limit
 
