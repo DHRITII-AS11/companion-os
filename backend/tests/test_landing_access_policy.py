@@ -49,7 +49,7 @@ def test_guest_trial_is_fail_closed_for_every_intelligence_surface():
     })
     limits = intelligence_limits(guest)
     assert limits.model_access is False
-    assert limits.requests_per_hour == 0
+    assert limits.requests_per_session == 0
     assert limits.input_tokens_per_request == 0
     assert limits.output_tokens_per_request == 0
     assert limits.memory_retention_days == 0
