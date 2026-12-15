@@ -20,14 +20,26 @@ Inspected `backend/app/db.py`. Request-scoped `PrincipalScopedSession` forces SE
 
 **Evidence limitation:** These SQLAlchemy hooks do not prove raw SQL/Core, bulk DML, background jobs, exports, SSE, retrieval or every direct engine/session call is tenant-safe. The required complete callsite inventory and cross-tenant negative tests are absent. Treat coverage as partial.
 
-### SEC-FIND-001 — Process-local limiter is not a distributed abuse control
+### SEC-FIND-001 — Distributed limiter assurance evidence incomplete (downgraded)
 
-The inspected `backend/app/security.py` defines `SlidingWindowRateLimiter` with an in-process deque and lock; its own docstring states that production multi-worker deployments need a shared store. This primitive cannot enforce a global quota across multiple worker processes. A separate shared rate-limit function is imported by the composition root, but this audit has not yet established every relevant endpoint's call path and whether the shared implementation is used consistently.
+The inspected `backend/app/main.py` request middleware selects `consume_shared_rate_limit(...)` when `settings.environment == "production"`; database errors fail closed with HTTP 503. The process-local `SlidingWindowRateLimiter` is selected only outside production (development/test). The shared implementation in `backend/app/security.py` uses a database-backed fixed-window counter with atomic SQL increment and handles the first-insert race through rollback plus retry.
 
-- Severity: **High if used as the production enforcement path; otherwise Medium defense-in-depth gap**.
-- Owner: WS-06 / platform owner; Chat 00 coordinates.
-- Required action: inventory all limiter callsites; prove all production-facing guest/auth/task admission paths use an atomic shared store; add multi-process/concurrent quota tests; remove or clearly constrain process-local limiter from production enforcement.
-- Status: **OPEN / impact scope unverified**. Do not claim an exploitable production bypass without confirming callsites.
+- Severity: **Low / assurance gap**, not a confirmed production distributed-rate-limit bypass.
+- Owner: Chat 00/platform; WS-06 owns guest-specific quota paths.
+- Remaining action: add/confirm concurrent multi-connection PostgreSQL tests for first-bucket creation and counter increments; verify guest-specific quota enforcement on the WS-06 path and record exact CI evidence.
+- Status: **PARTIALLY MITIGATED BY EXISTING IMPLEMENTATION; concurrency evidence still open**. The current code does not support claiming that production requests use the process-local limiter.
+
+
+
+### SEC-OBS-003 — Landing router principal boundary and task lifecycle
+
+Inspected the WS-03 router at `backend/app/landing/orchestration/router.py` on the integrated candidate branch. The session, conversation, task creation, task reads, cancellation and event streaming handlers shown in the router use `Depends(require_local_access)`; `_principal` rejects implicit legacy-local identity and requires a resolved user ID. Conversation/task lookups include owner predicates, task mutations use owner-bound conditional updates, and event streaming preauthorizes ownership before returning the stream. Task creation uses the database-backed shared rate limiter. Retrieval implementation filters `Resource.owner_id == actor_id` before loading/ranking document chunks and emits opaque source references.
+
+**Evidence limitation:** This is a source-level sample of the Landing router, not an exhaustive route inventory or dynamic negative-test result. The WS-03 suite contains explicit principal guard, cross-principal task read/event denial, retrieval owner-filter and model-citation allow-list tests, but the latest exact-head backend CI run for PR #44 failed. These tests are not counted as passing evidence until the suite passes.
+
+### SEC-OBS-004 — Production request limiter selects shared database counter
+
+Inspected the composition middleware in `backend/app/main.py` and `consume_shared_rate_limit` in `backend/app/security.py`. Production selects the database-backed shared counter; development/test selects the in-process limiter. On shared-counter exceptions, the middleware fails closed with 503. The current gap is concurrency regression evidence and verification of every guest-specific limiter call path, not proof of process-local production enforcement.
 
 ### SEC-FIND-002 — Composition candidate CI failure blocks integrated security validation
 
@@ -55,7 +67,7 @@ WS-07 PR #57 exact head `43e2e7a6fed8db13029980acd193bdec280a6638` has no exact-
 
 ## 3. Security audit coverage still required
 
-- [ ] Enumerate all FastAPI routes and map auth dependency, actor type, resource owner, access tier and deny behavior.
+- [ ] Complete exhaustive FastAPI route inventory and map auth dependency, actor type, resource owner, access tier and deny behavior; Landing router source inspection is only a partial map.
 - [ ] Inventory SQLAlchemy Core/raw SQL/direct engine use and verify tenant predicates.
 - [ ] Inventory background workers, startup recovery, scheduler, SSE/replay/cancel/export and retrieval paths with explicit actor context.
 - [ ] Inspect guest token issuance, resolution, expiry/revocation, quota atomicity and A0 allow/deny tests on WS-06 current head.
@@ -64,7 +76,7 @@ WS-07 PR #57 exact head `43e2e7a6fed8db13029980acd193bdec280a6638` has no exact-
 - [ ] Inspect voice transcript confirmation and provenance validation tests.
 - [ ] Inspect CI workflow permissions, dependency pinning, artifact provenance and deployment-secret exposure.
 - [ ] Run secret-canary tests across responses/logs/traces/frontend bundles/artifacts.
-- [ ] Run concurrency/multi-process quota tests and bounded request/context/retry tests.
+- [ ] Run concurrent PostgreSQL/multi-connection quota tests (shared fixed-window counter exists; regression evidence remains outstanding) and bounded request/context/retry tests.
 - [ ] Obtain WS-07 independent security/conformance/E2E evidence against a pinned candidate.
 - [ ] Fix/retest all Critical/High findings and document residual risk owners.
 
