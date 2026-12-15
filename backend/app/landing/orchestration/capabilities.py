@@ -209,7 +209,9 @@ class LandingCapabilityService:
         if (not isinstance(invocation.actor_id, str) or not invocation.actor_id
                 or not isinstance(invocation.task_id, str) or not invocation.task_id
                 or not isinstance(invocation.step_id, str) or not invocation.step_id
-                or isinstance(invocation.plan_revision, bool) or invocation.plan_revision < 1):
+                or isinstance(invocation.plan_revision, bool)
+                or not isinstance(invocation.plan_revision, int)
+                or invocation.plan_revision < 1):
             raise ValueError("Capability invocation identity is invalid")
         if not isinstance(invocation.capability_id, str) or not 1 <= len(invocation.capability_id) <= 100:
             raise ValueError("Capability identifier is invalid")
