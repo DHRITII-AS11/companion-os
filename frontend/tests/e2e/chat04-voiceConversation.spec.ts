@@ -105,6 +105,36 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     controller.stop();
   });
 
+  test("barge-in aborts an in-flight response before speech playback begins", async () => {
+    const recognition = new FakeRecognition();
+    let requestSignal: AbortSignal | undefined;
+    let resolveResponse: ((value: string) => void) | undefined;
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 1,
+      submitUserText: (_text, signal) => {
+        requestSignal = signal;
+        return new Promise<string>((resolve) => { resolveResponse = resolve; });
+      },
+      speak: () => ({ stop() {} }),
+    });
+    controller.start();
+    recognition.speechStart();
+    recognition.result("Tell me about streaming audio");
+    recognition.speechEnd();
+    await wait();
+    const pendingTurn = controller.confirmTranscript();
+    await wait();
+    expect(controller.currentState).toBe("understanding");
+    recognition.speechStart();
+    expect(requestSignal?.aborted).toBe(true);
+    expect(controller.currentState).toBe("transcribing");
+    resolveResponse?.("This late response must be ignored.");
+    expect(await pendingTurn).toBe(false);
+    controller.stop();
+  });
+
   test("pause and disconnect stop capture/output and can resume safely", () => {
     const recognition = new FakeRecognition();
     const controller = new VoiceConversationController({
