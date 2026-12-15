@@ -9,7 +9,7 @@ test("real browser bearer login, logout and revoked-token rejection", async ({ p
     headers: { Authorization: `Bearer ${MASTER_TOKEN}` },
     data: { handle, display_name: "Browser Acceptance Learner" },
   });
-  expect(provisioned.status()).toBe(201);
+  expect(provisioned.status(), await provisioned.text()).toBe(201);
   const initialToken = (await provisioned.json()).access_token;
 
   await page.goto("/");
