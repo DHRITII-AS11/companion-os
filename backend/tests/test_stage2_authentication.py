@@ -160,6 +160,7 @@ def test_every_api_route_has_an_explicit_authentication_boundary():
         ("/api/v1/auth/principals", "GET"),  # master-only account administration
         ("/api/v1/auth/principals/{handle}/status", "PATCH"),  # master-only account lifecycle control
         ("/api/v1/security/admin-audit", "GET"),  # master-only cross-principal audit view
+        ("/api/v1/security/operations", "GET"),  # master-only operational control-plane snapshot
         ("/api/v1/academy/courses/catalog/seed", "POST"),  # master-only shared catalogue maintenance
         ("/api/v1/auth/tokens/rotate", "POST"),  # reissues a principal token using the master credential
         ("/api/v1/integrations/github/callback", "GET"),  # one-time signed OAuth state
