@@ -65,7 +65,7 @@ export default function Companion3D() {
     element.dataset.reducedMotion = String(reduceMotion);
     const onMotionPreferenceChange = (event: MediaQueryListEvent) => {
       reduceMotion = event.matches; element.dataset.reducedMotion = String(reduceMotion);
-      if (reduceMotion) { animationActions.forEach(action => action.stop()); element.dataset.activeAnimation = "idle"; }
+      if (reduceMotion) { animationActions.forEach(action => action.stop()); lastGestureAction = animationActions.get("idle") ?? null; element.dataset.lastAnimation = "idle"; element.dataset.activeAnimation = "idle"; }
     };
     motionPreference.addEventListener("change", onMotionPreferenceChange);
     let frame = 0, model: THREE.Object3D | null = null, mixer: THREE.AnimationMixer | null = null, raf = 0, mouthTarget = 0, speakingUntil = 0;
@@ -75,6 +75,7 @@ export default function Companion3D() {
     const dispatchSpeechCue = (cue: SpeechCue) => window.dispatchEvent(new CustomEvent("companion-speech-cue", { detail: cue }));
     const morphMeshes: THREE.Mesh[] = [];
     const animationActions = new Map<string, THREE.AnimationAction>();
+    let lastGestureAction: THREE.AnimationAction | null = null;
     let blinkUntil = 0, nextBlinkAt = performance.now() + 1800;
     const setViseme = (viseme: string) => {
       const openness: Record<string, number> = { aa: .95, ee: .32, oh: .7, fv: .18, mbp: .04, rest: .08 };
@@ -106,7 +107,10 @@ export default function Companion3D() {
       const normalizedGesture = gesture.toLowerCase();
       const action = animationActions.get(normalizedGesture);
       if (!action) return;
-      if (reduceMotion && normalizedGesture !== "idle") { animationActions.forEach(item => item.stop()); element.dataset.activeAnimation = "idle"; return; }
+      if (reduceMotion && normalizedGesture !== "idle") { animationActions.forEach(item => item.stop()); lastGestureAction = animationActions.get("idle") ?? null; element.dataset.lastAnimation = "idle"; element.dataset.activeAnimation = "idle"; return; }
+      lastGestureAction = action;
+      element.dataset.lastAnimation = normalizedGesture;
+      element.dataset.lastAnimationTime = String(action.time);
       element.dataset.activeAnimation = normalizedGesture;
       animationActions.forEach(item => item.fadeOut(.12));
       if (normalizedGesture === "idle") { action.reset().fadeIn(.12).play(); return; }
@@ -224,6 +228,7 @@ export default function Companion3D() {
       if (!reduceMotion) mixer?.update(delta);
       const activeAction = element.dataset.activeAnimation ? animationActions.get(element.dataset.activeAnimation) : undefined;
       element.dataset.animationTime = String(activeAction?.time ?? 0);
+      element.dataset.lastAnimationTime = String(lastGestureAction?.time ?? 0);
       if (!reduceMotion && now >= nextBlinkAt) { blinkUntil = now + 120; nextBlinkAt = now + 2200 + Math.random() * 2600; }
       const blinkAmount = !reduceMotion && now < blinkUntil ? 1 : 0;
       if (!reduceMotion) proceduralEyes.forEach(eye => { eye.scale.y = THREE.MathUtils.damp(eye.scale.y, blinkAmount ? .12 : 1, 35, 1 / 60); });
