@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   createCharacterSpeechOutput,
   type SpeechOutputRuntime,
+  splitSpeechIntoChunks,
 } from "../../src/chat04/speechOutput";
 
 const metadata = {
@@ -172,6 +173,48 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
     await wait();
     expect(fixture.calls.synthesize).toBe(0);
     expect(errors).toHaveLength(2);
+  });
+
+  test("splits long replies into bounded segments and plays them incrementally", async () => {
+    const fixture = runtime();
+    const source = Array.from({ length: 95 }, (_, index) => `sentence${index} with useful context.`).join(" ");
+    const expected = splitSpeechIntoChunks(source);
+    const metadataEvents: Array<{ index?: number; offset?: number }> = [];
+    const events: string[] = [];
+    const session = createCharacterSpeechOutput(7, fixture.runtime).speak(source, "en-IN", {
+      onMetadata: (value) => metadataEvents.push({ index: value.segment_index, offset: value.segment_start_ms }),
+      onEnd: () => events.push("end"),
+    });
+    await wait();
+    expect(expected.length).toBeGreaterThan(1);
+    expect(fixture.calls.synthesize).toBe(1);
+    expect(fixture.calls.fetch).toBe(1);
+    for (let index = 0; index < expected.length; index += 1) {
+      fixture.audio.end();
+      await wait();
+      if (index < expected.length - 1) {
+        expect(fixture.calls.synthesize).toBe(index + 2);
+        expect(events).toEqual([]);
+      }
+    }
+    expect(fixture.calls.synthesize).toBe(expected.length);
+    expect(metadataEvents.map((item) => item.index)).toEqual(expected.map((_item, index) => index));
+    expect(metadataEvents[0].offset).toBe(0);
+    expect(events).toEqual(["end"]);
+    session.stop();
+  });
+
+  test("stopping a streamed utterance prevents later chunks from being synthesized", async () => {
+    const fixture = runtime();
+    const source = "This is a deliberately long response. ".repeat(20);
+    const session = createCharacterSpeechOutput(7, fixture.runtime).speak(source, "en-IN");
+    await wait();
+    expect(fixture.calls.synthesize).toBe(1);
+    session.stop();
+    fixture.audio.end();
+    await wait();
+    expect(fixture.calls.synthesize).toBe(1);
+    expect(fixture.calls.signal?.aborted).toBe(true);
   });
 
 });

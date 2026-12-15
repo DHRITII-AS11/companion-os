@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { VoiceConversationController, type SpeechOutputCallbacks } from "../../src/chat04/voiceConversation";
+import type { VoiceActivityCallbacks } from "../../src/chat04/sileroVad";
 
 class FakeRecognition {
   lang = "";
@@ -38,6 +39,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     let outputCallbacks: SpeechOutputCallbacks | undefined;
     const controller = new VoiceConversationController({
       locale: "en-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       speechEndDebounceMs: 1,
       submitUserText: async (text) => { submitted.push(text); return "Here is the answer."; },
@@ -83,6 +85,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     let outputCallbacks: SpeechOutputCallbacks | undefined;
     const controller = new VoiceConversationController({
       locale: "hi-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       speechEndDebounceMs: 1,
       submitUserText: async (_text, requestSignal) => {
@@ -119,6 +122,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     let resolveResponse: ((value: string) => void) | undefined;
     const controller = new VoiceConversationController({
       locale: "en-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       speechEndDebounceMs: 1,
       submitUserText: (_text, signal) => {
@@ -147,6 +151,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     const recognition = new FakeRecognition();
     const controller = new VoiceConversationController({
       locale: "en-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       submitUserText: async () => "",
       speak: () => ({ stop() {} }),
@@ -169,6 +174,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     const recognition = new FakeRecognition();
     const controller = new VoiceConversationController({
       locale: "en-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       speechEndDebounceMs: 1,
       submitUserText: async () => "",
@@ -194,6 +200,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     let submissions = 0;
     const controller = new VoiceConversationController({
       locale: "en-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       speechEndDebounceMs: 1,
       submitUserText: async () => { submissions += 1; return ""; },
@@ -215,6 +222,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     const errors: string[] = [];
     const controller = new VoiceConversationController({
       locale: "en-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       maxRecognitionRetries: 2,
       recognitionRetryBaseMs: 1,
@@ -238,6 +246,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     const errors: string[] = [];
     const controller = new VoiceConversationController({
       locale: "en-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       submitUserText: async () => "",
       speak: () => null,
@@ -256,6 +265,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     const submitted: string[] = [];
     const controller = new VoiceConversationController({
       locale: "hi-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       speechEndDebounceMs: 1,
       submitUserText: async (text) => { submitted.push(text); return ""; },
@@ -276,6 +286,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     let staleStopCalls = 0;
     const controller = new VoiceConversationController({
       locale: "en-IN",
+      enableNeuralVAD: false,
       recognitionTarget: recognitionTarget(recognition),
       speechEndDebounceMs: 1,
       submitUserText: async () => "Instant response",
@@ -294,6 +305,46 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     controller.pause();
     expect(staleStopCalls).toBe(0);
     controller.stop();
+  });
+
+  test("runs neural VAD alongside TTS, uses it for barge-in and releases it on stop", async () => {
+    const recognition = new FakeRecognition();
+    let vadCallbacks: VoiceActivityCallbacks | undefined;
+    let vadStops = 0;
+    let outputStops = 0;
+    let outputCallbacks: SpeechOutputCallbacks | undefined;
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      enableNeuralVAD: true,
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 1,
+      voiceActivityFactory: async (callbacks) => {
+        vadCallbacks = callbacks;
+        return { stop() { vadStops += 1; }, get active() { return vadStops === 0; } };
+      },
+      submitUserText: async () => "A full-duplex answer.",
+      speak: (_text, _locale, callbacks) => {
+        outputCallbacks = callbacks;
+        return { stop() { outputStops += 1; } };
+      },
+    });
+
+    controller.start();
+    await wait();
+    expect(vadCallbacks).toBeDefined();
+    recognition.speechStart();
+    recognition.result("Interrupt the assistant");
+    recognition.speechEnd();
+    await wait();
+    await controller.confirmTranscript();
+    outputCallbacks?.onStart?.();
+    expect(controller.currentState).toBe("speaking");
+
+    vadCallbacks?.onSpeechStart?.();
+    expect(outputStops).toBe(1);
+    expect(controller.currentState).toBe("transcribing");
+    controller.stop();
+    expect(vadStops).toBe(2);
   });
 
 });
