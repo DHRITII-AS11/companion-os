@@ -252,6 +252,7 @@ export default function Companion3D() {
     };
 
     const applyExpression = (emotion: string) => {
+      element.dataset.activeExpression = emotion;
       const names: Record<string, string[]> = {
         neutral: [], happy: ["smile", "happy"], excited: ["smile", "excited"], confident: ["smile", "happy"],
         sad: ["sad"], concerned: ["sad"], angry: ["angry"], surprised: ["surprised"], curious: ["surprised"],
