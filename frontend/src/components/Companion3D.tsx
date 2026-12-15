@@ -186,7 +186,7 @@ export default function Companion3D() {
         const idleClip = gltf.animations.find(clip => /idle/i.test(clip.name)) || gltf.animations[0];
         if (idleClip) mixer.clipAction(idleClip).reset().play();
         URL.revokeObjectURL(url);
-      }, undefined, () => URL.revokeObjectURL(url));
+      }, undefined, error => { element.dataset.modelLoaded = "false"; element.dataset.modelError = error instanceof Error ? error.message : String(error); URL.revokeObjectURL(url); });
     };
     const animate = () => {
       frame += .012; const now = performance.now();
