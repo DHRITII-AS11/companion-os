@@ -15,11 +15,10 @@
 | 4 | Workstream assignment and execution plans | ACCEPTED | `docs/landing-phase4-workstream-plans` / #46 | Seven charters, ownership boundaries, PR/branch mapping and integration decisions recorded. Owner approvals/reviews deferred to final pass. |
 | 5 | Dependency/critical-path management | ACCEPTED | `docs/landing-phase4-workstream-plans` / #46 | Exact current PR heads/bases, ancestry, changed-file overlaps, stale/diverged branches, blockers and implementation order recorded in `PHASE_5_DEPENDENCY_AND_CRITICAL_PATH_PLAN.md`. |
 | 6 | Integration governance | BLOCKED | `docs/landing-phase6-integration-governance` / #56 | Producer failure diagnosed and assigned; WS-01/03/04/05/06/07 runtime gates and exact-SHA integrated candidate remain open. |
-| 7 | Security and AI governance | IN PROGRESS | `docs/landing-phase7-security-ai-governance` / pending | Threat model, security control matrix, AI safety boundaries, evidence owners and exit criteria established. Phase 6 remains BLOCKED as an explicit carry-forward dependency; Phase 7 progression is by user direction, not Phase 6 acceptance. |
-| 7 | Security and AI governance | NOT STARTED | — | Follows Phase 6. |
-| 8 | QA and acceptance | NOT STARTED | — | Follows Phase 7. |
-| 9 | Release/deployment governance | NOT STARTED | — | Follows Phase 8. |
-| 10 | Documentation/project memory | NOT STARTED | — | Final consolidation after release governance. |
+| 7 | Security and AI governance | IN PROGRESS | `docs/landing-phase7-security-ai-governance` / #71; implementation #88; concurrency fix #89 | Threat model, security controls, regression tooling and secret scanning implemented in Chat 00; guest, raw SQL/Core, prompt/retrieval and producer-owned evidence remain open. Phase 6 remains BLOCKED. |
+| 8 | QA and acceptance | IN PROGRESS | `feat/chat00-phases7-10-implementation` / #88 | QA strategy, 12 acceptance journeys, evidence template and automated governance CI implemented; integrated producer/device/performance evidence remains open. |
+| 9 | Release/deployment governance | IN PROGRESS | `feat/chat00-phases7-10-implementation` / #88 | Exact-SHA and production configuration preflight implemented; protected deployment, restore/rollback and production smoke evidence remain open. |
+| 10 | Documentation/project memory | IN PROGRESS | `feat/chat00-phases7-10-implementation` / #88 | Documentation index, status policy, ADR/workstream templates and integrity gate implemented; live workstream backfill and historical reconciliation remain open. |
 
 ## Workstream register
 
