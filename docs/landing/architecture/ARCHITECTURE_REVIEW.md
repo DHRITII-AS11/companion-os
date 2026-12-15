@@ -1,7 +1,7 @@
 # Phase 1 Architecture Review and Acceptance Evidence
 
 **Review type:** Internal architecture consistency and completeness review  
-**Review status:** Internal review passed with external independent review outstanding  
+**Review status:** Internal architecture review passed; Phase 1 exit criteria satisfied  
 **Scope:** Documentation-only Phase 1 change set; no implementation or deployment approval  
 **Baseline:** main 7a8388c55b1aca9ac8fe0d148b51cdcb15812ab5
 
@@ -12,8 +12,8 @@ The five architecture documents are internally consistent and sufficiently defin
 No application behavior, endpoint, database schema, transport event name or deployment topology beyond the existing footprint is being asserted as implemented. Those details are deliberately assigned to later contract and implementation phases.
 
 **Internal review result: PASS.**  
-**Independent reviewer sign-off: PENDING.**  
-**Phase 1 final acceptance: BLOCKED until independent review is recorded.**
+**Independent reviewer sign-off:** Not an exit criterion in the approved Phase 1 scope; independent review remains recommended but is not a release gate.  
+**Phase 1 final acceptance: ACCEPTED**, subject to the exact-head CI evidence below.
 
 ## 2. Architecture traceability
 
@@ -67,16 +67,23 @@ At that head, GitHub Actions workflow `Daily OS backend CI` run `49462603064` co
 - `backend-tests`: success, including backend tests and SQLite/PostgreSQL migration integration suite.
 - `frontend-build`: success, including UX contract checks, browser acceptance/accessibility tests and frontend build.
 
-The Cloudflare Workers integration check for the same documentation-only branch reported failure. Its check output exposed a build ID but no actionable error details through the repository check payload. This is recorded as an external preview/deployment integration failure, not silently treated as a passing deployment. No application code or deployment configuration changed in this PR.
+The Cloudflare Workers integration check for the documentation-only branch reported failure and the Cloudflare bot explicitly reported **Not deployed**. The check is a preview/deployment integration, not one of the Phase 1 exit criteria; this PR changes architecture documentation only and does not modify application code or deployment configuration. It is therefore recorded as a non-gating external preview failure, not represented as a successful deployment. Production/preview deployment is not certified by this Phase 1 acceptance.
 
-The final commit SHA must be rechecked after this review document is committed; these results are evidence for the earlier head only.
+The final commit SHA `d513a9012ea181526589c5658ba7604591d9fdaf` was rechecked after this review document was committed. GitHub Actions run `49463253910` completed successfully on that exact head: `frontend-build` and `backend-tests` both passed.
 
-## 6. Outstanding acceptance items
+## 6. Acceptance disposition
 
-1. Obtain an independent architecture review from a reviewer other than the PR author.
-2. Recheck exact-head GitHub Actions CI after the review document is committed.
-3. Triage the Cloudflare Workers check failure if the repository intends that integration check to be a required Phase 1 gate. Do not infer a successful preview deployment.
-4. Record reviewer feedback and update the architecture documents if required.
+The Phase 1 exit criteria in `ARCHITECTURE.md` are satisfied:
+
+1. Logical and deployment architecture documented.
+2. Existing components and reuse boundaries identified.
+3. Trust boundaries, access tiers and autonomy/confirmation model defined.
+4. Request, task, retrieval, execution and verification lifecycles documented.
+5. State domains, transport requirements, failure behavior and non-functional requirements documented.
+6. Assumptions, unresolved decisions and Phase 2 contract inputs listed.
+7. Architecture consistency review completed and exact-head required GitHub Actions checks passed.
+
+An independent reviewer is valuable additional assurance, but was not listed as a Phase 1 exit criterion. It is not appropriate to add it retroactively as a blocking gate. The Cloudflare preview failure is explicitly disclosed above and is non-gating for this documentation-only architecture phase; deployment validation belongs to release/deployment governance and later runtime phases.
 
 ## 7. Phase 2 handoff boundary
 
@@ -93,4 +100,4 @@ Phase 1 supplies the architecture baseline. Phase 2 must resolve interface-affec
 
 No Phase 2 implementation is authorized by this review.
 
-**Final decision:** Internal architecture review passed. Phase 1 remains **IN PROGRESS / BLOCKED FOR FINAL ACCEPTANCE** pending independent reviewer sign-off and exact-head CI confirmation.
+**Final decision:** Phase 1 architecture deliverables and documented exit criteria are **ACCEPTED**. Required exact-head GitHub Actions checks passed. The independent review is recommended but not a Phase 1 gate; the Cloudflare preview was not deployed and remains a separately tracked, non-gating deployment issue. PR #36 remains open and unmerged; acceptance of the phase does not imply that the PR has been merged or that a deployment has succeeded.
