@@ -97,6 +97,66 @@ These are tracked integration dependencies, not silently waived.
 6. Preserve a link between defect, fix commit, verification run and candidate manifest.
 7. Security/privacy/authorization defects block integration regardless of UI completeness.
 
+
+## 10. Live integration audit — 2026-12-15
+
+### 10.1 Current PR metadata and exact-head CI evidence
+
+The following PR heads, bases and changed-file lists were freshly fetched during the Phase 6 completion attempt. SHA values are exact fetched heads; CI status is for the listed exact head and the `pull_request` event.
+
+| PR | Workstream | Exact head SHA | Base ref | PR mergeability | Exact-head CI |
+|---|---|---|---|---|---|
+| #37 | WS-01 renderer | `43389d7712d6e6d07060bd12caad2aef5f003251` | `docs/landing-phase2-contracts` | mergeable=true | Run 49485172881 — FAILURE |
+| #38 | WS-02 design system | `26a40226e9f77d83af520871d406b8fc769069b0` | `main` | mergeable=true | Run 49464839130 — SUCCESS |
+| #40 | WS-02 shell | `42b2e1f80dcdaca8f4a3fb68aee272d06ab06f8d` | `feat/landing-phase1-design-system` | mergeable=true | Run 49466392488 — SUCCESS |
+| #42 | WS-02 hero | `93134a01555e946bfc4452f6fb58b264eb573670` | `feat/landing-phase2-architecture` | mergeable=true | Run 49479879506 — SUCCESS |
+| #44 | WS-03 intelligence | `28fe57e6b898a716b2f09a6eeb382df7de217fc5` | `docs/landing-phase2-contracts` | mergeable=false | Run 49490350651 — PENDING |
+| #47 | WS-04 voice | `b1f20efff94a3363620ea130046bbfdc2ab390e0` | `main` | mergeable=true | Run 49490317704 — IN PROGRESS |
+| #48 | WS-02 acknowledgement | `6b5c703eb0fd0574cb44b4e08391136e1585cd28` | `docs/landing-phase4-workstream-plans` (older base SHA `ec79aa2...`) | mergeable=false | No successful current integration evidence established |
+| #49 | WS-01 editable model | `35ea2e13c741b3350c017e7902895309b67b7913` | `feat/ws01-phase1-3d-technology-architecture` | mergeable=true | Run 49489108852 — FAILURE |
+| #50 | WS-06 identity audit | `3b23438b09097c73339d324e644db94d2661dd23` | `main` | mergeable=true | No current runtime integration evidence; documentation only |
+| #51 | WS-07 QA architecture | `f64807288fa0da6ae661a1ffb467aa0d1c7cf40b` | `docs/landing-phase4-workstream-plans` (older base SHA `ec79aa2...`) | mergeable=false | No successful current integration evidence established |
+| #52 | WS-06 identity architecture | `993ae5cb1492b42a36daf221824c590dc6170297` | `docs/chat06-phase0-identity-audit` | mergeable=true | Documentation only; no guest runtime acceptance |
+| #56 | Chat 00 integration governance | `e44d7796d7a802d43d27f63cca58faf456a61fc5` | `docs/landing-phase4-workstream-plans` | mergeable=true | Run 49489629904 — SUCCESS |
+
+CI conclusion is not equivalent to acceptance. A green run on #38/#40/#42 does not make the stacked landing experience integrated with WS-01/03/04/06. #56's green run verifies the governance documentation branch only.
+
+### 10.2 Changed-file/ownership observations
+
+- #37 touches `frontend/src/components/Companion3D.tsx`, Character Studio, Blender tooling, Playwright configuration and `.github/workflows/daily-os-ci.yml`. It is a protected shared-renderer/workflow surface and its exact-head CI is failing.
+- #49 also touches `frontend/src/components/Companion3D.tsx`, Blender tooling, GLB tests and the CI workflow. It is stacked on #37 and its exact-head CI is failing; it must not be integrated independently.
+- #38/#40/#42 share `frontend/src/styles.css`; #40 and #42 also form a strict route/hero stack. Their existing green runs do not validate the full cross-workstream candidate.
+- #44 now includes orchestration capability and task-recovery modules/tests in addition to the gateway. It remains mergeable=false and exact-head CI is pending. This is not evidence of successful integration with trusted WS-06 actor context or central route registration.
+- #47 now includes a voice conversation adapter in addition to speech recognition. Its exact-head CI is still running; transcript UI integration and physical device evidence are not established by that status.
+- #48 and #51 remain based on an older Phase 4 base and report mergeable=false. No automatic retarget/rebase was performed.
+- #50/#52 remain identity audit/architecture documentation; no guest-session runtime is evidenced.
+- #51 remains QA architecture/fixture documentation; no integrated runtime E2E pass is evidenced.
+- #56 changes only this Phase 6 plan and project status; its exact-head CI run succeeded.
+
+### 10.3 Integration candidate decision
+
+**No integrated runtime candidate is declared.** No branch combining the producer workstreams was created. This is deliberate: the renderer stack has failing exact-head CI, WS-03 is not yet mergeable and its run is pending, WS-04 CI is still running, WS-06 guest runtime is absent from the audited PRs, WS-05 implementation is not present in the current PR inventory, and WS-07 has no integrated E2E pass.
+
+Creating a candidate branch by force-combining these changes would conceal known failing or unverified producer states and risk crossing protected ownership boundaries. It would not satisfy the Phase 6 exit criteria.
+
+### 10.4 Phase 6 gate disposition
+
+- [x] Refresh exact PR heads, bases, mergeability and changed-file sets.
+- [x] Record exact-head CI state for available producer heads and governance branch.
+- [x] Identify failing, pending and in-progress producer checks.
+- [x] Identify stale-base and non-mergeable branches.
+- [x] Record changed-file overlaps and ownership implications.
+- [x] Record a no-candidate decision with explicit blocking evidence.
+- [ ] Reconcile stale/diverged PR bases without unapproved retargeting.
+- [ ] Resolve WS-01 exact-head CI failures and complete renderer/model stack validation.
+- [ ] Complete WS-03 exact-head CI and trusted actor/router integration.
+- [ ] Complete WS-04 exact-head CI and integrated voice/UI handshake.
+- [ ] Implement WS-06 guest runtime and WS-05 capability projection through their owners.
+- [ ] Run WS-07 cross-workstream conformance and E2E on an exact integrated candidate SHA.
+- [ ] Chat 00 Phase 6 acceptance.
+
+**Phase 6 disposition: BLOCKED — governance and live integration audit are complete, but runtime integration exit gates are not met.** No approvals were requested, no PRs were merged, and no branch was retargeted or rebased. Resume integration in dependency order when producer fixes and verification evidence are available.
+
 ## 9. Phase 6 execution checklist
 
 - [x] Phase 6 branch created from the accepted Phase 5 documentation head.
