@@ -13,7 +13,7 @@ export type Chat03IntentClassification = {
 export const INTENT_DISCOVERY_MIN_CONFIDENCE = 0.6;
 
 function normalizeIntent(value: string): string {
-  return value.trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+  return value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 }
 
 /**
