@@ -75,6 +75,7 @@ export class VoiceConversationController {
   private readonly callbacks: VoiceConversationCallbacks;
   private recognition: SpeechRecognitionSession | null = null;
   private voiceActivity: VoiceActivitySession | null = null;
+  private voiceActivityPending = false;
   private voiceActivityGeneration = 0;
   private output: SpeechOutputSession | null = null;
   private request: AbortController | null = null;
@@ -299,8 +300,9 @@ export class VoiceConversationController {
   }
 
   private startNeuralVAD(): void {
-    if (this.options.enableNeuralVAD === false || !this.running || this.disposed || this.voiceActivity) return;
+    if (this.options.enableNeuralVAD === false || !this.running || this.disposed || this.voiceActivity || this.voiceActivityPending) return;
     const generation = ++this.voiceActivityGeneration;
+    this.voiceActivityPending = true;
     const factory = this.options.voiceActivityFactory ?? startSileroVoiceActivityDetection;
     void factory({
       onSpeechStart: () => {
@@ -323,9 +325,11 @@ export class VoiceConversationController {
         session.stop();
         return;
       }
+      this.voiceActivityPending = false;
       this.voiceActivity = session;
     }).catch((error: unknown) => {
       if (generation !== this.voiceActivityGeneration || this.disposed) return;
+      this.voiceActivityPending = false;
       this.callbacks.onVoiceActivityError?.(
         error instanceof Error ? error : new Error("Neural voice activity detection failed to initialize."),
       );
@@ -336,6 +340,7 @@ export class VoiceConversationController {
 
   private stopNeuralVAD(): void {
     this.voiceActivityGeneration += 1;
+    this.voiceActivityPending = false;
     try { this.voiceActivity?.stop(); } catch { /* Release controller state even on device errors. */ }
     this.voiceActivity = null;
   }
