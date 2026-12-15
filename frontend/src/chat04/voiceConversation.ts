@@ -1,0 +1,338 @@
+import {
+  startSpeechRecognition,
+  type SpeechLocale,
+  type SpeechRecognitionFailure,
+  type SpeechRecognitionSession,
+  type SpeechTranscript,
+} from "./speechRecognition";
+
+export type VoiceConversationState =
+  | "idle"
+  | "listening"
+  | "transcribing"
+  | "awaiting_confirmation"
+  | "understanding"
+  | "speaking"
+  | "interrupted"
+  | "paused"
+  | "disconnected"
+  | "completed"
+  | "failed";
+
+export type SpeechOutputSession = { stop(): void };
+export type SpeechOutputCallbacks = {
+  onStart?: () => void;
+  onEnd?: () => void;
+  onError?: (error: unknown) => void;
+};
+
+export type VoiceConversationCallbacks = {
+  onStateChange?: (state: VoiceConversationState) => void;
+  onTranscript?: (transcript: SpeechTranscript) => void;
+  onTranscriptReady?: (text: string) => void;
+  onAssistantText?: (text: string) => void;
+  onInterrupted?: () => void;
+  onError?: (error: SpeechRecognitionFailure | "response-failed" | "speech-output-failed") => void;
+};
+
+export type VoiceConversationOptions = {
+  locale: SpeechLocale;
+  /** Existing Chat 03/task-admission adapter. This controller never creates a task API. */
+  submitUserText: (text: string, signal: AbortSignal) => Promise<string>;
+  /** Existing speech-output adapter, e.g. the Companion playback bridge. */
+  speak: (text: string, locale: SpeechLocale, callbacks: SpeechOutputCallbacks) => SpeechOutputSession | null;
+  callbacks?: VoiceConversationCallbacks;
+  recognitionTarget?: Window;
+  speechEndDebounceMs?: number;
+};
+
+/**
+ * Coordinates one foreground voice conversation over existing speech and
+ * response adapters. It deliberately owns no UI, auth, task state, API route,
+ * model client, audio store or avatar renderer.
+ *
+ * Browser speechstart/speechend events provide best-effort activity signals;
+ * availability and echo-cancellation behavior vary by browser/device. This is
+ * not a promise of hardware-independent neural VAD or true acoustic full duplex.
+ */
+export class VoiceConversationController {
+  private readonly options: VoiceConversationOptions;
+  private readonly callbacks: VoiceConversationCallbacks;
+  private recognition: SpeechRecognitionSession | null = null;
+  private output: SpeechOutputSession | null = null;
+  private request: AbortController | null = null;
+  private state: VoiceConversationState = "idle";
+  private running = false;
+  private disposed = false;
+  private turn = 0;
+  private finalText = "";
+  private consumedFinalChars = 0;
+  private interimText = "";
+  private pendingTranscript = "";
+  private speechEndTimer: ReturnType<typeof setTimeout> | null = null;
+  private restartTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(options: VoiceConversationOptions) {
+    this.options = options;
+    this.callbacks = options.callbacks ?? {};
+  }
+
+  get currentState(): VoiceConversationState {
+    return this.state;
+  }
+
+  get transcript(): SpeechTranscript {
+    return {
+      finalText: this.finalText,
+      interimText: this.interimText,
+      locale: this.options.locale,
+    };
+  }
+
+  get pendingText(): string {
+    return this.pendingTranscript;
+  }
+
+  start(): boolean {
+    if (this.disposed || this.running) return false;
+    this.running = true;
+    this.setState("listening");
+    return this.startRecognition();
+  }
+
+  pause(): void {
+    if (this.disposed || !this.running) return;
+    this.running = false;
+    this.clearTimers();
+    this.cancelTurn();
+    this.recognition?.abort();
+    this.recognition = null;
+    this.stopOutput();
+    this.setState("paused");
+  }
+
+  resume(): boolean {
+    if (this.disposed || this.running) return false;
+    this.running = true;
+    this.setState("listening");
+    return this.startRecognition();
+  }
+
+  disconnect(): void {
+    if (this.disposed) return;
+    this.running = false;
+    this.clearTimers();
+    this.cancelTurn();
+    this.recognition?.abort();
+    this.recognition = null;
+    this.stopOutput();
+    this.setState("disconnected");
+  }
+
+  reconnect(): boolean {
+    if (this.disposed || this.running) return false;
+    this.running = true;
+    this.setState("listening");
+    return this.startRecognition();
+  }
+
+  stop(): void {
+    if (this.disposed) return;
+    this.running = false;
+    this.clearTimers();
+    this.cancelTurn();
+    this.recognition?.stop();
+    this.recognition = null;
+    this.stopOutput();
+    this.pendingTranscript = "";
+    this.setState("completed");
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.stop();
+    this.disposed = true;
+  }
+
+  cancelPendingTranscript(): void {
+    if (!this.pendingTranscript) return;
+    this.pendingTranscript = "";
+    this.setState(this.running ? "listening" : "paused");
+  }
+
+  async confirmTranscript(editedText?: string): Promise<boolean> {
+    if (this.disposed || !this.running || !this.pendingTranscript) return false;
+    const text = (editedText ?? this.pendingTranscript).trim();
+    if (!text) return false;
+
+    this.pendingTranscript = "";
+    this.consumedFinalChars = this.finalText.length;
+    const turn = ++this.turn;
+    this.request?.abort();
+    const request = new AbortController();
+    this.request = request;
+    this.setState("understanding");
+
+    try {
+      const responseText = (await this.options.submitUserText(text, request.signal)).trim();
+      if (request.signal.aborted || turn !== this.turn || this.disposed) return false;
+      this.request = null;
+      if (!responseText) {
+        this.setState("listening");
+        return true;
+      }
+
+      this.callbacks.onAssistantText?.(responseText);
+      if (!this.recognition?.active) this.startRecognition();
+      this.startOutput(responseText, turn);
+      return true;
+    } catch {
+      if (request.signal.aborted || turn !== this.turn || this.disposed) return false;
+      this.request = null;
+      this.callbacks.onError?.("response-failed");
+      this.setState("failed");
+      return false;
+    }
+  }
+
+  private startRecognition(): boolean {
+    if (!this.running || this.disposed || this.recognition?.active) return true;
+    const session = startSpeechRecognition(
+      this.options.locale,
+      {
+        onStart: () => {
+          if (this.state === "idle" || this.state === "paused" || this.state === "disconnected") {
+            this.setState("listening");
+          }
+        },
+        onSpeechStart: () => this.handleSpeechStart(),
+        onSpeechEnd: () => this.scheduleSpeechEnd(),
+        onTranscript: (transcript) => {
+          this.finalText = transcript.finalText;
+          this.interimText = transcript.interimText;
+          this.callbacks.onTranscript?.(transcript);
+          if (this.state === "listening") this.setState("transcribing");
+        },
+        onError: (error) => this.handleRecognitionError(error),
+        onEnd: (result) => {
+          this.finalText = result.transcript.finalText;
+          this.interimText = result.transcript.interimText;
+          this.recognition = null;
+          if (result.error && (result.error === "not-allowed" || result.error === "service-not-allowed" || result.error === "audio-capture" || result.error === "unsupported")) {
+            this.running = false;
+            this.callbacks.onError?.(result.error);
+            this.setState("failed");
+            return;
+          }
+          if (this.running && !this.disposed) this.scheduleRecognitionRestart();
+        },
+      },
+      this.options.recognitionTarget,
+      { continuous: true },
+    );
+    if (!session) {
+      this.running = false;
+      this.setState("failed");
+      return false;
+    }
+    this.recognition = session;
+    return true;
+  }
+
+  private handleSpeechStart(): void {
+    if (!this.running || this.disposed) return;
+    if (this.state === "speaking" || this.state === "understanding") {
+      this.cancelTurn();
+      this.stopOutput();
+      this.callbacks.onInterrupted?.();
+      this.setState("interrupted");
+    }
+    if (this.state !== "awaiting_confirmation") this.setState("transcribing");
+  }
+
+  private scheduleSpeechEnd(): void {
+    if (!this.running || this.disposed) return;
+    if (this.speechEndTimer) clearTimeout(this.speechEndTimer);
+    this.speechEndTimer = setTimeout(() => {
+      this.speechEndTimer = null;
+      const delta = this.finalText.slice(this.consumedFinalChars).trim();
+      if (delta) {
+        this.pendingTranscript = delta;
+        this.callbacks.onTranscriptReady?.(delta);
+        this.setState("awaiting_confirmation");
+      } else if (this.state === "transcribing") {
+        this.setState("listening");
+      }
+    }, this.options.speechEndDebounceMs ?? 250);
+  }
+
+  private handleRecognitionError(error: SpeechRecognitionFailure): void {
+    this.callbacks.onError?.(error);
+    if (error === "not-allowed" || error === "service-not-allowed" || error === "audio-capture" || error === "unsupported") {
+      this.running = false;
+      this.setState("failed");
+    }
+  }
+
+  private scheduleRecognitionRestart(): void {
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      if (!this.running || this.disposed || this.recognition) return;
+      // A new native session starts with a fresh cumulative result list.
+      this.finalText = "";
+      this.interimText = "";
+      this.consumedFinalChars = 0;
+      this.startRecognition();
+    }, 300);
+  }
+
+  private startOutput(text: string, turn: number): void {
+    this.stopOutput();
+    const output = this.options.speak(text, this.options.locale, {
+      onStart: () => {
+        if (turn === this.turn && !this.disposed) this.setState("speaking");
+      },
+      onEnd: () => {
+        if (turn !== this.turn || this.disposed) return;
+        this.output = null;
+        this.setState("listening");
+      },
+      onError: () => {
+        if (turn !== this.turn || this.disposed) return;
+        this.output = null;
+        this.callbacks.onError?.("speech-output-failed");
+        this.setState("listening");
+      },
+    });
+    this.output = output;
+    if (!output) {
+      this.callbacks.onError?.("speech-output-failed");
+      this.setState("listening");
+    }
+  }
+
+  private cancelTurn(): void {
+    this.turn += 1;
+    this.request?.abort();
+    this.request = null;
+  }
+
+  private stopOutput(): void {
+    this.output?.stop();
+    this.output = null;
+  }
+
+  private setState(state: VoiceConversationState): void {
+    if (this.state === state) return;
+    this.state = state;
+    this.callbacks.onStateChange?.(state);
+  }
+
+  private clearTimers(): void {
+    if (this.speechEndTimer) clearTimeout(this.speechEndTimer);
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.speechEndTimer = null;
+    this.restartTimer = null;
+  }
+}
