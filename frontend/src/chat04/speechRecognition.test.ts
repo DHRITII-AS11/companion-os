@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import {speechRecognitionAvailable,startSpeechRecognition,type SpeechRecognitionCallbacks} from "./speechRecognition";
 
 class FakeRecognition {
