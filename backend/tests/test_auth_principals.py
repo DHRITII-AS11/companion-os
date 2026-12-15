@@ -146,3 +146,34 @@ def test_master_principal_administration_lists_accounts_and_revokes_disabled_ses
         assert audit.status_code == 200
         assert any(row["route"] == "/api/v1/auth/principals" and row["owner_id"] is None
                    for row in audit.json())
+
+
+def test_expired_principal_token_can_be_recovered_by_master_rotation(monkeypatch):
+    """An expired bearer is rejected; master recovery issues a fresh usable session."""
+    import app.security as security
+
+    clock = {"now": 1_800_000_000}
+    monkeypatch.setattr(security.time, "time", lambda: clock["now"])
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    expired_token = security.issue_principal_token("local", ttl_seconds=60)
+
+    clock["now"] += 61
+    expired = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {expired_token}"},
+    )
+    assert expired.status_code == 401
+
+    recovered = client.post(
+        "/api/v1/auth/tokens/rotate",
+        headers={"Authorization": f"Bearer {'M' * 48}"},
+        json={"handle": "local"},
+    )
+    assert recovered.status_code == 200
+    fresh_token = recovered.json()["access_token"]
+    assert fresh_token != expired_token
+    assert client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {fresh_token}"},
+    ).status_code == 200
