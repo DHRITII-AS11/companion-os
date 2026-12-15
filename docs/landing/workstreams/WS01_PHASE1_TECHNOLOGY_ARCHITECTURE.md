@@ -402,7 +402,7 @@ Optimization sequence:
 | 4. Define system architecture and ownership | Architecture diagram and responsibility matrix | No duplicate renderer/backend/voice ownership | Complete |
 | 5. Define asset manifest and event envelopes | Versioned contract draft | Schema and validation rules documented | Complete — v1 renderer event adapter implemented and Playwright-tested; cross-workstream review/sign-off pending |
 | 6. Define desktop/mobile performance budgets | Target matrix | Metrics and measurement sequence documented | Complete — budgets provisional |
-| 7. Build technical proof-of-concept | Generate a real GLB using Blender; inspect manifest, clips and morph targets; load it in existing viewer | Blender logs, GLB structural report, browser loader acceptance and retained CI artifacts | COMPLETE — Blender GLB + manifest validated; dedicated SwiftShader WebGL viewer acceptance and gesture/morph/reduced-motion checks passed; physical-device GPU and visual QA remain open |
+| 7. Build technical proof-of-concept | Generate a real GLB using Blender; inspect manifest, clips and morph targets; load it in existing viewer | Blender logs, GLB structural report, browser loader acceptance and retained CI artifacts | COMPLETE — Blender GLB + manifest validated; generated asset loads through the existing viewer and the Playwright matrix passes Chromium/SwiftShader, Firefox, WebKit, Pixel 7 and iPhone 13 emulation; physical-device GPU/performance and visual QA remain open |
 | 8. Review cross-workstream contracts | Chat 00 + Voice + Intelligence + UI review | Accepted contract or recorded changes | IN PROGRESS — shared baseline frozen by Chat 00 PR #39; WS-01 adapter and automated conformance tests implemented; formal Voice, Intelligence and Landing UI sign-off pending |
 | 9. Phase 1 gate | Signed architecture and successful proof-of-concept | All mandatory evidence attached to PR | BLOCKED — WebGL/device/performance evidence and cross-workstream approval outstanding |
 
@@ -442,10 +442,11 @@ No item in this section is marked complete by documentation alone.
 ## 10. Verified proof-of-concept evidence — 2026-12-15
 
 Latest verification on the current Phase 1 head:
-- Latest verified implementation commit: `1456662cbdafbeaee9eb30a9be3416f1bd09c6c5`.
-- GitHub Actions run [49476039876](https://github.com/DHRITII-AS11/companion-os/actions/runs/49476039876): `companion-glb`, `backend-tests` and `frontend-build` all **SUCCESS**.
-- Dedicated WS-01 Playwright viewer test: **1 passed**; baseline browser/accessibility suite: **28 passed**; backend suite including live sandbox, OCR, SQLite and PostgreSQL migration checks: **SUCCESS**.
-- The viewer test ran with SwiftShader WebGL and asserted the generated model loaded, included skinned meshes, required morph targets and animation clips, responded to gesture events and v1 state/speech/interrupt envelopes, preserved cue provenance/correlation, rejected invalid/duplicate events, honored reduced motion and interruption, and remained visible at a 390px viewport.
+- Latest verified implementation commit: `0738234129db73fc0c61a9c335e76f34dc0eb245`.
+- GitHub Actions run [49476609309](https://github.com/DHRITII-AS11/companion-os/actions/runs/49476609309): `companion-glb`, `backend-tests` and `frontend-build` all **SUCCESS**.
+- Baseline browser/accessibility suite: **28 passed**; dedicated generated-GLB viewer suite: **5 passed** across Chromium + SwiftShader, Firefox, WebKit, Pixel 7 Chromium emulation and iPhone 13 WebKit emulation.
+- Backend suite including live sandbox isolation, real OCR, SQLite tests and PostgreSQL migration integration: **SUCCESS**; frontend production build: **SUCCESS**.
+- The generated-GLB matrix asserted model loading, skinned meshes, required morph targets and animation clips, gesture/state/speech/interrupt events, cue provenance/correlation, invalid/duplicate event rejection, reduced motion, interruption and narrow/mobile viewport behavior. Physical devices and GPU performance were not tested.
 
 
 GitHub Actions run [49468720496](https://github.com/DHRITII-AS11/companion-os/actions/runs/49468720496) completed the following jobs successfully:
