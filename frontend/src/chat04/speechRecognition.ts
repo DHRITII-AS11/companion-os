@@ -84,6 +84,7 @@ const FAILURE_CODES = new Set<SpeechRecognitionFailure>([
   "network",
   "no-speech",
   "aborted",
+  "unsupported",
 ]);
 
 export function speechRecognitionAvailable(
