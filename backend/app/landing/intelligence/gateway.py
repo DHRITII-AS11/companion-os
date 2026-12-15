@@ -57,8 +57,11 @@ def synthesize_response(*, db, actor_id: str, message: str,
             max_total_chars=24_000,
         )
     except GuardrailViolation:
-        # Retrieval content is never forwarded if its trust envelope is malformed.
-        guarded = ()
+        # Drop malformed retrieval, but retain the independently bounded user request.
+        guarded = build_untrusted_context(
+            [UntrustedContext("user", "user:current", normalized.text)],
+            max_items=1, max_chars_each=12_000, max_total_chars=12_000,
+        )
         evidence = []
 
     user_context = next((item for item in guarded if item.source_kind == "user"), None)
