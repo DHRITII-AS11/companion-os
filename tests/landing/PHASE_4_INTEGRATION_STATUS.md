@@ -72,7 +72,7 @@ Added `tests/landing/run_phase4_composition.sh` as a repeatable focused runner.
 
 ### Wave A compatibility defect
 
-The Chat 00 composition candidate (PR #69) mounts the WS-03 Landing router on the real application. The same candidate still carries a WS-03 backend test named `test_landing_router_is_not_registered_until_central_composition_approval` whose stated assertion expects `GET /api/v1/landing/capabilities` to return 404. That expectation is incompatible with the composition change. WS-07 reported this to Chat 00 on PR #69 (comment ID 7727936266) and requested that the producer-owned test be reconciled by WS-03/Chat 00. WS-07 did not modify producer-owned backend tests or composition code.
+The Chat 00 composition candidate (PR #69) mounts the WS-03 Landing router on the real application. The same candidate still carries a WS-03 backend test named `test_landing_router_is_not_registered_until_central_composition_approval` whose stated assertion expects `GET /api/v1/landing/capabilities` to return 404. That expectation is incompatible with the composition change. WS-07 previously reported this mismatch to Chat 00 on the earlier PR #61 candidate (comment ID 7727936266). The same stale producer assertion is still present in the newer PR #69 candidate, whose description records it as a known CI blocker. WS-07 does not modify producer-owned backend tests or composition code.
 
 ### Current dependency re-check
 
@@ -108,7 +108,7 @@ These assertions are authored against the actual `app.main:app` and real persist
 - Chat 02 PR #40 establishes the public landing application architecture and PR #42 adds the hero/Companion stage, but both remain open/unmerged and on their own stacked frontend lineage. No combined backend+frontend application candidate was found for Wave C.
 - Chat 05 PR #54 provides frontend capability metadata projection, while Chat 03 PR #44 exposes a fail-closed/empty capability seam. A trusted, live registry-to-Landing endpoint integration was not found; Wave D remains blocked.
 - Chat 01 PR #63 and Chat 04 PR #47 remain separate producer implementations. No combined route-to-stage-to-renderer-to-speech E2E application was found; Wave E remains blocked.
-- PR #67's latest implementation commit has no associated GitHub Actions `pull_request` run at this check. Exact-head test execution remains pending.
+- The superseded PR #67 had no associated GitHub Actions `pull_request` run. Current PR #74 also has no exact-head run because the shared workflow does not trigger on root `tests/landing/**` changes. Exact-head test execution remains pending.
 
 ### Phase 4 disposition
 
@@ -136,7 +136,7 @@ The capability empty-catalogue and approval-issuer fail-closed assertions are in
 
 The Wave A HTTP test now also attempts to reuse an idempotency key with a different request body (expected 409), and attempts task cancellation, event-stream access, and approval access as a second principal (expected 404 for each). This strengthens the actual composition-root test beyond read-only cross-principal isolation. The same-owner task is then cancelled and its accepted/cancelled events are checked through the real SSE route.
 
-The Phase 4 candidate remains based on the earlier Chat 00 PR #69 composition branch. Chat 00 has since published PR #69 against a newer WS-03 producer head; the branch histories are divergent (the compare reports 7 commits behind and 12 ahead), so WS-07 has not blindly retargeted the Phase 4 PR. A safe rebase/integration base must be published by Chat 00 or explicitly coordinated across the owners before the E2E suite can be considered tested against the current composition candidate.
+The superseded PR #67 was based on the earlier PR #61 branch and was closed after the suite was ported. Current PR #74 is based directly on Chat 00 PR #69 head `c61e87b832c79e5fd54131fb871b58bba4a3557e`; no blind retarget or merge of divergent histories was performed.
 
 
 ## Current composition candidate port — 2026-12-15
