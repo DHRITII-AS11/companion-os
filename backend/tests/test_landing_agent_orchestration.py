@@ -103,7 +103,7 @@ def test_duplicate_unknown_and_cyclic_plans_are_rejected_before_agent_runs(steps
 
 def test_a2_requires_exact_plan_bound_approval():
     approvals = Approvals()
-    result, _ = execute(build(approvals=approvals), [step("sensitive", tier="A2")])
+    result, _ = execute(build(approvals=approvals), [step("sensitive", tier="A2", agent="sensitive")])
     assert result["status"] == "completed"
     assert approvals.calls[0]["plan_revision"] == 1
     assert approvals.calls[0]["step_id"] == "sensitive"
@@ -113,7 +113,7 @@ def test_a2_requires_exact_plan_bound_approval():
 def test_missing_approval_blocks_step_and_skips_dependents():
     runner = Runner()
     result, _ = execute(build(approvals=Approvals(False), runner=runner), [
-        step("sensitive", tier="A2"), step("after", dependencies=("sensitive",)),
+        step("sensitive", tier="A2", agent="sensitive"), step("after", dependencies=("sensitive",)),
     ])
     assert result["status"] == "failed"
     assert result["step_statuses"] == {"sensitive": "awaiting_approval", "after": "skipped"}
@@ -122,10 +122,10 @@ def test_missing_approval_blocks_step_and_skips_dependents():
 
 def test_a3_requires_step_up_and_a4_is_always_denied():
     runner = Runner()
-    result, _ = execute(build(runner=runner), [step("admin", tier="A3")])
+    result, _ = execute(build(runner=runner), [step("admin", tier="A3", agent="admin")])
     assert result["step_statuses"]["admin"] == "blocked"
     assert runner.calls == []
-    result, _ = execute(build(policy=Policy(step_up=True), runner=runner), [step("never", tier="A4")])
+    result, _ = execute(build(policy=Policy(step_up=True), runner=runner), [step("never", tier="A4", agent="never")])
     assert result["step_statuses"]["never"] == "blocked"
     assert runner.calls == []
 
