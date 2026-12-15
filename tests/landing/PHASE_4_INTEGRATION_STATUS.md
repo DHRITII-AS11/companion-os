@@ -227,3 +227,16 @@ WS-07 has implemented the independently testable composition and browser conform
 - PR #75 remains a separate, stale composition candidate based on WS-03 head `4a41b9cb5f54316c7ee21cd0b3ad015d2e867f3b`, while WS-03 PR #44 is now at `c1ba46aaeb70ca16ea0a5439385f65accb54ac33`. The prior PR #75 backend run `49497126997` had 5 producer-owned failures (393 passed, 4 skipped). No WS-03 or Chat 00-owned files were changed by this update.
 
 **Updated disposition:** Wave C's separate frontend browser conformance slice is now implemented and green on its exact head. Phase 4 remains **IN PROGRESS** because Wave A's focused suite has not been executed against a current passing Chat 00 composition candidate, Wave B guest actor resolution is absent, Wave C still lacks combined backend/frontend task-stream E2E, Wave D lacks trusted live registry/policy wiring, and Wave E lacks the composed renderer/voice event path.
+
+
+## Wave E renderer/card integration increment — 2026-12-15
+
+- Added WS-07 PR #82 on a dedicated test branch based on Chat 01 PR #81's Phase 9 renderer head `d999b4e3a43ea8c5e769ddefaf98895dca3189a0`.
+- PR #82 adds browser conformance for the actual Companion3D renderer's semantic capability-card DOM adapter: pointer hover/exit, keyboard focus/blur, Explore selection, invalid/unavailable card rejection, task-state priority, voice-activity priority and reduced-motion suppression.
+- The browser fixture uses the documented card DOM shape rather than mounting Chat 05's React CapabilityExplorer. This intentionally tests the real renderer adapter without duplicating Chat 05 UI; actual React-card-to-public-Landing mounting remains unverified.
+- Exact-head PR workflow run `49503875405` was created for PR #82 and is currently in progress. The companion GLB and backend jobs have started; no test result is claimed.
+- PR #82 changes only `frontend/tests/e2e/**` and `tests/landing/**`. It does not alter WS-01, WS-02, WS-03, WS-04, WS-05, WS-06, Chat 00 composition, or shared CI production paths.
+
+### Updated Wave E disposition
+
+Renderer/card adapter integration coverage is now authored. Full Wave E remains incomplete until a combined application candidate mounts Chat 05's real CapabilityExplorer in Chat 02's public Landing, consumes Chat 03 authoritative task/voice presentation events through Chat 00 composition, and connects Chat 04's verified speech lifecycle to the same Companion3D instance. Task → state → renderer/viseme → voice lifecycle and reconnect/cancellation E2E remain outstanding.
