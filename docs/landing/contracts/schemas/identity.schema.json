@@ -1,0 +1,10 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Resolved landing actor",
+  "type":"object","additionalProperties":false,"required":["kind","access_tier"],
+  "properties":{"kind":{"enum":["principal","guest","system"]},"access_tier":{"enum":["guest","authenticated","system"]},"principal_id":{"type":"string","minLength":1,"maxLength":64},"guest_session_id":{"type":"string","format":"uuid"},"display_name":{"type":"string","maxLength":120},"policy_version":{"type":"string","minLength":1,"maxLength":64}},
+  "allOf":[
+    {"if":{"properties":{"kind":{"const":"principal"}},"required":["kind"]},"then":{"required":["principal_id"],"not":{"required":["guest_session_id"]}}},
+    {"if":{"properties":{"kind":{"const":"guest"}},"required":["kind"]},"then":{"required":["guest_session_id"],"not":{"required":["principal_id"]}}}
+  ]
+}
