@@ -61,10 +61,10 @@ test("landing hero respects reduced-motion preference without mounting WebGL", a
 test("landing hero presents an accurate accessible fallback when WebGL is unavailable", async ({ page }) => {
   await page.addInitScript(() => {
     const originalGetContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
       if (["webgl", "webgl2", "experimental-webgl"].includes(type)) return null;
-      return originalGetContext.call(this, type as "2d", ...(args as []));
-    };
+      return Reflect.apply(originalGetContext, this, [type, ...args]) as RenderingContext | null;
+    } as typeof HTMLCanvasElement.prototype.getContext;
   });
   await page.goto("/");
   const preview = page.getByTestId("landing-companion-preview");
