@@ -169,3 +169,13 @@ No approval, merge, or release action is performed.
 Chat 00 PR #75 is still open/draft and currently non-mergeable. Its exact-head backend run `49497126997` completed with 5 failures, 393 passes and 4 skips; frontend build succeeded. The failures are all in WS-03-owned tests: three agent approval/step-up expectations, one obsolete pre-composition router-absence expectation, and one recovery fairness expectation. WS-07 does not edit those producer-owned tests.
 
 The new WS-07 branch adds one more composition-root check: Chat 00's lifespan supplies a recovery callback, and the callback is handed off to the event loop and worker thread with the correct actor/task identifiers. This verifies the composition handoff without asserting the producer recovery algorithm itself.
+
+
+## Wave C frontend browser slice — 2026-12-15
+
+Added a separate test-only contribution on the Chat 02 public Landing + hero candidate (PR #42):
+
+- WS-07 PR #79 adds browser checks for keyboard-first skip-link behavior, semantic landmarks/heading structure, valid in-page section links, 390px mobile horizontal-overflow detection, single-column capability-card stacking, and preserved workspace destinations.
+- The tests live under `frontend/tests/landing/**`, WS-07's owned frontend test path. They do not change Chat 02 components/styles or Chat 01 renderer code.
+- Exact-head workflow run `49498490678` was created for the PR #79 frontend path and was still in progress at this status update.
+- This advances frontend-only Wave C conformance. It does not close Wave C: the real browser suite is based on Chat 02's PR #42 branch and is not yet running against the Chat 00 composed backend candidate in one integrated branch.
