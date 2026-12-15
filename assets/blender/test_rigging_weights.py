@@ -10,8 +10,8 @@ class SmoothSegmentWeightsTests(unittest.TestCase):
             (0.0, 0.02, 0.0),
             {
                 "upper_arm": ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
-                "spine": ((0.3, 0.0, 0.0), (0.3, 0.0, 1.0)),
-                "head": ((1.0, 0.0, 0.0), (1.0, 0.0, 1.0)),
+                "spine": ((0.8, 0.0, 0.0), (0.8, 0.0, 1.0)),
+                "head": ((1.2, 0.0, 0.0), (1.2, 0.0, 1.0)),
             },
         )
         self.assertEqual(weights[0][0], "upper_arm")
