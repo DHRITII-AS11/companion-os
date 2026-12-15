@@ -54,3 +54,12 @@ A gate marked `pass` must cite at least one evidence item for the exact candidat
 The framework is implemented, but the manifest remains blocked until the cross-workstream implementation is integrated. In particular, guest actor resolution, live capability-policy binding, unified backend/frontend task streaming, full Companion/voice composition, concurrency/durability and supported-device evidence remain producer/integration dependencies.
 
 This phase does not approve, merge, deploy, certify security or authorize production release. It prepares a reproducible evidence package for the final human/owner approval pass.
+
+
+## CI integration checkpoint — 2026-12-15
+
+The Phase 5 unit suite and template validator have been added to the WS-07 focused Phase 4 composition runner, so Chat 00's dedicated `landing-integration` job will execute both suites once the shared workflow is valid.
+
+The current Chat 00 workflow candidate has a job-level conditional using `hashFiles(...)`. GitHub's context-availability reference excludes `hashFiles` from `jobs.<job_id>.if`; exact-head push runs `49567548613`, `49567480879` and `49567731073` failed before creating any jobs. WS-07 reported this to Chat 00 on PR #75 (comment ID `7738957221`). The shared workflow is Chat 00-owned and was not edited here.
+
+Therefore the validator's automated tests are authored but **not yet CI-verified**. Do not mark the evidence harness validated until a successful exact-head run executes the focused runner.
