@@ -207,6 +207,14 @@ def test_execution_errors_are_audited_without_exception_payload():
     assert "secret-token" not in str(audit.events)
 
 
+def test_audit_append_failure_after_execution_has_distinct_non_retry_signal():
+    from app.landing.orchestration.tools import ToolAuditFailureAfterExecution
+    target, _, _, _, capability = pipeline(audit=Audit(fail_record=True))
+    with pytest.raises(ToolAuditFailureAfterExecution):
+        execute(target)
+    assert len(capability.calls) == 1
+
+
 def test_result_schema_is_checked_after_execution():
     target, _, _, audit, _ = pipeline(capability=CapabilityService(
         result=SimpleNamespace(status="succeeded", result={"wrong": "shape"}, effect_digest=None)
@@ -238,6 +246,8 @@ class FakeTransport:
             return {"prompts": [{"name": "summary"}, {"name": "system_override"}]}
         if method == "prompts/get":
             return {"messages": [{"role": "user", "content": "summarize"}]}
+        if method == "tools/call":
+            return {"content": [{"type": "text", "text": "found"}], "isError": False}
         raise AssertionError(method)
 
     def notify(self, method, params):
@@ -344,6 +354,24 @@ def test_mcp_tool_invocation_routes_through_canonical_pipeline():
             actor_id="principal-1", task_id="task-1", step_id="step-1",
             plan_revision=1, server_tool_name="not_allowlisted", arguments={"query": "x"},
             target_effect_digest="sha256:" + "c" * 64,
+        )
+
+
+def test_mcp_dispatch_is_restricted_to_exact_canonical_binding():
+    client, made = manager()
+    client.connect(server_id="knowledge-mcp", actor_id="principal-1")
+    result = client.dispatch_from_canonical_executor(
+        server_id="knowledge-mcp", actor_id="principal-1",
+        canonical_tool_id="knowledge.search", canonical_tool_version="1.0.0",
+        server_tool_name="safe_search", arguments={"query": "x"},
+    )
+    assert result["isError"] is False
+    assert made[0].calls[-1][0] == "tools/call"
+    with pytest.raises(PermissionError):
+        client.dispatch_from_canonical_executor(
+            server_id="knowledge-mcp", actor_id="principal-1",
+            canonical_tool_id="other.tool", canonical_tool_version="1.0.0",
+            server_tool_name="safe_search", arguments={"query": "x"},
         )
 
 
