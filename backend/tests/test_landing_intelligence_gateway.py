@@ -179,3 +179,74 @@ def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
             Resource.resource_type.in_(["landing_task", "landing_conversation"]),
         ).delete(synchronize_session=False)
         db.commit()
+
+
+
+def test_retrieval_bounds_serialized_context_and_handles_invalid_chunk_metadata():
+    from app.db import SessionLocal
+    from app.models import Resource, UserIdentity
+    from app.landing.intelligence.context import retrieve_knowledge_context
+
+    owner_id = "landing-context-bounds"
+    with SessionLocal() as db:
+        if db.get(UserIdentity, owner_id) is None:
+            db.add(UserIdentity(id=owner_id, handle=owner_id, display_name="Bounds"))
+            db.commit()
+        db.info["principal_id"] = owner_id
+        db.add(Resource(
+            owner_id=owner_id, resource_type="knowledge_document",
+            title="Bounded metadata", status="indexed",
+            payload={"chunks": [
+                {"id": "bad-page", "page": "not-a-page", "text": "bounded retrieval content " * 20,
+                 "score": float("nan")},
+                {"id": "valid", "page": 2, "text": "bounded retrieval content"},
+            ]},
+        ))
+        db.commit()
+        found = retrieve_knowledge_context(
+            db, actor_id=owner_id, query="bounded retrieval content", limit=8
+        )
+        assert found
+        assert all(item["access_checked"] is True for item in found)
+        assert all(item["locator"]["page"] >= 1 for item in found)
+        import json
+        assert sum(len(json.dumps(item, ensure_ascii=False, separators=(",", ":"))) for item in found) <= 12_000
+        db.query(Resource).filter(
+            Resource.owner_id == owner_id,
+            Resource.resource_type == "knowledge_document",
+        ).delete(synchronize_session=False)
+        db.commit()
+
+
+def test_model_adapter_emits_only_redacted_metadata(monkeypatch):
+    from app.landing.intelligence.adapters import ExistingLLMAdapter
+
+    monkeypatch.setattr(adapters, "model_is_configured", lambda: True)
+    monkeypatch.setattr(
+        adapters, "complete_json",
+        lambda *args, **kwargs: {"text": "safe", "citations": [], "limitations": []},
+    )
+    telemetry = []
+    adapter = ExistingLLMAdapter(telemetry=telemetry.append)
+    result = adapter.complete(
+        purpose="response_synthesis", system_prompt="secret prompt",
+        payload={"private_context": "secret payload"},
+    )
+    assert result.correlation_id and result.correlation_id.startswith("lm_")
+    assert len(telemetry) == 1
+    assert telemetry[0]["status"] == "success"
+    serialized = str(telemetry[0])
+    assert "secret prompt" not in serialized
+    assert "secret payload" not in serialized
+
+
+def test_model_adapter_rejects_invalid_synthesis_schema(monkeypatch):
+    monkeypatch.setattr(adapters, "model_is_configured", lambda: True)
+    monkeypatch.setattr(adapters, "complete_json", lambda *args, **kwargs: {
+        "text": "answer", "citations": [], "limitations": [], "unexpected": "field"
+    })
+    from app.llm import ModelProviderError
+    with pytest.raises(ModelProviderError, match="invalid schema"):
+        adapters.ExistingLLMAdapter().complete(
+            purpose="response_synthesis", system_prompt="safe", payload={}
+        )
