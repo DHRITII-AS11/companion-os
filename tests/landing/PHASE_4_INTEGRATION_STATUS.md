@@ -1,6 +1,6 @@
 # WS-07 Phase 4 — Cross-Workstream Composition and E2E
 
-**Status: IN PROGRESS — first real-application composition slice implemented.**  
+**Status: IN PROGRESS — Wave A composition coverage expanded; Waves B–E remain integration-blocked.**  
 **Base:** Chat 00 PR #61 head `4b757d06061aed68bbc1f5774cc6392a102da14c`.  
 **Owned paths:** `tests/landing/**`, `frontend/tests/landing/**` only.  
 **Contract baseline:** Landing v1.0.0; no schema change is introduced.
@@ -13,7 +13,7 @@ Move from isolated producer-interface integration (Phase 3) to cross-workstream 
 
 | Wave | Scope | Required producer dependency | Status |
 |---|---|---|---|
-| A | Real application composition: central router registration, principal authentication, guest fail-closed behavior and cross-principal conversation isolation | Chat 00 composition PR #61 + Chat 03 router | **Started — test authored** |
+| A | Real application composition: central router registration, principal authentication, guest fail-closed behavior, cross-principal isolation, task admission/idempotency, execution denial and event replay | Chat 00 composition PR #61 + Chat 03 router | **Expanded — test authored; execution pending** |
 | B | Guest-to-Landing actor/session boundary and guest A0 restrictions | Chat 06 trusted actor resolver integrated by Chat 00; current PR #61 explicitly keeps Landing principal-only | Blocked on producer integration; continue other waves |
 | C | Real Landing browser flow: shell, task state, stream/reconnect, responsive/accessibility and existing workspace regression | Chat 02 stable public route and Chat 00 central route composition | Pending stable combined frontend candidate |
 | D | Capability discovery through trusted server metadata, with UI visibility never treated as execution permission | Chat 05 projection + Chat 03 canonical registry/policy endpoint | Pending shared endpoint/registry binding |
@@ -23,13 +23,15 @@ Move from isolated producer-interface integration (Phase 3) to cross-workstream 
 
 ### Wave A — actual central application composition
 
-Added `tests/landing/integration/test_ws00_composition.py`:
+Added and expanded `tests/landing/integration/test_ws00_composition.py`:
 - Uses the real `app.main:app` composition root from Chat 00 PR #61, not a test-only FastAPI instance.
 - Confirms the Landing session, conversation and task routes are registered on the application.
 - Confirms unauthenticated Landing access returns 401.
 - Confirms a `Guest` authorization scheme is not silently promoted to a principal; it returns 401 while the Landing actor bridge remains intentionally principal-only.
 - Creates a real principal token and exercises the mounted session/conversation endpoints.
 - Confirms a second principal cannot read the first principal's conversation (404 non-disclosure).
+- Confirms authenticated callers cannot request `execute_allowed` (409 fail-closed).
+- Exercises real informational task admission, same-key/same-body idempotent replay, owner task retrieval, cross-principal task 404, and authenticated SSE event replay with strictly increasing sequence IDs.
 - Cleans up the test-owned principal identities and Landing resources.
 
 Added `tests/landing/run_phase4_composition.sh` as a repeatable focused runner.
@@ -80,3 +82,31 @@ The Chat 00 composition candidate (PR #61) mounts the WS-03 Landing router on th
 ## Phase 4 disposition
 
 **Implementation remains incomplete and blocked by cross-workstream producer integration.** Wave A's initial test slice is authored, but exact-head execution and the stale producer-test expectation must be resolved. Waves B–E cannot be truthfully marked complete until the interfaces listed above are integrated. No production implementation was duplicated or bypassed, and no approval, merge, or release action was taken.
+
+
+## Latest implementation pass — 2026-12-15
+
+### Wave A expansion
+
+The real-composition test now covers more than route registration and conversation isolation. It also exercises the mounted task API for:
+
+- fail-closed rejection of `execute_allowed`;
+- informational `suggest_only` task admission;
+- same-key/same-body idempotency replay;
+- owner task retrieval and cross-principal task 404 non-disclosure;
+- authenticated SSE event retrieval and strictly increasing event sequence IDs.
+
+These assertions are authored against the actual `app.main:app` and real persistence path. They have **not** been executed in a full checkout; no pass count is claimed.
+
+### Dependency state rechecked
+
+- Chat 00 PR #61 is **closed without being merged** (GitHub reports `merged=false`). Its composition commit is therefore not established as an accepted shared integration base. PR #67 remains based on its exact branch head for review only.
+- Chat 06 PR #55/#59 still describe guest trial lifecycle/data isolation; their stated scope excludes guest-to-Landing actor resolution and enabling guest access to AI/domain capabilities. Wave B remains blocked.
+- Chat 02 PR #40 establishes the public landing application architecture and PR #42 adds the hero/Companion stage, but both remain open/unmerged and on their own stacked frontend lineage. No combined backend+frontend application candidate was found for Wave C.
+- Chat 05 PR #54 provides frontend capability metadata projection, while Chat 03 PR #44 exposes a fail-closed/empty capability seam. A trusted, live registry-to-Landing endpoint integration was not found; Wave D remains blocked.
+- Chat 01 PR #63 and Chat 04 PR #47 remain separate producer implementations. No combined route-to-stage-to-renderer-to-speech E2E application was found; Wave E remains blocked.
+- PR #67's latest implementation commit has no associated GitHub Actions `pull_request` run at this check. Exact-head test execution remains pending.
+
+### Phase 4 disposition
+
+Wave A implementation coverage is now materially broader, but Phase 4's defined cross-workstream E2E exit criteria are not met. Waves B–E require producer-owned integration work; WS-07 must not fabricate a guest actor bridge, registry endpoint, public application composition, or renderer/voice pipeline inside test code. **Phase 4 remains IN PROGRESS.** No merge, approval, or release was performed.
