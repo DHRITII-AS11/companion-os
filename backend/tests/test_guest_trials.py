@@ -93,3 +93,88 @@ def test_guest_quota_units_are_validated():
             import pytest
             with pytest.raises(ValueError):
                 consume_guest_interaction(db, payload["guest_id"], 0)
+
+
+def test_guest_trial_records_are_isolated_between_guest_identities():
+    with TestClient(app) as client:
+        guest_a, headers_a = _create_guest(client)
+        _guest_b, headers_b = _create_guest(client)
+        created = client.post(
+            "/api/v1/guest-trials/data",
+            headers=headers_a,
+            json={"record_type": "trial_note", "payload": {"text": "private trial note"}},
+        )
+        assert created.status_code == 201
+        record_id = created.json()["id"]
+
+        own_list = client.get("/api/v1/guest-trials/data", headers=headers_a)
+        assert [item["id"] for item in own_list.json()["items"]] == [record_id]
+        other_list = client.get("/api/v1/guest-trials/data", headers=headers_b)
+        assert other_list.json()["items"] == []
+        assert client.get(
+            f"/api/v1/guest-trials/data/{record_id}", headers=headers_b
+        ).status_code == 404
+        assert client.get(
+            f"/api/v1/guest-trials/data/{record_id}", headers=headers_a
+        ).json()["payload"] == {"text": "private trial note"}
+
+
+def test_guest_trial_record_writes_consume_server_side_quota(monkeypatch):
+    monkeypatch.setattr(settings, "guest_trial_interaction_limit", 1)
+    with TestClient(app) as client:
+        _guest, headers = _create_guest(client)
+        first = client.post(
+            "/api/v1/guest-trials/data",
+            headers=headers,
+            json={"record_type": "trial_note", "payload": {"text": "first"}},
+        )
+        assert first.status_code == 201
+        second = client.post(
+            "/api/v1/guest-trials/data",
+            headers=headers,
+            json={"record_type": "trial_note", "payload": {"text": "second"}},
+        )
+        assert second.status_code == 429
+        status = client.get("/api/v1/guest-trials/me", headers=headers)
+        assert status.json()["quota"]["remaining"] == 0
+
+
+def test_guest_trial_record_schema_is_allowlisted_and_bounded():
+    with TestClient(app) as client:
+        _guest, headers = _create_guest(client)
+        invalid_type = client.post(
+            "/api/v1/guest-trials/data",
+            headers=headers,
+            json={"record_type": "memory", "payload": {"text": "not allowed"}},
+        )
+        assert invalid_type.status_code == 422
+        oversized = client.post(
+            "/api/v1/guest-trials/data",
+            headers=headers,
+            json={"record_type": "trial_note", "payload": {"text": "x" * 9000}},
+        )
+        assert oversized.status_code == 422
+
+
+def test_guest_trial_record_crud_is_guest_scoped():
+    with TestClient(app) as client:
+        _guest, headers = _create_guest(client)
+        created = client.post(
+            "/api/v1/guest-trials/data",
+            headers=headers,
+            json={"record_type": "trial_note", "payload": {"text": "temporary"}},
+        )
+        record_id = created.json()["id"]
+        updated = client.put(
+            f"/api/v1/guest-trials/data/{record_id}",
+            headers=headers,
+            json={"record_type": "trial_note", "payload": {"text": "updated"}},
+        )
+        assert updated.status_code == 200
+        assert updated.json()["payload"]["text"] == "updated"
+        assert client.delete(
+            f"/api/v1/guest-trials/data/{record_id}", headers=headers
+        ).json() == {"deleted": True}
+        assert client.get(
+            f"/api/v1/guest-trials/data/{record_id}", headers=headers
+        ).status_code == 404
