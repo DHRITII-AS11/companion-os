@@ -298,6 +298,10 @@ type CompanionStateEventV1 = {
   occurred_at: string;
   source: "intelligence" | "voice" | "ui" | "system";
   state: CompanionState;
+  // Additive renderer adapter lineage fields. When task-scoped, all are required.
+  task_id?: string;
+  sequence?: number;
+  status_version?: number;
   correlation_id?: string;
   emotion?: "neutral" | "friendly" | "happy" | "curious" | "confident" | "concerned" | "surprised" | "thinking";
   gesture?: "idle" | "wave" | "listen" | "think" | "explain" | "present" | "point" | "acknowledge" | "success";
@@ -344,7 +348,7 @@ The avatar must never author task status, event sequence, approval state or exec
 
 WS-01 speech cues retain the `cue_source` values in the shared contract (`forced_alignment`, `estimated_phoneme`, `estimated_grapheme`, `browser_boundary`). `companion:speech.v1` is a renderer-facing presentation adapter, not a new landing API event envelope. It must preserve source provenance and correlation with the corresponding task/audio interaction.
 
-**Conformance status:** the shared v1.0.0 baseline is frozen by Chat 00 (PR #39). `Companion3D.tsx` now consumes the renderer-facing `companion:state.v1`, `companion:speech.v1` and `companion:interrupt.v1` envelopes, validates version/required fields/enums/timestamps, rejects duplicate event IDs, maps presentation states/gestures, and carries speech cue provenance plus correlation metadata into the existing speech-cue event. The dedicated Playwright test exercises valid state/speech/interrupt events and rejects invalid-version and duplicate events. Formal Voice, Intelligence and Landing UI review/sign-off remains outstanding.
+**Conformance status:** the shared v1.0.0 baseline is frozen by Chat 00 (PR #39). `Companion3D.tsx` consumes renderer-facing `companion:state.v1`, `companion:speech.v1` and `companion:interrupt.v1` envelopes. Task-scoped state envelopes carry additive `task_id`, per-task `sequence` and authoritative `status_version` lineage; the renderer rejects duplicate IDs, stale sequence/version updates and sequence gaps (emitting `companion:state.reconcile.v1` on a gap). Interrupt only cancels playback and never sets task state. RFC3339 UTC timestamps are checked at the adapter boundary. The shared Landing API status/event stream remains authoritative; Chat 03 must confirm the producer binds these adapter fields to the authoritative snapshot/event sequence. Formal Voice, Intelligence and Landing UI sign-off remains outstanding.
 
 ### Event rules
 
@@ -353,7 +357,8 @@ WS-01 speech cues retain the `cue_source` values in the shared contract (`forced
 - `event_id` is unique per event; `correlation_id` links state and speech events belonging to one interaction.
 - Timestamps are ISO-8601 UTC; viseme offsets are milliseconds from the start of the corresponding audio asset.
 - A new speech event interrupts/replaces the previous speech timeline according to explicit playback policy.
-- Interrupt cancels active speech/audio, clears scheduled cues and returns the avatar to a safe listening/idle pose.
+- Interrupt cancels active speech/audio, clears scheduled cues and returns the playback pose to a safe listening/idle pose; it MUST NOT change the task-state projection. Only a task-state event/snapshot may update `companionState`.
+- Task-scoped state adapter events must include `task_id`, monotonically increasing per-task `sequence` and authoritative `status_version`. Duplicate IDs/sequences and regressing versions are ignored; sequence gaps trigger `companion:state.reconcile.v1` so the owning task client can fetch the authoritative snapshot and replay from its cursor. The adapter does not create a second task stream.
 - Reduced-motion and no-WebGL modes must not block the underlying chat or agent workflow.
 - The Intelligence, Voice and Landing UI workstreams must review this contract before production coupling is implemented.
 
