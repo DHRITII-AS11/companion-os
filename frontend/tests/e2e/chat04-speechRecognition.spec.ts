@@ -9,7 +9,7 @@ class FakeRecognition {
  start(){this.started=true;this.onstart?.();}
  stop(){this.stopped=true;this.onend?.();}
  abort(){this.aborted=true;this.onend?.();}
- emit(results:Array<{isFinal:boolean;transcript:string}>,resultIndex=0){this.onresult?.({results:results.map(row=>({isFinal:row.isFinal,0:{transcript:row.transcript}})),resultIndex});}
+ emit(results:Array<{isFinal:boolean;transcript:string;confidence?:number}>,resultIndex=0){this.onresult?.({results:results.map(row=>({isFinal:row.isFinal,0:{transcript:row.transcript,confidence:row.confidence}})),resultIndex});}
 }
 function targetWith(instance?:FakeRecognition):Window {const w:any={};if(instance)w.SpeechRecognition=function(){return instance;};return w as Window;}
 
@@ -20,16 +20,16 @@ test.describe("Chat 04 speech recognition adapter",()=>{
   const session=startSpeechRecognition("en-IN",{onTranscript:value=>seen.push(value)},targetWith(fake));
   expect(session).not.toBeNull();expect(session?.active).toBe(true);
   fake.emit([{isFinal:false,transcript:"hello"}]);
-  expect(seen[0]).toEqual({finalText:"",interimText:"hello",locale:"en-IN"});
-  fake.emit([{isFinal:true,transcript:"Hello"}],0);
-  expect(seen[1]).toEqual({finalText:"Hello",interimText:"",locale:"en-IN"});
+  expect(seen[0]).toMatchObject({finalText:"",interimText:"hello",locale:"en-IN",confidence:null});expect(seen[0].captureStartedAt).toBeGreaterThan(0);expect(seen[0].lastResultAt).toBeGreaterThan(0);
+  fake.emit([{isFinal:true,transcript:"Hello",confidence:0.91}],0);
+  expect(seen[1]).toMatchObject({finalText:"Hello",interimText:"",locale:"en-IN",confidence:0.91});
   // Native result lists retain previous final entries; a later resultIndex
   // must not append the earlier finalized transcript a second time.
   fake.emit([{isFinal:true,transcript:"Hello"},{isFinal:true,transcript:"world"}],1);
-  expect(seen[2]).toEqual({finalText:"Hello world",interimText:"",locale:"en-IN"});
+  expect(seen[2]).toMatchObject({finalText:"Hello world",interimText:"",locale:"en-IN",confidence:0.91});
   session?.stop();expect(fake.stopped).toBe(true);
  });
- test("retains unchanged interim hypotheses when a later result changes",()=>{const fake=new FakeRecognition(),seen:any[]=[];startSpeechRecognition("en-IN",{onTranscript:value=>seen.push(value)},targetWith(fake));fake.emit([{isFinal:false,transcript:"hello"}],0);fake.emit([{isFinal:false,transcript:"hello"},{isFinal:true,transcript:"world"}],1);expect(seen[1]).toEqual({finalText:"world",interimText:"hello",locale:"en-IN"});});
+ test("retains unchanged interim hypotheses when a later result changes",()=>{const fake=new FakeRecognition(),seen:any[]=[];startSpeechRecognition("en-IN",{onTranscript:value=>seen.push(value)},targetWith(fake));fake.emit([{isFinal:false,transcript:"hello"}],0);fake.emit([{isFinal:false,transcript:"hello"},{isFinal:true,transcript:"world"}],1);expect(seen[1]).toMatchObject({finalText:"world",interimText:"hello",locale:"en-IN"});});
  test("supports continuous capture and reports native speech activity",()=>{const fake=new FakeRecognition(),events:string[]=[];const session=startSpeechRecognition("en-IN",{onSpeechStart:()=>events.push("start"),onSpeechEnd:()=>events.push("end")},targetWith(fake),{continuous:true});expect(fake.continuous).toBe(true);fake.onspeechstart?.();fake.onspeechend?.();expect(events).toEqual(["start","end"]);session?.abort();});
  test("normalizes permission errors and closes the session",()=>{
   const fake=new FakeRecognition(),errors:string[]=[],ended:any[]=[];
