@@ -72,3 +72,67 @@ def test_recovery_reclaims_only_stale_planning_tasks(monkeypatch):
                 Resource.payload["task_id"].as_string().in_([stale_task_id, fresh_task_id]),
             ).delete(synchronize_session=False)
             db.commit()
+
+
+def test_recovery_resumes_persisted_accepted_tasks_and_skips_fresh_planning():
+    owner = "landing-recovery-accepted"
+    accepted_task_id = str(uuid.uuid4())
+    fresh_task_id = str(uuid.uuid4())
+    conversation_id = str(uuid.uuid4())
+    calls = []
+
+    with SessionLocal() as db:
+        if db.get(UserIdentity, owner) is None:
+            db.add(UserIdentity(id=owner, handle=owner, display_name="Recovery Accepted"))
+            db.commit()
+        db.add_all([
+            Resource(
+                owner_id=owner, resource_type=TASK_TYPE, title="accepted",
+                status="accepted",
+                payload={
+                    "task_id": accepted_task_id, "conversation_id": conversation_id,
+                    "status_version": 1, "events": [],
+                    "created_at": "2026-12-15T00:00:00+00:00",
+                    "updated_at": "2026-12-15T00:00:00+00:00",
+                },
+            ),
+            Resource(
+                owner_id=owner, resource_type=TASK_TYPE, title="fresh planning",
+                status="planning", updated_at=datetime.now(timezone.utc),
+                payload={
+                    "task_id": fresh_task_id, "conversation_id": conversation_id,
+                    "status_version": 2, "events": [],
+                    "created_at": "2026-12-15T00:00:00+00:00",
+                    "updated_at": "2026-12-15T00:00:00+00:00",
+                },
+            ),
+        ])
+        db.commit()
+
+    try:
+        result = worker.recover_pending_tasks(
+            process_task=lambda actor_id, task_id: calls.append((actor_id, task_id)),
+            stale_after_seconds=120,
+            limit=100,
+        )
+        assert result == {"resumed": 1, "reclaimed": 0, "skipped": 1}
+        assert calls == [(owner, accepted_task_id)]
+    finally:
+        with SessionLocal() as db:
+            db.query(Resource).filter(
+                Resource.owner_id == owner,
+                Resource.resource_type == TASK_TYPE,
+                Resource.payload["task_id"].as_string().in_([accepted_task_id, fresh_task_id]),
+            ).delete(synchronize_session=False)
+            db.commit()
+
+
+def test_recovery_rejects_unsafe_batch_parameters():
+    import pytest
+
+    with pytest.raises(ValueError, match="process_task"):
+        worker.recover_pending_tasks(process_task=None)
+    with pytest.raises(ValueError, match="stale_after_seconds"):
+        worker.recover_pending_tasks(process_task=lambda *_: None, stale_after_seconds=1)
+    with pytest.raises(ValueError, match="limit"):
+        worker.recover_pending_tasks(process_task=lambda *_: None, limit=501)
