@@ -140,25 +140,17 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   // A same-origin audio URL that fails to load must set degraded diagnostics and use text TTS fallback.
   await page.evaluate(() => {
-    const viewer = document.querySelector(".avatar-stage") as HTMLElement;
-    viewer.dataset.audioPlayback = "starting";
-    (window as any).__ws01TtsFallbacks = 0;
-    if ("speechSynthesis" in window) {
-      const originalSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
-      (window.speechSynthesis as any).speak = (utterance: SpeechSynthesisUtterance) => {
-        (window as any).__ws01TtsFallbacks += 1;
-        originalSpeak(utterance);
-      };
-    }
+    const stage = document.querySelector(".avatar-stage") as HTMLElement;
+    stage.dataset.audioPlayback = "starting";
     window.dispatchEvent(new CustomEvent("companion:speech.v1", { detail: {
-    version: 1, event_id: "ws01-speech-playback-failure", occurred_at: new Date().toISOString(),
-    correlation_id: "ws01-failure-correlation", text: "Read this fallback", language: "en-IN",
-    cue_source: "estimated_phoneme", audio_url: "/test-assets/nonexistent-audio.mp3",
-    visemes: [{ at_ms: 0, duration_ms: 120, viseme: "aa" }]
+      version: 1, event_id: "ws01-speech-playback-failure", occurred_at: new Date().toISOString(),
+      correlation_id: "ws01-failure-correlation", text: "Read this fallback", language: "en-IN",
+      cue_source: "estimated_phoneme", audio_url: "/test-assets/nonexistent-audio.mp3",
+      visemes: [{ at_ms: 0, duration_ms: 120, viseme: "aa" }]
     } }));
   });
   await expect(viewer).toHaveAttribute("data-audio-playback", "degraded");
-  await expect.poll(() => page.evaluate(() => (window as any).__ws01TtsFallbacks)).toBe(1);
+  await expect(viewer).toHaveAttribute("data-tts-fallback-count", "1");
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(viewer).toHaveAttribute("data-reduced-motion", "true");
@@ -197,6 +189,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     }
   }, replacementAsset);
   await expect(viewer).toHaveAttribute("data-model-installed-request-id", "6");
+  await expect(viewer).toHaveAttribute("data-pending-model-count", "0");
   if (testInfo.project.name === "chromium-swiftshader") {
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const geometryCount = Number(await viewer.getAttribute("data-renderer-geometries"));
