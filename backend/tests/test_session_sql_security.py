@@ -115,11 +115,15 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
             relative = str(self.path.relative_to(APP_ROOT))
             if isinstance(func, ast.Name) and func.id in self.text_aliases:
                 violations.append(f"{relative}:{node.lineno}: sqlalchemy.text() via {func.id}")
+            def root_name(value):
+                while isinstance(value, ast.Attribute):
+                    value = value.value
+                return value.id if isinstance(value, ast.Name) else None
+
             if (
                 isinstance(func, ast.Attribute)
                 and func.attr == "text"
-                and isinstance(func.value, ast.Name)
-                and func.value.id in self.sqlalchemy_module_aliases
+                and root_name(func.value) in self.sqlalchemy_module_aliases
             ):
                 violations.append(f"{relative}:{node.lineno}: sqlalchemy module text()")
             if isinstance(func, ast.Attribute) and func.attr == "exec_driver_sql":
@@ -149,8 +153,8 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
                 )
             elif isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name == "sqlalchemy":
-                        sqlalchemy_module_aliases.add(alias.asname or "sqlalchemy")
+                    if alias.name == "sqlalchemy" or alias.name.startswith("sqlalchemy."):
+                        sqlalchemy_module_aliases.add(alias.asname or alias.name.split(".")[0])
         Visitor(path, text_aliases, sqlalchemy_module_aliases).visit(tree)
 
     assert not violations, "Unreviewed database escape hatch(s): " + "; ".join(violations)
