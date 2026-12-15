@@ -499,7 +499,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       return true;
     };
 
-    const applyStateProjection = (detail: CompanionStateEventV1, projection: "authoritative" | "reconciled") => {
+    const applyStateProjection = (detail: CompanionStateEventV1, projection: "authoritative" | "reconciled" | "stale-gap") => {
       element.dataset.lastV1EventId = detail.event_id;
       element.dataset.stateProjection = projection;
       element.dataset.companionStateSource = detail.source;
@@ -541,7 +541,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         return;
       }
       if (result.status !== "accepted") return;
-      applyStateProjection(detail, "authoritative");
+      applyStateProjection(detail, result.reconciling ? "stale-gap" : "authoritative");
     };
 
     const onStateSnapshotV1 = (event: Event) => {
