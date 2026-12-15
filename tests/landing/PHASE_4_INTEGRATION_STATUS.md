@@ -61,3 +61,22 @@ Added `tests/landing/run_phase4_composition.sh` as a repeatable focused runner.
 - [ ] No unexplained skips, mocked security enforcement, or ownership-boundary violations remain.
 
 **Phase 4 remains IN PROGRESS.** This initial commit establishes the real-composition test slice; it does not claim cross-workstream E2E completion, technical acceptance, approval, merge or release readiness.
+
+
+## Additional integration findings — 2026-12-15
+
+### Wave A compatibility defect
+
+The Chat 00 composition candidate (PR #61) mounts the WS-03 Landing router on the real application. The same candidate still carries a WS-03 backend test named `test_landing_router_is_not_registered_until_central_composition_approval` whose stated assertion expects `GET /api/v1/landing/capabilities` to return 404. That expectation is incompatible with the composition change. WS-07 reported this to Chat 00 on PR #61 (comment ID 7727936266) and requested that the producer-owned test be reconciled by WS-03/Chat 00. WS-07 did not modify producer-owned backend tests or composition code.
+
+### Current dependency re-check
+
+- Chat 06 PR #59 still implements guest-trial lifecycle/data isolation, not the trusted guest-to-Landing actor resolver required by Wave B. Landing guest access therefore remains correctly fail-closed.
+- Chat 05 PR #54 supplies frontend capability normalization/projection and a frontend E2E test, but no integrated trusted Landing capability endpoint/registry binding was evidenced in its changed-file set. Wave D cannot be tested end-to-end without the canonical producer endpoint and policy binding.
+- Chat 02 PR #42 remains a separate hero integration branch; it does not establish the stable, integrated Landing application flow required by Wave C.
+- Chat 01 PR #63 and Chat 04 PR #47 remain separate producer branches; their work does not establish a composed Landing stage/voice event path for Wave E.
+- PR #67 exact head `7854cbf574730f75d0ef3d361e4366a4e07e7abe` has no associated GitHub Actions `pull_request` workflow runs at this check. The Phase 4 runner has not been executed in a full checkout in this environment.
+
+## Phase 4 disposition
+
+**Implementation remains incomplete and blocked by cross-workstream producer integration.** Wave A's initial test slice is authored, but exact-head execution and the stale producer-test expectation must be resolved. Waves B–E cannot be truthfully marked complete until the interfaces listed above are integrated. No production implementation was duplicated or bypassed, and no approval, merge, or release action was taken.
