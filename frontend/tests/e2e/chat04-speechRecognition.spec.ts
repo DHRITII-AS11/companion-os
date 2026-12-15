@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import {speechRecognitionAvailable,startSpeechRecognition,type SpeechRecognitionCallbacks} from "./speechRecognition";
 
 class FakeRecognition {
@@ -12,9 +12,9 @@ class FakeRecognition {
 }
 function targetWith(instance?:FakeRecognition):Window {const w:any={};if(instance)w.SpeechRecognition=class extends FakeRecognition{constructor(){super();Object.assign(this,instance);}};return w as Window;}
 
-describe("Chat 04 speech recognition adapter",()=>{
- it("detects browser support",()=>{expect(speechRecognitionAvailable(targetWith())).toBe(false);expect(speechRecognitionAvailable(targetWith(new FakeRecognition()))).toBe(true);});
- it("keeps interim text separate and accumulates finalized text",()=>{
+test.describe("Chat 04 speech recognition adapter",()=>{
+ test("detects browser support",()=>{expect(speechRecognitionAvailable(targetWith())).toBe(false);expect(speechRecognitionAvailable(targetWith(new FakeRecognition()))).toBe(true);});
+ test("keeps interim text separate and accumulates finalized text",()=>{
   const fake=new FakeRecognition(),seen:any[]=[];
   const session=startSpeechRecognition("en-IN",{onTranscript:value=>seen.push(value)},targetWith(fake));
   expect(session).not.toBeNull();expect(session?.active).toBe(true);
@@ -24,12 +24,12 @@ describe("Chat 04 speech recognition adapter",()=>{
   expect(seen[1]).toEqual({finalText:"Hello",interimText:"",locale:"en-IN"});
   session?.stop();expect(fake.stopped).toBe(true);
  });
- it("normalizes permission errors and closes the session",()=>{
+ test("normalizes permission errors and closes the session",()=>{
   const fake=new FakeRecognition(),errors:string[]=[],ended:any[]=[];
   const callbacks:SpeechRecognitionCallbacks={onError:value=>errors.push(value),onEnd:value=>ended.push(value)};
   startSpeechRecognition("hi-IN",callbacks,targetWith(fake));
   fake.onerror?.({error:"not-allowed"});fake.onend?.();
   expect(errors).toEqual(["not-allowed"]);expect(ended[0].error).toBe("not-allowed");expect(ended).toHaveLength(1);
  });
- it("fails closed when recognition is unavailable",()=>{let received: string | undefined; const onError=(value: string)=>{received=value;}; expect(startSpeechRecognition("hi-IN",{onError},targetWith())).toBeNull(); expect(received).toBe("unsupported");});
+ test("fails closed when recognition is unavailable",()=>{let received: string | undefined; const onError=(value: string)=>{received=value;}; expect(startSpeechRecognition("hi-IN",{onError},targetWith())).toBeNull(); expect(received).toBe("unsupported");});
 });
