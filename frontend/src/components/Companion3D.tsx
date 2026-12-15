@@ -61,7 +61,10 @@ export default function Companion3D() {
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reduceMotion = motionPreference.matches;
     element.dataset.reducedMotion = String(reduceMotion);
-    const onMotionPreferenceChange = (event: MediaQueryListEvent) => { reduceMotion = event.matches; element.dataset.reducedMotion = String(reduceMotion); };
+    const onMotionPreferenceChange = (event: MediaQueryListEvent) => {
+      reduceMotion = event.matches; element.dataset.reducedMotion = String(reduceMotion);
+      if (reduceMotion) { animationActions.forEach(action => action.stop()); element.dataset.activeAnimation = "idle"; }
+    };
     motionPreference.addEventListener("change", onMotionPreferenceChange);
     let frame = 0, model: THREE.Object3D | null = null, mixer: THREE.AnimationMixer | null = null, raf = 0, mouthTarget = 0, speakingUntil = 0;
     const animationClock = new THREE.Clock();
@@ -101,7 +104,7 @@ export default function Companion3D() {
       const normalizedGesture = gesture.toLowerCase();
       const action = animationActions.get(normalizedGesture);
       if (!action) return;
-      if (reduceMotion && normalizedGesture !== "idle") { element.dataset.activeAnimation = "idle"; return; }
+      if (reduceMotion && normalizedGesture !== "idle") { animationActions.forEach(item => item.stop()); element.dataset.activeAnimation = "idle"; return; }
       element.dataset.activeAnimation = normalizedGesture;
       animationActions.forEach(item => item.fadeOut(.12));
       if (normalizedGesture === "idle") { action.reset().fadeIn(.12).play(); return; }
