@@ -38,6 +38,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await page.getByRole("button", { name: /Export 3D GLB/i }).click();
   await expect(page.getByText("Character exported to GLB and loaded into the 3D companion preview.")).toBeVisible();
   const viewer = page.locator(".avatar-stage");
+  await expect(viewer).toHaveAttribute("data-webgl-available", "true");
   await expect(viewer).toHaveAttribute("data-model-loaded", "true", { timeout: 15_000 });
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Idle");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Talk_Demo");
