@@ -45,9 +45,14 @@ class PrincipalScopedSession(SQLAlchemySession):
             import sys
             caller = sys._getframe(1)
             caller_module = caller.f_globals.get("__name__", "")
+            internal_flush_connection = (
+                caller_module == "sqlalchemy.orm.session"
+                and caller.f_code.co_name == "connection"
+                and getattr(caller.f_locals.get("self"), "session", None) is self
+            )
             if not (
-                caller_module.startswith("sqlalchemy.orm.")
-                and caller.f_code.co_name.startswith("_")
+                (caller_module.startswith("sqlalchemy.orm.") and caller.f_code.co_name.startswith("_"))
+                or internal_flush_connection
             ):
                 raise PermissionError(
                     "Direct Engine access is disabled in principal-scoped sessions; use tenant-scoped ORM statements."
