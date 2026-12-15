@@ -251,3 +251,34 @@ test("intent hints match exactly after case and whitespace normalization", () =>
     intent: "project planning", confidence: 0.8, entities: [],
   }).map((item) => item.id)).toEqual(["exact", "partial"]);
 });
+
+
+import {
+  buildCapabilityDetails,
+  normalizeCapabilityDestination,
+} from "../../src/capabilities/capabilityDetails";
+
+test("capability details use metadata-only fallback and omit unknown risk", () => {
+  const capability = normalizeCapability({ ...validCardInput, previewAvailable: false, destination: null, riskTier: "unknown" })!;
+  const details = buildCapabilityDetails(capability);
+  expect(details.preview).toBe("metadata-only");
+  expect(details.destination).toBeNull();
+  expect(details.riskLabel).toBeNull();
+  expect(details.title).toBe(capability.title);
+});
+
+test("capability details accept only safe same-origin application destinations", () => {
+  expect(normalizeCapabilityDestination("/academy/knowledge")).toBe("/academy/knowledge");
+  expect(normalizeCapabilityDestination("/workspace?id=2#tasks")).toBe("/workspace?id=2#tasks");
+  expect(normalizeCapabilityDestination("//evil.example/path")).toBeNull();
+  expect(normalizeCapabilityDestination("https://evil.example/path")).toBeNull();
+  expect(normalizeCapabilityDestination("/\\\\evil.example")).toBeNull();
+  expect(normalizeCapabilityDestination("/bad\\u0000path")).toBeNull();
+});
+
+test("unavailable capability details never expose a destination", () => {
+  const capability = normalizeCapability({
+    ...validCardInput, availability: "unavailable", destination: "/academy",
+  })!;
+  expect(buildCapabilityDetails(capability).destination).toBeNull();
+});

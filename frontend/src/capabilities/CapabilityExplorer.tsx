@@ -5,6 +5,8 @@ import { buildCapabilityExplorerIA } from "./informationArchitecture";
 import { INITIAL_CAPABILITY_EXPLORER_STATE, reduceCapabilityExplorerState, selectVisibleCapabilities } from "./explorerInteractions";
 import { applyIntentDiscoveryOrder, hasIntentDiscoveryMatch } from "./intentDiscovery";
 import "./capabilityExplorer.css";
+import "./capabilityDetails.css";
+import { CapabilityDetailsPanel } from "./CapabilityDetailsPanel";
 
 export type CapabilityExplorerProps = {
   capabilities: CapabilityCardModel[];
@@ -42,6 +44,7 @@ export function CapabilityExplorer({ capabilities, featuredIds = [], onCapabilit
           ))}
         </nav>
       )}
+      {state.selectedCapabilityId && (() => { const selected = architecture.all.find((item) => item.id === state.selectedCapabilityId && item.availability !== "unavailable"); return selected ? <CapabilityDetailsPanel capability={selected} onClose={() => dispatch({ type: "close-capability" })} /> : null; })()}
       <p className="cos-capability-explorer__count" aria-live="polite">
         {hasIntentMatch ? "Suggested for your goal · " : ""}{visible.length} {visible.length === 1 ? "capability" : "capabilities"}
       </p>
