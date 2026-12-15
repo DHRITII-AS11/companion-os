@@ -13,6 +13,7 @@ import json
 import re
 
 from app.landing.orchestration.store import canonical_digest
+from app.landing.intelligence.verification import Evidence, verify_task_outcome
 
 _ALLOWED_RISK = {"A0", "A1", "A2", "A3", "A4"}
 _ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,99}$")
@@ -59,6 +60,7 @@ class AgentRunResult:
     verified: bool = False
     retryable: bool = False
     error_code: str | None = None
+    evidence: tuple[Evidence, ...] = ()
 
 
 class AgentCatalog(Protocol):
@@ -254,8 +256,14 @@ class AgentOrchestrator:
                 except ValueError:
                     return step_id, "failed", None, attempt, "INVALID_AGENT_OUTPUT"
                 if result.status == "succeeded":
-                    if not result.verified:
-                        return step_id, "unverified", None, attempt, "RESULT_NOT_VERIFIED"
+                    verification = verify_task_outcome(
+                        actor_id=actor_id,
+                        task_id=task_id,
+                        required_outcomes=[f"agent_step:{step_id}"],
+                        evidence=result.evidence,
+                    )
+                    if not verification.verified:
+                        return step_id, "unverified", None, attempt, "AUTHORITATIVE_EVIDENCE_REQUIRED"
                     return step_id, "completed", result.output, attempt, None
                 last_error = result.error_code if isinstance(result.error_code, str) and result.error_code else "AGENT_FAILED"
                 if not result.retryable or attempt == descriptor.max_attempts:
