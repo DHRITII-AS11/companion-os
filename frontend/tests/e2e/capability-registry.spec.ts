@@ -378,3 +378,23 @@ test("invalid, disabled and unbounded preference snapshots preserve neutral orde
     .toEqual([first, second]);
   expect(applyCapabilityPreferences([first, second], null)).toEqual([first, second]);
 });
+
+
+import { searchCapabilities } from "../../src/capabilities/capabilitySearch";
+
+test("capability search matches title, summary, category and tags with AND terms", () => {
+  const first = normalizeCapability({ ...validCardInput, id: "first", title: "Research Assistant", summary: "Find reliable sources", category: "research", tags: ["papers"] })!;
+  const second = normalizeCapability({ ...validCardInput, id: "second", title: "Learning Coach", summary: "Research study plans", category: "learning", tags: ["practice"] })!;
+  const third = normalizeCapability({ ...validCardInput, id: "third", title: "Creative Studio", summary: "Design assets", category: "creative", tags: ["research"] })!;
+  expect(searchCapabilities([first, second, third], "research study").map((item) => item.id)).toEqual(["second"]);
+  expect(searchCapabilities([first, second, third], "papers").map((item) => item.id)).toEqual(["first"]);
+  expect(searchCapabilities([first, second, third], "creative").map((item) => item.id)).toEqual(["third"]);
+});
+
+test("capability search handles empty, malformed and bounded queries safely", () => {
+  const first = normalizeCapability(validCardInput)!;
+  expect(searchCapabilities([first], "")).toEqual([first]);
+  expect(searchCapabilities([first], null)).toEqual([first]);
+  expect(searchCapabilities([first], "   \\u0000 ")).toEqual([first]);
+  expect(searchCapabilities([first], "x".repeat(500))).toHaveLength(0);
+});

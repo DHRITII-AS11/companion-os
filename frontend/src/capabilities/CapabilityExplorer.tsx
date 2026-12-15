@@ -5,6 +5,7 @@ import { buildCapabilityExplorerIA } from "./informationArchitecture";
 import { INITIAL_CAPABILITY_EXPLORER_STATE, reduceCapabilityExplorerState, selectVisibleCapabilities } from "./explorerInteractions";
 import { applyIntentDiscoveryOrder, hasIntentDiscoveryMatch } from "./intentDiscovery";
 import { applyCapabilityPreferences } from "./capabilityPersonalization";
+import { searchCapabilities } from "./capabilitySearch";
 import "./capabilityExplorer.css";
 import "./capabilityDetails.css";
 import { CapabilityDetailsPanel } from "./CapabilityDetailsPanel";
@@ -23,10 +24,12 @@ export type CapabilityExplorerProps = {
 export function CapabilityExplorer({ capabilities, featuredIds = [], onCapabilitySelect, intentClassification, preferences }: CapabilityExplorerProps) {
   const architecture = useMemo(() => buildCapabilityExplorerIA(capabilities, featuredIds), [capabilities, featuredIds]);
   const [state, setState] = useState(INITIAL_CAPABILITY_EXPLORER_STATE);
+  const [searchQuery, setSearchQuery] = useState("");
   const baseVisible = selectVisibleCapabilities(state, architecture.featured, architecture.categories, architecture.all);
   const hasIntentMatch = hasIntentDiscoveryMatch(baseVisible, intentClassification);
   const personalized = applyCapabilityPreferences(baseVisible, preferences);
-  const visible = applyIntentDiscoveryOrder(personalized, intentClassification);
+  const rankedVisible = applyIntentDiscoveryOrder(personalized, intentClassification);
+  const visible = searchCapabilities(rankedVisible, searchQuery);
   const dispatch = (event: Parameters<typeof reduceCapabilityExplorerState>[1]) =>
     setState((current) => reduceCapabilityExplorerState(current, event, architecture.all));
 
@@ -37,7 +40,7 @@ export function CapabilityExplorer({ capabilities, featuredIds = [], onCapabilit
         <button type="button" aria-pressed={state.view === "categories"} onClick={() => dispatch({ type: "select-view", view: "categories" })}>Browse categories</button>
         <button type="button" aria-pressed={state.view === "all"} onClick={() => dispatch({ type: "select-view", view: "all" })}>All capabilities</button>
       </nav>
-      {state.view === "categories" && (
+      <div className="cos-capability-explorer__search">\n        <label htmlFor="cos-capability-search">Search capabilities</label>\n        <input id="cos-capability-search" type="search" maxLength={120} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by name, description, tag or category" />\n      </div>\n      {state.view === "categories" && (
         <nav className="cos-capability-explorer__categories" aria-label="Filter by category">
           <button type="button" aria-pressed={state.category === null} onClick={() => dispatch({ type: "clear-category" })}>All categories</button>
           {architecture.categories.map((section) => (

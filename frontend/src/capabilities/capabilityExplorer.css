@@ -21,3 +21,12 @@
   .cos-capability-explorer__views button,
   .cos-capability-explorer__categories button { flex: 1 1 auto; }
 }
+
+.cos-capability-explorer__search { display: grid; gap: .35rem; max-width: 38rem; }
+.cos-capability-explorer__search label { font-size: .875rem; font-weight: 650; }
+.cos-capability-explorer__search input {
+  width: 100%; min-height: 2.75rem; box-sizing: border-box; padding: .65rem .85rem;
+  border: 1px solid var(--cos-border-subtle, rgba(148,163,184,.3)); border-radius: .75rem;
+  color: var(--cos-text-primary, inherit); background: var(--cos-surface, transparent); font: inherit;
+}
+.cos-capability-explorer__search input:focus-visible { outline: 2px solid var(--cos-focus-ring, currentColor); outline-offset: 2px; }
