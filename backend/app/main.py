@@ -45,6 +45,7 @@ from app.intelligence_hub import router as intelligence_hub_router
 from app.daily_os_intelligence import router as daily_os_intelligence_router, emit_activity_event
 from app.daily_os_ml import router as daily_os_ml_router
 from app.auth_routes import router as auth_router
+from app.guest_trial_routes import router as guest_trial_router
 from app.business_intelligence import router as business_router
 from app.personal_analytics import router as personal_analytics_router
 from app.proactive import router as proactive_router
@@ -87,6 +88,8 @@ async def scheduler_loop():
                 if last_maintenance_date != now_dt.date():
                     from app.daily_os_intelligence import purge_expired_activity_events
                     purge_expired_activity_events(db, now=now_dt)
+                    from app.guest_trial_routes import purge_expired_guest_trials
+                    purge_expired_guest_trials(db, now=now_dt)
                     db.execute(delete(RateLimitBucket).where(RateLimitBucket.window_started_at < now_dt - timedelta(days=2)))
                     last_maintenance_date = now_dt.date()
                     db.commit()
@@ -157,6 +160,7 @@ app.include_router(intelligence_hub_router)
 app.include_router(daily_os_intelligence_router)
 app.include_router(daily_os_ml_router)
 app.include_router(auth_router)
+app.include_router(guest_trial_router)
 app.include_router(business_router)
 app.include_router(personal_analytics_router)
 app.include_router(proactive_router)

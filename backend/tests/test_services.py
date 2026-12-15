@@ -107,6 +107,13 @@ def test_production_configuration_fails_closed():
     unsafe.allowed_hosts = ["app.example.com"]
     unsafe.max_request_bytes = 1048576
     unsafe.max_upload_bytes = 12_582_912
+    # Keep this lightweight production-settings fixture aligned with the
+    # configured guest-trial defaults introduced by the guest foundation.
+    unsafe.guest_trial_ttl_seconds = 7200
+    unsafe.guest_trial_retention_days = 7
+    unsafe.guest_trial_interaction_limit = 20
+    unsafe.guest_trial_start_limit = 5
+    unsafe.guest_trial_start_window_seconds = 3600
     unsafe.principal_token_ttl_seconds = 86400
     unsafe.rate_limit_requests = 120
     unsafe.rate_limit_window_seconds = 60
