@@ -1,5 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
+import hashlib
 import os
 import time
 
@@ -34,7 +35,7 @@ def test_operations_status_reports_backup_age_and_staleness(monkeypatch, tmp_pat
     backup = tmp_path / "companion-os-test.dump"
     backup.write_bytes(b"backup")
     checksum = Path(str(backup) + ".sha256")
-    checksum.write_text("digest  companion-os-test.dump\n", encoding="utf-8")
+    checksum.write_text(hashlib.sha256(b"backup").hexdigest() + "  companion-os-test.dump\n", encoding="utf-8")
     old = time.time() - 200_000
     os.utime(backup, (old, old))
     os.utime(checksum, (old, old))
