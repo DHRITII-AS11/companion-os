@@ -89,10 +89,7 @@ test.describe("WS-07 public Landing browser conformance", () => {
 
   test("companion stage renders when IntersectionObserver is unavailable", async ({ page }) => {
     await page.addInitScript(() => {
-      Object.defineProperty(window, "IntersectionObserver", {
-        configurable: true,
-        value: undefined,
-      });
+      Reflect.deleteProperty(window, "IntersectionObserver");
     });
     await page.goto("/");
     const preview = page.getByTestId("landing-companion-preview");
