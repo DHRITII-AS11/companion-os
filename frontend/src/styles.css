@@ -742,3 +742,35 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 @media(prefers-reduced-motion:reduce){
   .cos-motion,.cos-motion *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Phase 2: public landing shell. All selectors are isolated from workspace UI. */
+.cos-landing{min-height:100vh;color:var(--cos-color-text);background:radial-gradient(ellipse at 50% -18%,rgba(184,168,232,.17),transparent 48%),var(--cos-color-canvas);font-family:var(--cos-font-body,inherit)}
+.cos-landing a{color:inherit;text-decoration:none}
+.cos-landing__skip{position:absolute;left:16px;top:-60px;z-index:var(--cos-z-modal);padding:10px 14px;border-radius:var(--cos-radius-md);background:var(--cos-color-surface-solid);color:var(--cos-color-text)}
+.cos-landing__skip:focus{top:16px}
+.cos-landing__header{max-width:var(--cos-content-max);margin:0 auto;padding:22px 28px;display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:1px solid var(--cos-color-border)}
+.cos-landing__brand{display:inline-flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.04em}
+.cos-landing__brand b{color:var(--cos-color-accent)}
+.cos-landing__mark{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--cos-color-border);border-radius:12px;color:var(--cos-color-accent);background:var(--cos-color-surface)}
+.cos-landing__nav{display:flex;align-items:center;gap:clamp(16px,3vw,34px);color:var(--cos-color-text-muted);font-size:13px}
+.cos-landing__nav a:hover,.cos-landing__footer a:hover,.cos-landing__text-link:hover{color:var(--cos-color-accent)}
+.cos-landing__login,.cos-landing__primary,.cos-landing__secondary{display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:var(--cos-radius-pill);padding:11px 17px;font-size:13px;font-weight:700}
+.cos-landing__login,.cos-landing__secondary{border:1px solid var(--cos-color-border);background:var(--cos-color-surface);color:var(--cos-color-text)}
+.cos-landing__primary{background:var(--cos-color-accent);color:#171522!important}
+.cos-landing__main{max-width:var(--cos-content-max);margin:0 auto;padding:clamp(56px,10vw,112px) 28px 64px}
+.cos-landing__intro{max-width:780px;margin:0 auto;text-align:center}
+.cos-landing__intro h1{font:800 clamp(42px,7vw,76px)/1.04 var(--cos-font-display,inherit);letter-spacing:-.065em;margin:20px 0}
+.cos-landing__intro h1 span{color:var(--cos-color-accent)}
+.cos-landing__lead{max-width:620px;margin:0 auto;color:var(--cos-color-text-muted);font-size:clamp(15px,1.8vw,18px);line-height:1.75}
+.cos-landing__actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:30px}
+.cos-landing__note{margin-top:18px;color:var(--cos-color-text-subtle);font-size:12px}
+.cos-landing__section{max-width:820px;margin:clamp(80px,12vw,140px) auto 0;text-align:center}
+.cos-landing__section h2,.cos-landing__closing h2{font:700 clamp(26px,4vw,40px)/1.15 var(--cos-font-display,inherit);letter-spacing:-.04em;margin:14px 0}
+.cos-landing__section>p:last-child{max-width:640px;margin:0 auto;color:var(--cos-color-text-muted);line-height:1.8}
+.cos-landing__section--quiet{padding:clamp(28px,6vw,64px);border:1px solid var(--cos-color-border);border-radius:var(--cos-radius-2xl);background:var(--cos-color-surface)}
+.cos-landing__text-link{display:inline-flex;align-items:center;gap:8px;margin-top:22px;color:var(--cos-color-accent);font-weight:700;font-size:13px}
+.cos-landing__closing{display:flex;flex-direction:column;align-items:center;gap:12px;margin:clamp(80px,12vw,140px) auto 0;text-align:center;color:var(--cos-color-accent)}
+.cos-landing__closing h2{color:var(--cos-color-text)}
+.cos-landing__footer{max-width:var(--cos-content-max);margin:0 auto;padding:24px 28px;border-top:1px solid var(--cos-color-border);display:flex;justify-content:space-between;gap:18px;color:var(--cos-color-text-muted);font-size:12px}
+@media(max-width:680px){.cos-landing__header{padding:16px;flex-wrap:wrap}.cos-landing__nav{order:3;width:100%;justify-content:center;padding-top:10px;border-top:1px solid var(--cos-color-border)}.cos-landing__login{margin-left:auto}.cos-landing__main{padding:64px 18px 48px}.cos-landing__footer{padding:20px 18px}.cos-landing__intro h1{font-size:clamp(40px,12vw,58px)}}
+@media(prefers-reduced-motion:reduce){.cos-landing *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
