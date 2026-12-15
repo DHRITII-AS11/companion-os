@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import {speechRecognitionAvailable,startSpeechRecognition,type SpeechRecognitionCallbacks} from "../../src/chat04/speechRecognition";
-import { resolveSpeechLocale } from "../../src/chat04/speechLocale";
+import { classifySpeechText, preserveSpeechTranscript, resolveSpeechLocale } from "../../src/chat04/speechLocale";
 
 class FakeRecognition {
  lang=""; continuous=true; interimResults=false; maxAlternatives=0;
