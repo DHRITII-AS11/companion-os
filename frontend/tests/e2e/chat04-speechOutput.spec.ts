@@ -164,4 +164,15 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
     expect(errors).toHaveLength(1);
   });
 
+  test("rejects empty and overlong text before contacting the speech service", async () => {
+    const fixture = runtime();
+    const errors: unknown[] = [];
+    const output = createCharacterSpeechOutput(7, fixture.runtime);
+    output.speak("   ", "en-IN", { onError: (error) => errors.push(error) });
+    output.speak("x".repeat(12_001), "en-IN", { onError: (error) => errors.push(error) });
+    await wait();
+    expect(fixture.calls.synthesize).toBe(0);
+    expect(errors).toHaveLength(2);
+  });
+
 });
