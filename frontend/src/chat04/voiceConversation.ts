@@ -261,6 +261,7 @@ export class VoiceConversationController {
       const delta = this.finalText.slice(this.consumedFinalChars).trim();
       if (delta) {
         this.pendingTranscript = delta;
+        this.consumedFinalChars = this.finalText.length;
         this.callbacks.onTranscriptReady?.(delta);
         this.setState("awaiting_confirmation");
         // Stop capture while the user reviews/confirms this utterance. Capture
