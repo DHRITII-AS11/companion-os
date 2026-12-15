@@ -25,13 +25,13 @@
 
 | ID | Owner chat | Scope | Repository activity | Implementation status |
 |---|---|---|---|---|
-| WS-01 | Chat 01 | 3D Companion | PRs #37, #49 | BLOCKED — #37 exact-head CI fails on untrusted provenance assertion; #49 exact-head workflow pending at last check. |
-| WS-02 | Chat 02 | Landing UI | PRs #38, #40, #42, #48 | IN PROGRESS — design system, route/shell and hero slices; stacked integration remains. |
-| WS-03 | Chat 03 | AI Intelligence | PRs #41, #44 | IN PROGRESS — #44 is now mergeable and exact-head CI is running; Chat 00 composition-root integration is in draft PR #61; guest actor context and capability execution remain gated. |
-| WS-04 | Chat 04 | Voice | PR #47 | IN PROGRESS — exact-head CI passed; UI transcript handshake and physical-device acceptance pending. |
+| WS-01 | Chat 01 | 3D Companion | PRs #37, #49 | BLOCKED — #37 head `43389d7712d6e6d07060bd12caad2aef5f003251`, run `49485172881` fails generated-GLB viewer acceptance on provenance expectation; renderer's trust downgrade must not be weakened. |
+| WS-02 | Chat 02 | Landing UI | PRs #38, #40, #42, #48 | IN PROGRESS — design system, route/shell and hero slices; stacked integration/ancestry reconciliation remains. |
+| WS-03 | Chat 03 | AI Intelligence | PRs #41, #44 | BLOCKED — #44 head `cb21ef33621bc1582b9552c8c943ce0e4e11c0c7`, run `49498923264` fails backend tests; frontend passes. Landing security remediation/evidence requested in comment `7728861380`. |
+| WS-04 | Chat 04 | Voice | PR #47 | IN PROGRESS — head `4b06e8282a889cc51aa3b706748ea1934b28b361`, run `49492868350` backend/frontend CI passed; transcript handshake and physical-device acceptance pending. Phase 7 provenance evidence requested in comment `7728863170`. |
 | WS-05 | Chat 05 | Dynamic Capability Cards | PR #54 | IN PROGRESS — capability discovery implementation exists; exact-head CI still running at last check. |
-| WS-06 | Chat 06 | Guest/Auth | PRs #50, #52, #55 | BLOCKED — guest runtime PR #55 exists; exact-head backend CI fails quota exhaustion test (second consume succeeds after limit). |
-| WS-07 | Chat 07 | Integration/QA | PRs #51, #57 | IN PROGRESS — Phase 2 contract conformance implementation exists; no exact-head PR workflow run returned for #57. |
+| WS-06 | Chat 06 | Guest/Auth | PRs #50, #52, #55 | IN PROGRESS — #55 head `6ad079a1335086b55ecc5b54057dc04a616e792b`, run `49494059299` backend/frontend CI passed; guest A0 deny, concurrent quota and trusted actor resolver evidence remain pending (request `7728862382`). |
+| WS-07 | Chat 07 | Integration/QA | PRs #51, #57 | IN PROGRESS — #57 head `43e2e7a6fed8db13029980acd193bdec280a6638` has no exact-head PR workflow run; request `7728864009` asks for CI and integrated security suite. |
 
 Workstream activity is not implementation acceptance. CI success is not security certification, device acceptance, deployment success or merge authorization.
 
