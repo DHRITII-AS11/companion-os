@@ -73,3 +73,18 @@ Owner approvals, independent reviews and merge authorization are intentionally d
 - WS-07 PR #57 exact head `43e2e7a6fed8db13029980acd193bdec280a6638`: no exact-head PR workflow run returned; CI requested in comment 7727685606.
 - WS-01 PR #37 remains blocked by failing provenance assertion; PR #49 workflow still running at last check.
 - Phase 6 remains BLOCKED; no PR merged and approvals remain deferred.
+
+
+## Phase 6 exact-head refresh — 2026-12-15 (latest)
+
+- #37 head `43389d7712d6e6d07060bd12caad2aef5f003251`, run 49485172881: FAILURE; GLB/backend pass, generated-GLB viewer test fails on all five projects because its expectation conflicts with the renderer's safe untrusted-provenance downgrade. WS-01 notified in #37 comment 7727840336.
+- #44 head `40f3d75168b138ea20020382e552c5000d2bbf27`, run 49491676366: SUCCESS.
+- #47 current head `6bead2fa85c889d5c0a1ab532fdaf4e8cc449967`, run 49490765731: SUCCESS; transcript/UI handshake and physical-device evidence remain open.
+- #49 head `f36491d503d386037a6e8277ee67593decdfd111`, run 49490720844: SUCCESS; stacked renderer dependency and acceptance evidence remain open.
+- #54 head `8e8bd6268fbf708d65e29e64bbfd480f44ce12ce`, run 49491109808: SUCCESS; isolated CI only, integrated policy projection not yet accepted.
+- #55 head `fba080eb21318a6b51552baf8bf17bc82b28ca3c`, run 49490258003: FAILURE; quota over-consumption assertion still fails (335 passed, 4 skipped, 1 failed). WS-06 notified in #55 comment 7727840998.
+- #57 head `43e2e7a6fed8db13029980acd193bdec280a6638`: no exact-head pull_request workflow. WS-07 notified in #57 comment 7727842472.
+- #61 head `4b757d06061aed68bbc1f5774cc6392a102da14c`, run 49491791806: FAILURE; frontend passes, backend fails because WS-03 test still expects router registration to be absent (404), but Chat 00 composition now correctly registers it (200). WS-03 notified in #44 comment 7727841803.
+- #56 head `65dd2dfcd04838a8946f7938e374e4c1fe1484bc`, run 49491897744: CANCELLED.
+
+All tracked PRs #37/#44/#47/#49/#54/#55/#57/#61/#56 remain open and unmerged; mergeable=true at refresh. Phase 6 remains **BLOCKED**: no integrated candidate manifest or exact-SHA independent conformance/E2E evidence exists. Owner approvals and merge authorization remain deferred. Do not advance to Phase 7.
