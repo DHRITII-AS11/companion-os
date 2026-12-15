@@ -146,6 +146,14 @@ def consume_guest_interaction(db: Session, guest_id: str, units: int = 1) -> boo
         update(GuestQuota)
         .where(
             GuestQuota.guest_id == guest_id,
+            GuestQuota.guest_id.in_(
+                select(GuestTrial.id).where(
+                    GuestTrial.id == guest_id,
+                    GuestTrial.status == "active",
+                    GuestTrial.expires_at > now,
+                    GuestTrial.retention_until > now,
+                )
+            ),
             GuestQuota.interactions_used + units <= GuestQuota.interaction_limit,
         )
         .values(interactions_used=GuestQuota.interactions_used + units, updated_at=now)
