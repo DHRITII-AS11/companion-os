@@ -204,3 +204,12 @@ Owner coordination comments were posted to #37, #44 and #57 (IDs `7728402607`, `
 - Added a dedicated CI step to migrate the PostgreSQL service DB and execute the regression.
 - PR #77 current head: `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`; exact-head workflow `49502942253` queued/in progress at checkpoint. Finding SEC-FIND-001 remains open until this passes; WS-06 guest quota remains a separate owner dependency.
 - Phase 7 remains IN PROGRESS / NOT ACCEPTED.
+
+
+### Latest verification refresh
+
+- WS-07 PR #79 exact-head run `49502041367` passed backend and frontend jobs for its frontend-only browser conformance contribution. This is not combined application E2E.
+- Chat 00 PR #77 current head `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`, run `49502942253`: in progress, including new PostgreSQL quota concurrency test.
+- Phase 7 PR #71 current head `b4a23893b27dd6a56539455608729a989c52b126`, run `49503077516`: in progress after latest audit updates.
+- WS-07 PR #78 Wave A still has no exact-head run; it must synchronize to workflow-enabled Chat 00 PR #75 base.
+- Phase 7 remains IN PROGRESS / NOT ACCEPTED. Phase 6 remains BLOCKED.
