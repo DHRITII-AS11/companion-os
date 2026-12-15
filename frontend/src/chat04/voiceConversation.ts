@@ -199,6 +199,10 @@ export class VoiceConversationController {
 
   private startRecognition(): boolean {
     if (!this.running || this.disposed || this.recognition?.active) return true;
+    // Each native recognition instance owns a fresh cumulative result list.
+    this.finalText = "";
+    this.interimText = "";
+    this.consumedFinalChars = 0;
     const session = startSpeechRecognition(
       this.options.locale,
       {
