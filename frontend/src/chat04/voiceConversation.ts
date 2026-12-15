@@ -26,6 +26,8 @@ export type SpeechOutputCallbacks = {
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (error: unknown) => void;
+  onMetadata?: (metadata: CharacterSpeechMetadata) => void;
+  onFallback?: (reason: string) => void;
 };
 
 export type VoiceConversationCallbacks = {
@@ -34,6 +36,8 @@ export type VoiceConversationCallbacks = {
   onTranscriptReady?: (text: string) => void;
   onAssistantText?: (text: string) => void;
   onInterrupted?: () => void;
+  onSpeechMetadata?: (metadata: CharacterSpeechMetadata) => void;
+  onSpeechFallback?: (reason: string) => void;
   onError?: (error: SpeechRecognitionFailure | "response-failed" | "speech-output-failed") => void;
 };
 
@@ -335,6 +339,12 @@ export class VoiceConversationController {
         if (turn !== this.turn || this.disposed) return;
         this.output = null;
         this.setState("listening");
+      },
+      onMetadata: (metadata) => {
+        if (turn === this.turn && !this.disposed) this.callbacks.onSpeechMetadata?.(metadata);
+      },
+      onFallback: (reason) => {
+        if (turn === this.turn && !this.disposed) this.callbacks.onSpeechFallback?.(reason);
       },
       onError: () => {
         if (turn !== this.turn || this.disposed) return;
