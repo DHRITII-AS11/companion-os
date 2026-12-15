@@ -23,11 +23,13 @@ QA is evidence-driven and tied to immutable source revisions. Every result must 
 
 ## 3. Automated implementation delivered in this branch
 
-- scripts/landing_secret_scan.py scans text source/docs/artifacts for high-confidence private-key, AWS access-key and GitHub-token patterns; supports externally supplied exact canaries through LANDING_SECRET_CANARIES. Matched values are never printed.
-- scripts/landing_release_gate.py validates exact release SHA and, in production mode, PostgreSQL/TLS, exact HTTPS CORS origins, production environment and distinct minimum-length secrets.
-- scripts/landing_docs_gate.py fails when required governance artifacts are absent or empty.
-- backend/tests/test_landing_governance_tooling.py covers canary redaction, private-key detection, placeholders, SHA validation, production preflight and missing documentation.
-- .github/workflows/landing-governance-gates.yml is a least-privilege, read-only workflow with no deployment secrets; it executes the tests and gates for relevant changes.
+- `scripts/landing_secret_scan.py` scans text source/docs/artifacts for high-confidence private-key, AWS access-key and GitHub-token patterns; supports externally supplied exact canaries through `LANDING_SECRET_CANARIES`. Matched values are never printed.
+- `scripts/landing_release_gate.py` validates exact release SHA and, in production mode, PostgreSQL/TLS, exact HTTPS CORS origins, production environment and distinct minimum-length secrets.
+- `scripts/landing_docs_gate.py` fails when required governance artifacts are absent or empty and accepts both numeric phase-register rows and descriptive phase labels.
+- `scripts/landing_acceptance_gate.py` validates a 12-journey JSON evidence manifest, exact commit SHA, workflow run identity, test command, nonzero pass count, zero failures/skips and artifact references. It explicitly does not grant formal acceptance.
+- `backend/tests/test_landing_governance_tooling.py` covers canary redaction, private-key detection, placeholders, SHA validation, production preflight and missing documentation.
+- `backend/tests/test_landing_acceptance_gate.py` covers complete manifests, missing/duplicate/unknown journeys, skipped/failed tests, invalid SHAs and missing artifacts.
+- `.github/workflows/landing-governance-gates.yml` is a least-privilege, read-only workflow with no deployment secrets; it executes both regression suites and gates for relevant changes.
 
 These checks complement existing backend/PostgreSQL and frontend Playwright workflows. They do not replace application-level WS-01–WS-07 suites.
 
@@ -56,13 +58,14 @@ No gate is accepted by this document. Each requires current exact-SHA evidence a
 - [x] Add dedicated governance CI workflow with contents: read and no secrets.
 - [x] Add secret scanner that redacts matched values.
 - [x] Add release metadata and production configuration preflight.
+- [x] Add structural validator and regression tests for the immutable 12-journey acceptance manifest.
 - [ ] Connect all WS-07 suites to the integrated candidate and ensure they run on the exact head.
 - [ ] Add/verify route-by-route principal/guest negative coverage.
 - [ ] Add/verify PostgreSQL multi-connection guest and shared quota tests on the current producer head.
 - [ ] Complete mobile/device, voice, 3D and accessibility evidence.
 - [ ] Define numeric performance budgets from agreed target hardware; do not invent thresholds.
-- [ ] Publish one immutable acceptance evidence manifest.
+- [ ] Publish one immutable acceptance evidence manifest from real integrated test runs.
 
 ## 6. Disposition
 
-Phase 8 implementation tooling is added in this branch. Application-wide acceptance remains open until the WS-07 integrated candidate and all producer-specific journeys have exact-SHA results. Formal acceptance is deliberately deferred.
+Chat 00-owned Phase 8 QA/evidence tooling is implemented in this branch. Application-wide acceptance remains open until the WS-07 integrated candidate and all producer-specific journeys have exact-SHA results. The manifest validator is structural; it cannot manufacture test evidence or treat a fabricated manifest as proof. Formal acceptance is deliberately deferred.
