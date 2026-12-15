@@ -28,12 +28,14 @@
 
 ## Latest Phase 1 implementation checkpoint
 
-- Latest implementation head: `450e4e27afb395554497b91c257d5e4f18e9fd85`.
-- Added the typed adapter wrapper, bounded actor-owned Knowledge Library retrieval, citation-checked synthesis/fallback, principal-only conversation/task router, task event replay, and fail-closed capability/approval placeholders.
-- Retrieval source references now use deterministic opaque UUIDv5 identifiers rather than embedding document and chunk IDs.
-- Worker admission, finalization, failure and cancellation transitions now use conditional status/version-time compare-and-swap updates to reduce stale-worker races.
-- Added regression assertions for source-reference opacity and stability.
-- Push CI run `49480563606` and PR CI run `49480570017` were in progress at the last checkpoint; recheck exact-head status before treating CI as passed.
+- Latest implementation head: `1bfddf588337183055ff70aec3c16a87f86ab0d5`.
+- Added a purpose-bound adapter over the existing LLM client with strict synthesis schema checks, bounded JSON validation, correlation IDs and metadata-only telemetry. The existing shared LLM transport still has a fixed 45-second timeout; shorter per-purpose deadlines are validated but are not enforced by that transport.
+- Hardened actor-owned retrieval with bounded candidate count, bounded serialized context, safe page/score normalization, stable opaque UUIDv5 source references and owner checks before ranking.
+- Added adapter tests for purpose budgets, provider-not-configured behavior, invalid/oversized output, schema validation and telemetry redaction; added retrieval-boundary tests.
+- Added principal-row locking around idempotency lookup/admission for databases that support row-level locks, and replaced the bounded 1,000-task scan with a direct owner/key lookup. This still requires exact-head PostgreSQL concurrency tests; SQLite does not provide equivalent row-level `FOR UPDATE` semantics.
+- Conversation GET now projects stored assistant evidence into the frozen v1 message shape rather than exposing internal evidence/limitation/action fields.
+- Existing task snapshots/events remain persisted in owner-scoped Resource payloads. The in-process worker still has no crash recovery/durable queue.
+- Exact-head CI for `1bfddf588337183055ff70aec3c16a87f86ab0d5` is queued as run `49487598951`; no pass is claimed until completion.
 - PR #44 remains draft, open and unmerged. No change to `main`.
 
 ### Outstanding Phase 1 blockers
