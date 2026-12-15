@@ -171,6 +171,57 @@ def hex_rgb(value, fallback):
     except (TypeError, ValueError): return fallback
 
 
+def add_eye_expression_keys(eye, side):
+    """Add animator/runtime eye-shape targets in the eye mesh's local space."""
+    basis = eye.data.shape_keys.key_blocks["Basis"]
+    for name, scale_x, scale_z, shift_z in (
+        ("happy", 1.02, .78, -.004),
+        ("sad", 1.0, .88, -.006),
+        ("angry", 1.02, .76, -.004),
+        ("surprised", 1.04, 1.22, .006),
+        ("thinking", 1.0, .9, 0.0),
+        ("smile", 1.02, .82, -.003),
+    ):
+        key = eye.shape_key_add(name=name)
+        for index, vertex in enumerate(key.data):
+            source = basis.data[index].co
+            vertex.co.x = source.x * scale_x
+            vertex.co.y = source.y
+            vertex.co.z = source.z * scale_z + shift_z
+
+
+def add_brow_expression_keys(brow, side, sign):
+    """Create subtle expression-driven brow poses without extra rig bones."""
+    basis = brow.shape_key_add(name="Basis")
+    world_offsets = {
+        "happy": (0.0, 0.0, .008),
+        "sad": (sign * .004, 0.0, .012),
+        "angry": (-sign * .012, 0.0, -.012),
+        "surprised": (0.0, 0.0, .024),
+        "thinking": (sign * .006, 0.0, .012),
+        "smile": (0.0, 0.0, .006),
+    }
+    inverse_rotation = brow.rotation_quaternion.inverted()
+    for name, offset in world_offsets.items():
+        key = brow.shape_key_add(name=name)
+        local_offset = inverse_rotation @ Vector(offset)
+        for index, vertex in enumerate(key.data):
+            vertex.co = basis.data[index].co + local_offset
+
+
+def validate_facial_expression_targets(mouth, facial_meshes):
+    """Require the full runtime expression contract before the asset is exported."""
+    required = {"smile", "happy", "sad", "angry", "surprised", "thinking", "blink"}
+    available = set()
+    for obj in [mouth, *facial_meshes]:
+        shape_keys = obj.data.shape_keys
+        if shape_keys:
+            available.update(key.name for key in shape_keys.key_blocks)
+    missing = sorted(required - available)
+    if missing:
+        raise RuntimeError("Missing facial expression morph targets: " + ", ".join(missing))
+
+
 def make_body(rig, bone_segments, profile=None):
     profile = profile or {}
     palette = profile.get("palette", ["#83b9c8", "#263348"])
@@ -282,6 +333,7 @@ def make_body(rig, bone_segments, profile=None):
     for index, x in enumerate((-.22, -.11, 0.0, .11, .22)):
         bang = sphere(f"Hair_Bang.{index}", (x, -.285, 2.48 - abs(x)*.25), (.095, .10, .23 if "long" in hair_description else .16), hair, 16, 12)
         bang.rotation_euler[1] = x * .35; parent_to_bone(bang, rig, "head")
+    facial_expression_meshes = []
     for side, sign in (("L", -1), ("R", 1)):
         lock_length = .50 if "long" in hair_description else (.34 if "bob" in hair_description else .25)
         lock = sphere(f"Hair_Lock.{side}", (sign*.34, -.10, 2.18), (.14, .20, lock_length), hair, 28, 18); parent_to_bone(lock, rig, "head")
@@ -297,10 +349,15 @@ def make_body(rig, bone_segments, profile=None):
         eye.shape_key_add(name="Basis")
         blink = eye.shape_key_add(name="blink")
         for vertex in blink.data: vertex.co.z *= .12
+        add_eye_expression_keys(eye, side)
+        facial_expression_meshes.append(eye)
         iris_obj = sphere(f"Iris.{side}", (sign*.17, -.375, 2.285), (.066, .025, .094), iris); parent_to_bone(iris_obj, rig, "head")
         pupil_obj = sphere(f"Pupil.{side}", (sign*.17, -.397, 2.28), (.034, .016, .061), pupil); parent_to_bone(pupil_obj, rig, "head")
         glint = sphere(f"EyeGlint.{side}", (sign*.15, -.412, 2.32), (.018, .01, .024), highlight, 12, 8); parent_to_bone(glint, rig, "head")
-        brow = cylinder_between(f"Eyebrow.{side}", (sign*.08, -.34, 2.49), (sign*.26, -.32, 2.47), .025, hair, 12); parent_to_bone(brow, rig, "head")
+        brow = cylinder_between(f"Eyebrow.{side}", (sign*.08, -.34, 2.49), (sign*.26, -.32, 2.47), .025, hair, 12)
+        add_brow_expression_keys(brow, side, sign)
+        facial_expression_meshes.append(brow)
+        parent_to_bone(brow, rig, "head")
         upper_lid = cylinder_between(f"Eyelid.Upper.{side}", (sign*.075, -.371, 2.39), (sign*.265, -.371, 2.39), .014, skin, 12); parent_to_bone(upper_lid, rig, "head")
         lower_lid = cylinder_between(f"Eyelid.Lower.{side}", (sign*.08, -.369, 2.19), (sign*.26, -.369, 2.19), .009, skin, 12); parent_to_bone(lower_lid, rig, "head")
         ear = sphere(f"Ear.{side}", (sign*.425, -.005, 2.25), (.075,.10,.12), skin, 16, 12); parent_to_bone(ear, rig, "head")
@@ -320,6 +377,7 @@ def make_body(rig, bone_segments, profile=None):
     # Subtle upper/lower lip volumes remain separate from the animated mouth cavity.
     upper_lip = sphere("Lip.Upper", (0, -.374, 2.125), (.073, .012, .012), skin, 20, 10); parent_to_bone(upper_lip, rig, "head")
     lower_lip = sphere("Lip.Lower", (0, -.373, 2.085), (.062, .012, .010), skin, 20, 10); parent_to_bone(lower_lip, rig, "head")
+    validate_facial_expression_targets(mouth, facial_expression_meshes)
     return body, mouth
 
 
