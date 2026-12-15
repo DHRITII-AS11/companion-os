@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import {speechRecognitionAvailable,startSpeechRecognition,type SpeechRecognitionCallbacks} from "../../src/chat04/speechRecognition";
+import { resolveSpeechLocale } from "../../src/chat04/speechLocale";
 
 class FakeRecognition {
  lang=""; continuous=true; interimResults=false; maxAlternatives=0;
@@ -36,4 +37,6 @@ test.describe("Chat 04 speech recognition adapter",()=>{
   expect(errors).toEqual(["not-allowed"]);expect(ended[0].error).toBe("not-allowed");expect(ended).toHaveLength(1);
  });
  test("fails closed when recognition is unavailable",()=>{let received: string | undefined; const onError=(value: string)=>{received=value;}; expect(startSpeechRecognition("hi-IN",{onError},targetWith())).toBeNull(); expect(received).toBe("unsupported");});
+ test("uses explicit user locale before character default",()=>{expect(resolveSpeechLocale("hi-IN","en-IN")).toBe("hi-IN");expect(resolveSpeechLocale(undefined,"hi-IN")).toBe("hi-IN");expect(resolveSpeechLocale()).toBe("en-IN");});
+ test("does not silently relabel an unsupported explicit locale",()=>{expect(resolveSpeechLocale("fr-FR","en-IN")).toBeNull();});
 });
