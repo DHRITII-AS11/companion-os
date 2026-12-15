@@ -1,0 +1,240 @@
+"""Versioned Living Intelligence Landing API (principal-only until Chat 06 guest auth)."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Literal
+import hashlib
+import json
+import uuid
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+import time
+
+from app.db import get_db
+from app.models import Resource
+from app.security import require_local_access
+from app.landing.intelligence.gateway import synthesize_response
+from app.landing.orchestration.store import (
+    CONVERSATION_TYPE, TASK_TYPE, append_event, canonical_digest,
+    get_owned_task, now, task_snapshot,
+)
+
+router = APIRouter(prefix="/api/v1/landing", tags=["Living Intelligence Landing"])
+
+
+class ConversationCreate(BaseModel):
+    title: str = Field(default="New conversation", min_length=1, max_length=120)
+
+
+class TaskCreate(BaseModel):
+    message: str = Field(min_length=1, max_length=12_000)
+    execution_preference: Literal["suggest_only", "execute_allowed"] = "suggest_only"
+    client_context: dict[str, str] = Field(default_factory=dict, max_length=8)
+
+
+class ApprovalDecision(BaseModel):
+    decision: Literal["approve", "reject"]
+    plan_revision: int = Field(ge=1)
+    confirmation_text: str = Field(default="", max_length=500)
+
+
+def _principal(actor: dict[str, Any]) -> str:
+    principal_id = actor.get("user_id")
+    if not isinstance(principal_id, str) or not principal_id:
+        raise HTTPException(401, "Authenticated principal required")
+    return principal_id
+
+
+def _request_id(request: Request) -> str:
+    supplied = request.headers.get("X-Request-ID", "")
+    if 8 <= len(supplied) <= 80 and all(c.isalnum() or c in "-_." for c in supplied):
+        return supplied
+    return "req_" + uuid.uuid4().hex
+
+
+def _envelope(data: Any, request_id: str) -> dict[str, Any]:
+    return {"data": data, "meta": {
+        "api_version": "1.0", "request_id": request_id,
+        "served_at": datetime.now(timezone.utc).isoformat(),
+    }}
+
+
+def _conversation(db: Session, actor_id: str, conversation_id: str) -> Resource:
+    row = db.scalar(select(Resource).where(
+        Resource.resource_type == CONVERSATION_TYPE,
+        Resource.payload["conversation_id"].as_string() == conversation_id,
+        Resource.owner_id == actor_id,
+    ))
+    if row is None:
+        raise HTTPException(404, "Conversation not found")
+    return row
+
+
+@router.get("/session")
+def get_session(actor=Depends(require_local_access), request: Request = None):
+    # Guest actor/session resolution belongs to Chat 06. Missing auth is never a guest.
+    if actor.get("legacy_local"):
+        return {"actor": {"kind": "principal", "access_tier": "authenticated",
+                          "principal_id": actor["user_id"], "display_name": actor["display_name"]},
+                "policy_version": "principal-v1"}
+    return {"actor": {"kind": "principal", "access_tier": "authenticated",
+                      "principal_id": actor["user_id"], "display_name": actor["display_name"]},
+            "policy_version": "principal-v1"}
+
+
+@router.post("/conversations")
+def create_conversation(body: ConversationCreate, request: Request,
+                        db: Session = Depends(get_db), actor=Depends(require_local_access)):
+    actor_id = _principal(actor)
+    stamp = now()
+    conversation_id = str(uuid.uuid4())
+    row = Resource(
+        resource_type=CONVERSATION_TYPE, title=body.title.strip() or "New conversation",
+        status="active", payload={"conversation_id": conversation_id, "messages": [],
+                                  "created_at": stamp, "updated_at": stamp, "last_task_id": None},
+    )
+    db.add(row)
+    db.commit()
+    return _envelope({"conversation_id": conversation_id, "status": "active",
+                      "title": row.title, "created_at": stamp, "updated_at": stamp,
+                      "last_task_id": None, "messages": [], "next_cursor": None},
+                     _request_id(request))
+
+
+@router.get("/conversations/{conversation_id}")
+def get_conversation(conversation_id: str, request: Request,
+                     db: Session = Depends(get_db), actor=Depends(require_local_access)):
+    actor_id = _principal(actor)
+    row = _conversation(db, actor_id, conversation_id)
+    messages = row.payload.get("messages", [])
+    return _envelope({
+        "conversation_id": conversation_id, "status": row.status, "title": row.title,
+        "created_at": row.payload["created_at"], "updated_at": row.payload["updated_at"],
+        "last_task_id": row.payload.get("last_task_id"),
+        "messages": messages[-50:], "next_cursor": None,
+    }, _request_id(request))
+
+
+@router.post("/conversations/{conversation_id}/tasks")
+def create_task(conversation_id: str, body: TaskCreate, request: Request,
+                idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+                db: Session = Depends(get_db), actor=Depends(require_local_access)):
+    actor_id = _principal(actor)
+    if not idempotency_key or not 16 <= len(idempotency_key) <= 128 or any(ord(c) < 33 or ord(c) > 126 for c in idempotency_key):
+        raise HTTPException(422, "A 16–128 character visible-ASCII Idempotency-Key is required")
+    conversation = _conversation(db, actor_id, conversation_id)
+    message = body.message.strip()
+    if not message:
+        raise HTTPException(422, "Message must not be empty")
+    request_digest = canonical_digest({"conversation_id": conversation_id, "body": body.model_dump()})
+    # Replays return the original task; reusing the key with a different body conflicts.
+    existing_rows = db.scalars(select(Resource).where(
+        Resource.resource_type == TASK_TYPE, Resource.owner_id == actor_id
+    ).order_by(Resource.created_at.desc()).limit(1000)).all()
+    for existing in existing_rows:
+        if existing.payload.get("idempotency_key") == idempotency_key:
+            if existing.payload.get("request_digest") != request_digest:
+                raise HTTPException(409, "Idempotency key was already used with a different request body")
+            return _envelope({"task": task_snapshot(existing),
+                              "user_message_id": existing.payload["user_message_id"]}, _request_id(request))
+    stamp = now()
+    task_id = str(uuid.uuid4())
+    user_message_id = str(uuid.uuid4())
+    assistant_message_id = str(uuid.uuid4())
+    task = {
+        "task_id": task_id, "conversation_id": conversation_id,
+        "status_version": 1, "plan": None, "created_at": stamp, "updated_at": stamp,
+        "completed_at": None, "idempotency_key": idempotency_key,
+        "request_digest": request_digest, "user_message_id": user_message_id,
+        "assistant_message_id": assistant_message_id, "events": [],
+        "execution_preference": body.execution_preference,
+    }
+    append_event(task, "task.accepted", {"message_id": user_message_id})
+    task_row = Resource(resource_type=TASK_TYPE, title=message[:180], status="accepted", payload=task)
+    db.add(task_row)
+    conversation_payload = dict(conversation.payload)
+    messages = list(conversation_payload.get("messages", []))
+    messages.append({"message_id": user_message_id, "role": "user", "content": message, "created_at": stamp})
+    conversation_payload.update({"messages": messages[-200:], "last_task_id": task_id, "updated_at": stamp})
+    conversation.payload = conversation_payload
+    db.flush()
+
+    # Gateway is informational in v1. Client execution_preference never grants capability authority.
+    task["status_version"] = 2
+    task["updated_at"] = now()
+    response = synthesize_response(db=db, actor_id=actor_id, message=message)
+    task["status_version"] = 3
+    task["updated_at"] = now()
+    task["completed_at"] = task["updated_at"]
+    status = "completed" if response["model"]["status"] == "configured" else "partially_completed"
+    append_event(task, "task.completed" if status == "completed" else "task.degraded",
+                 {"status": status, "evidence_count": len(response["evidence"])})
+    task_row.status = status
+    task_row.payload = task
+    assistant_message = {
+        "message_id": assistant_message_id, "role": "assistant", "content": response["text"],
+        "created_at": task["updated_at"], "evidence": response["evidence"],
+        "limitations": response["limitations"], "actions_performed": [],
+    }
+    messages.append(assistant_message)
+    conversation.payload = {**conversation_payload, "messages": messages[-200:],
+                            "updated_at": task["updated_at"], "last_task_id": task_id}
+    db.commit()
+    return _envelope({"task": task_snapshot(task_row), "user_message_id": user_message_id,
+                      "assistant_message": assistant_message}, _request_id(request))
+
+
+@router.get("/tasks/{task_id}")
+def get_task(task_id: str, request: Request, db: Session = Depends(get_db),
+             actor=Depends(require_local_access)):
+    row = get_owned_task(db, _principal(actor), task_id)
+    return _envelope({"task": task_snapshot(row)}, _request_id(request))
+
+
+@router.post("/tasks/{task_id}/cancel")
+def cancel_task(task_id: str, request: Request, db: Session = Depends(get_db),
+                actor=Depends(require_local_access)):
+    row = get_owned_task(db, _principal(actor), task_id)
+    if row.status in {"completed", "partially_completed", "failed", "cancelled", "rejected"}:
+        return _envelope({"task": task_snapshot(row)}, _request_id(request))
+    row.status = "cancelled"
+    payload = dict(row.payload)
+    payload["status_version"] = int(payload.get("status_version", 1)) + 1
+    payload["updated_at"] = now()
+    append_event(payload, "task.cancelled", {"reason": "user_requested"})
+    row.payload = payload
+    db.commit()
+    return _envelope({"task": task_snapshot(row)}, _request_id(request))
+
+
+@router.get("/tasks/{task_id}/events")
+def stream_task_events(task_id: str, request: Request, after: int = 0,
+                       db: Session = Depends(get_db), actor=Depends(require_local_access)):
+    row = get_owned_task(db, _principal(actor), task_id)
+    events = [event for event in row.payload.get("events", []) if event["sequence"] > max(0, after)]
+    def generate():
+        for event in events:
+            yield f"id: {event['sequence']}\nevent: {event['type']}\ndata: {json.dumps(event, separators=(',', ':'))}\n\n"
+    return StreamingResponse(generate(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/tasks/{task_id}/approvals/{approval_id}")
+def decide_approval(task_id: str, approval_id: str, body: ApprovalDecision,
+                    request: Request, db: Session = Depends(get_db),
+                    actor=Depends(require_local_access),
+                    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+    # No landing capability registry/approval issuer is enabled in this increment.
+    # Explicitly deny rather than fabricate an approval or execute through route handlers.
+    _ = get_owned_task(db, _principal(actor), task_id)
+    raise HTTPException(409, "No approval is pending for this task; landing v1 currently enables informational A0/A1 work only")
+
+
+@router.get("/capabilities")
+def list_capabilities(request: Request):
+    # Empty is safer than projecting unreviewed legacy agent tools as landing capabilities.
+    return _envelope({"items": []}, _request_id(request))
