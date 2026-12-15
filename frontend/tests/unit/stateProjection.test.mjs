@@ -30,6 +30,7 @@ test("requests one reconciliation for a sequence gap and accepts only its matchi
   assert.equal(gap.status, "gap");
   assert.equal(gap.afterSequence, 1);
   assert.equal(gap.requestedSequence, 3);
+  assert.equal(projection.acceptDelta(event({ event_id: "state-event-3", sequence: 3, status_version: 3, state: "working" })).status, "duplicate");
   const repeatedGap = projection.acceptDelta(event({ event_id: "state-event-4", sequence: 4, status_version: 4, state: "speaking" }));
   assert.equal(repeatedGap.status, "gap");
   assert.equal(repeatedGap.requestId, gap.requestId);
