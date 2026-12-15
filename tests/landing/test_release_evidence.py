@@ -113,3 +113,13 @@ def test_workflow_run_url_must_be_https_with_host():
     data["workflow_runs"][0]["url"] = "https:///missing-host"
     with pytest.raises(release_evidence.EvidenceError, match="must be an HTTPS URL"):
         release_evidence.validate_manifest(data)
+
+
+def test_json_schema_marks_every_mandatory_gate_as_required():
+    import json
+    schema_path = Path(__file__).with_name("release_evidence.schema.json")
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    gate_schema = schema["properties"]["gates"]["items"]
+    rule = gate_schema["allOf"][0]
+    assert set(rule["if"]["properties"]["id"]["enum"]) == release_evidence.REQUIRED_GATES
+    assert rule["then"]["properties"]["required"]["const"] is True
