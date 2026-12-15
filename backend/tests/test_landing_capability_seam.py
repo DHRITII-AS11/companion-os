@@ -328,3 +328,12 @@ def test_plan_proposal_rejects_model_invented_capability():
             objective="Prepare a safe task plan.", registry=PlanRegistry(),
             policy=DenyPolicy(), adapter=PlanAdapter(),
         )
+
+
+def test_tool_metadata_risk_must_match_canonical_policy_risk():
+    service, approvals, executor = configured_service(tier="A2", approval_allowed=True)
+    call = invocation(expected_risk_tier="A0")
+    with pytest.raises(PermissionError):
+        service.invoke(object(), call)
+    assert approvals.calls == []
+    assert executor.calls == []
