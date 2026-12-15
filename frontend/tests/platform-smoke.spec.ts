@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("built application loads with accessible primary navigation", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page).toHaveTitle(/Companion OS/i);
   const navigation = page.getByRole("navigation");
   await expect(navigation).toBeVisible();
@@ -13,7 +13,7 @@ test("built application loads with accessible primary navigation", async ({ page
 });
 
 test("primary navigation changes the active destination", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/app");
   const academy = page.locator(".sidebar nav button[aria-label=\"Academy\"]");
   await academy.scrollIntoViewIfNeeded();
   await academy.click();
@@ -28,7 +28,7 @@ test("primary navigation changes the active destination", async ({ page }) => {
 
 test("growth goal creation persists through a browser reload", async ({ page }) => {
   const goalTitle = "Ship a tested learning dashboard";
-  await page.goto("/");
+  await page.goto("/app");
   const browserApiProbe = await page.evaluate(async () => {
     try {
       const response = await fetch("/health");
@@ -80,7 +80,7 @@ test("growth goal creation persists through a browser reload", async ({ page }) 
 });
 
 test("navigation is keyboard operable", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/app");
   const settings = page.getByRole("navigation").getByRole("button", { name: /Settings/ });
   await settings.focus();
   await page.keyboard.press("Enter");
@@ -89,7 +89,7 @@ test("navigation is keyboard operable", async ({ page }) => {
 
 test("application shell remains usable at a narrow viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page.locator(".app-shell")).toBeVisible();
   const dimensions = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
