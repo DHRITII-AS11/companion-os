@@ -154,4 +154,7 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./ci_landing_integration.db
           SCHEDULER_ENABLED: "false"
-        run: bash tests/landing/run_phase4_composition.sh
+        run: |
+          cd backend
+          alembic upgrade head
+          PYTHONPATH="$PWD" python -m pytest -q ../tests/landing/integration/test_ws00_composition.py
