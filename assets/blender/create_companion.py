@@ -419,6 +419,7 @@ def validate_rig(rig, body, bone_segments):
 
 def author_pose_action(rig, action_name, pose_frames):
     """Author a deterministic multi-joint body action with neutralized omitted channels."""
+    rig.animation_data_create()
     action = bpy.data.actions.new(action_name)
     rig.animation_data.action = action
     animated_bones = sorted({
