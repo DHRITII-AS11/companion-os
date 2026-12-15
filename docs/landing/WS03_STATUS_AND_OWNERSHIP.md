@@ -2,7 +2,7 @@
 
 **Owner:** Chat 03 — AI Intelligence and Agent Orchestration Engineering Workstream  
 **Phase 0:** COMPLETE — FORMALLY ACCEPTED by Chat 00 on 2026-12-15  
-**Phase 1:** IN PROGRESS — initial gateway/router implementation committed; integration and acceptance gates remain open  
+**Phase 1:** IMPLEMENTATION IN PROGRESS — Chat 03-owned gateway, retrieval, orchestration, capability seams and tests are implemented incrementally; cross-workstream wiring and final acceptance remain open  
 **Approved implementation branch:** `feat/landing-ws03-intelligence-gateway`  
 **Base contract branch:** `docs/landing-phase2-contracts`  
 **Contract baseline:** v1.0.0 (accepted/frozen)
@@ -28,14 +28,14 @@
 
 ## Latest Phase 1 implementation checkpoint
 
-- Latest code checkpoint before this status update: `28fe57e6b898a716b2f09a6eeb382df7de217fc5`.
+- Latest implementation checkpoint before this status update: `a5f2d3d1152a3439134c5bdf150db754beb0d2fb`.
 - P1.1 adapter foundation: typed adapter over the existing `app.llm.complete_json`; strict purpose-specific output schemas for synthesis, intent classification, plan proposals and capability argument drafts; bounded JSON, purpose budgets, correlation IDs and metadata-only telemetry. The shared LLM transport still has a fixed 45-second timeout, so shorter adapter deadlines are validated but not enforced at the HTTP transport.
 - P1.2 authorized retrieval: principal ownership is applied in SQL before document payloads are loaded/ranked; bounded candidate and serialized context sizes; safe page/score normalization; stable opaque source refs; citation allow-list; retrieved prompt-injection regression and cross-principal tests. Private Memory remains excluded.
 - P1.3 orchestration: principal-owned conversation/task snapshots and ordered persisted events on existing `Resource` rows; body-digest idempotency with principal row locking on databases supporting `FOR UPDATE`; conditional task transitions/cancellation; owner preauthorization before SSE; correct SSE frame delimiters; frozen v1 message projection and cursor pagination. Conversation finalization locks the conversation row only for the final write transaction.
 - P1.3 recovery: added `recover_pending_tasks(process_task=...)` to resume persisted accepted tasks and reclaim stale informational planning tasks with compare-and-swap and a persisted recovery event. Chat 00 must call this hook from application startup/lifespan; the workstream does not edit the composition root.
 - P1.4 policy/capability seam: added typed interfaces for canonical registry, deterministic actor policy, plan-bound one-time approval consumer and canonical executor. Added non-executable plan proposal validation against actor-visible registry descriptors; A2/A3 approval gating, A3 step-up gating and A4 denial. No second registry or executor is created. The service remains unconfigured until the canonical runtime owner injects the approved implementations.
 - P1.5 evidence: tests cover adapter budgets/schema/failures/telemetry redaction, retrieval ownership/bounds, prompt injection, task lifecycle/idempotency/cancellation, SSE framing and ownership, conversation pagination, plan proposal allow-listing, approval/risk gating and stale task recovery.
-- Current exact-head CI for the latest code checkpoint is pending; no pass is claimed until push and PR workflows complete on the final documentation head.
+- Push CI run `49490409530` for `a5f2d3d1152a3439134c5bdf150db754beb0d2fb`: SUCCESS (frontend build/browser acceptance/accessibility and backend/SQLite migration suite passed). Pull-request CI run `49490419395` for the same head: pending at this checkpoint. A later documentation commit will require fresh exact-head CI.
 - PR #44 remains draft, open and unmerged. No change to `main`, no deployment claim.
 
 ### Remaining integration and acceptance gates
@@ -88,4 +88,4 @@ Until those seams are confirmed:
 
 ## Acceptance rule
 
-Phase 1 remains in progress until implementation, contract conformance, security regression tests, documentation, exact-head push CI and PR CI pass; cross-workstream dependencies are accepted; and Chat 00 explicitly accepts the Phase 1 PR. No merge or deployment is authorized by the Phase 0 ruling.
+Phase 1 implementation work is being completed before the final approval stage, per the project execution instruction. Do not treat a pending external integration as permission to duplicate another workstream's ownership. Final acceptance remains separate: contract conformance, security regression tests, documentation, exact-head push CI and PR CI must pass; cross-workstream dependencies must be wired by their owners; then Chat 00 explicitly accepts the Phase 1 PR. No merge or deployment is authorized by the Phase 0 ruling.
