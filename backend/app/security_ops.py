@@ -1,5 +1,6 @@
 """Security audit visibility and production readiness diagnostics."""
 import hashlib
+import hmac
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -62,6 +63,14 @@ def readiness(_: dict = Depends(require_local_access)):
 
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 @router.get("/operations")
 def operations_status(
     authorization: str | None = Header(default=None),
@@ -72,20 +81,31 @@ def operations_status(
 
     _require_master_credential(authorization)
     now = datetime.now(timezone.utc)
-    active_principals = db.scalar(
-        select(func.count()).select_from(UserIdentity).where(UserIdentity.is_active.is_(True))
-    ) or 0
-    audit_events_24h = db.scalar(
-        select(func.count()).select_from(SecurityAuditEvent).where(
-            SecurityAuditEvent.created_at >= now - timedelta(hours=24)
-        )
-    ) or 0
+    readiness = readiness_status()
+    readiness_code = getattr(readiness, "status_code", 200)
+    active_principals = None
+    audit_events_24h = None
+    database_status = "ok" if readiness_code == 200 else "unavailable_or_migration_drift"
+    if readiness_code == 200:
+        try:
+            active_principals = db.scalar(
+                select(func.count()).select_from(UserIdentity).where(UserIdentity.is_active.is_(True))
+            ) or 0
+            audit_events_24h = db.scalar(
+                select(func.count()).select_from(SecurityAuditEvent).where(
+                    SecurityAuditEvent.created_at >= now - timedelta(hours=24)
+                )
+            ) or 0
+        except Exception:
+            db.rollback()
+            database_status = "unavailable"
 
     backup_dir_value = os.getenv("COMPANION_BACKUP_DIR", "").strip()
     backup = {
         "configured": bool(backup_dir_value),
         "latest_age_seconds": None,
         "checksum_present": False,
+        "integrity": "not_checked",
         "status": "not_configured" if not backup_dir_value else "missing",
     }
     if backup_dir_value:
@@ -102,31 +122,42 @@ def operations_status(
                     modified, latest, checksum = max(candidates, key=lambda item: item[0])
                     backup["latest_age_seconds"] = max(0, int(now.timestamp() - modified))
                     backup["checksum_present"] = True
-                    backup["status"] = "fresh" if backup["latest_age_seconds"] <= settings.backup_max_age_seconds else "stale"
-        except OSError:
+                    expected = checksum.read_text(encoding="utf-8").split()[0]
+                    actual = _sha256_file(latest)
+                    if len(expected) != 64 or not hmac.compare_digest(expected.lower(), actual):
+                        backup["integrity"] = "invalid"
+                        backup["status"] = "checksum_invalid"
+                    else:
+                        backup["integrity"] = "verified"
+                        backup["status"] = "fresh" if backup["latest_age_seconds"] <= settings.backup_max_age_seconds else "stale"
+        except (OSError, ValueError, IndexError):
             backup["status"] = "unavailable"
 
-    readiness = readiness_status()
-    readiness_code = getattr(readiness, "status_code", 200)
+    alerts = []
+    if database_status != "ok":
+        alerts.append("database_not_ready")
+    if backup["status"] == "not_configured":
+        alerts.append("backup_not_configured")
+    elif backup["status"] == "missing":
+        alerts.append("backup_missing")
+    elif backup["status"] == "stale":
+        alerts.append("backup_stale")
+    elif backup["status"] == "checksum_invalid":
+        alerts.append("backup_checksum_invalid")
+    elif backup["status"] == "unavailable":
+        alerts.append("backup_status_unavailable")
+
     return {
         "timestamp": now.isoformat(),
-        "readiness": "ready" if readiness_code == 200 else "not_ready",
-        "database": "ok" if readiness_code == 200 else "unavailable_or_migration_drift",
-        "active_principals": int(active_principals),
-        "security_audit_events_24h": int(audit_events_24h),
+        "readiness": "ready" if database_status == "ok" else "not_ready",
+        "database": database_status,
+        "active_principals": int(active_principals) if active_principals is not None else None,
+        "security_audit_events_24h": int(audit_events_24h) if audit_events_24h is not None else None,
         "scheduler": {
             "enabled": bool(settings.scheduler_enabled),
             "interval_seconds": max(15, int(settings.scheduler_interval_seconds)),
             "execution_model": "single-process-in-process",
         },
         "backup": backup,
-        "alerts": [
-            alert for alert in (
-                "database_not_ready" if readiness_code != 200 else None,
-                "backup_not_configured" if backup["status"] == "not_configured" else None,
-                "backup_missing" if backup["status"] == "missing" else None,
-                "backup_stale" if backup["status"] == "stale" else None,
-                "backup_status_unavailable" if backup["status"] == "unavailable" else None,
-            ) if alert
-        ],
+        "alerts": alerts,
     }
