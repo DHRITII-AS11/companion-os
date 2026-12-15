@@ -170,7 +170,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       holographicUniforms.forEach(uniform => { uniform.intensity.value = bounded; });
       element.dataset.holographicIntensity = bounded.toFixed(2);
     };
-    element.dataset.holographic = "true";
+    element.dataset.holographic = String(Boolean(renderer));
     element.dataset.holographicMaterials = "0";
     setHolographicIntensity(.18);
 
