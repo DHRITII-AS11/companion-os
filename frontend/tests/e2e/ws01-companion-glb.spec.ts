@@ -119,7 +119,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
     version: 1, event_id: "ws01-state-gap-acceptance", occurred_at: new Date().toISOString(),
-    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 3, status_version: 2, state: "working"
+    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 9, status_version: 8, state: "working"
   } })));
   await expect(viewer).toHaveAttribute("data-state-projection", "stale-gap");
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
