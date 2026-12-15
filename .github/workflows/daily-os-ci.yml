@@ -89,6 +89,12 @@ jobs:
           TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
           SCHEDULER_ENABLED: "false"
         run: python -m pytest -q -rs tests/test_daily_os_migrations.py
+      - name: Verify shared PostgreSQL rate-limit concurrency
+        env:
+          DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
+          RUN_POSTGRES_RATE_LIMIT_TESTS: "1"
+          SCHEDULER_ENABLED: "false"
+        run: alembic upgrade head && python -m pytest -q tests/test_platform_security_boundary_regressions.py::test_shared_postgres_rate_limit_is_atomic_under_concurrency
 
   frontend-build:
     runs-on: ubuntu-24.04
