@@ -10,7 +10,7 @@ import uuid
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 import time
 
@@ -126,11 +126,20 @@ def _process_task(actor_id: str, task_id: str) -> None:
         if row.status != "accepted":
             return
         payload = dict(row.payload)
+        expected_updated_at = row.updated_at
         payload["status_version"] = int(payload.get("status_version", 1)) + 1
         payload["updated_at"] = now()
         append_event(payload, "task.step.progress", {"phase": "planning"})
-        row.status = "planning"
-        row.payload = payload
+        claimed = db.execute(update(Resource).where(
+            Resource.id == row.id,
+            Resource.resource_type == TASK_TYPE,
+            Resource.owner_id == actor_id,
+            Resource.status == "accepted",
+            Resource.updated_at == expected_updated_at,
+        ).values(status="planning", payload=payload).execution_options(synchronize_session=False))
+        if claimed.rowcount != 1:
+            db.rollback()
+            return
         db.commit()
         try:
             conversation = db.scalar(select(Resource).where(
@@ -152,13 +161,22 @@ def _process_task(actor_id: str, task_id: str) -> None:
             payload = dict(row.payload)
             stamp = now()
             status = "completed" if response["model"]["status"] == "configured" else "partially_completed"
+            expected_updated_at = row.updated_at
             payload["status_version"] = int(payload.get("status_version", 1)) + 1
             payload["updated_at"] = stamp
             payload["completed_at"] = stamp
             append_event(payload, "task.completed" if status == "completed" else "task.degraded",
                          {"status": status, "evidence_count": len(response["evidence"])})
-            row.status = status
-            row.payload = payload
+            finalized = db.execute(update(Resource).where(
+                Resource.id == row.id,
+                Resource.resource_type == TASK_TYPE,
+                Resource.owner_id == actor_id,
+                Resource.status == "planning",
+                Resource.updated_at == expected_updated_at,
+            ).values(status=status, payload=payload).execution_options(synchronize_session=False))
+            if finalized.rowcount != 1:
+                db.rollback()
+                return
             conversation = db.scalar(select(Resource).where(
                 Resource.resource_type == CONVERSATION_TYPE,
                 Resource.payload["conversation_id"].as_string() == payload["conversation_id"],
@@ -260,13 +278,24 @@ def cancel_task(task_id: str, request: Request, db: Session = Depends(get_db),
     row = get_owned_task(db, _principal(actor), task_id)
     if row.status in {"completed", "partially_completed", "failed", "cancelled", "rejected"}:
         return _envelope({"task": task_snapshot(row)}, _request_id(request))
-    row.status = "cancelled"
     payload = dict(row.payload)
+    expected_updated_at = row.updated_at
     payload["status_version"] = int(payload.get("status_version", 1)) + 1
     payload["updated_at"] = now()
     append_event(payload, "task.cancelled", {"reason": "user_requested"})
-    row.payload = payload
+    changed = db.execute(update(Resource).where(
+        Resource.id == row.id,
+        Resource.resource_type == TASK_TYPE,
+        Resource.owner_id == _principal(actor),
+        Resource.status.in_(["accepted", "planning"]),
+        Resource.updated_at == expected_updated_at,
+    ).values(status="cancelled", payload=payload).execution_options(synchronize_session=False))
+    if changed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Task state changed before cancellation; reload its current state")
     db.commit()
+    db.expire(row)
+    db.refresh(row)
     return _envelope({"task": task_snapshot(row)}, _request_id(request))
 
 
