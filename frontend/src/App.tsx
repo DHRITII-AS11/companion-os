@@ -2,6 +2,7 @@ import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { Activity, BookOpen, Bot, BriefcaseBusiness, CalendarDays, CreditCard, Bell, ChevronRight, Code2, FileText, FolderKanban, GraduationCap, LayoutDashboard, Mic, Plus, Radio, Send, ShieldCheck, Sparkles, Target, Video, Workflow, Zap, Palette, Moon, Sun, Flower2, BookMarked, FlaskConical, BrainCircuit, Layers3, Trophy } from "lucide-react";
 import { api, API_BASE_URL } from "./api";
 import Companion3D from "./components/Companion3D";
+import "./voice.css";
 import CharacterStudio from "./components/CharacterStudio";
 import EngineeringArena from "./components/EngineeringArena";
 import AcademyWorkflows from "./components/AcademyWorkflows";
