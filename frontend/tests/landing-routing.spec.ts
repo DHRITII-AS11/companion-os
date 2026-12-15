@@ -6,7 +6,7 @@ test("public landing renders without mounting the authenticated workspace", asyn
   await expect(page.getByRole("heading", { name: /One companion\. Every possibility\./i })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Skip to content/ })).toHaveAttribute("href", "#cos-main");
-  await expect(page.locator(".app-shell")).toHaveCount(0);
+  await expect(page.locator(".app-shell")).toHaveCount(0);\n  await expect(page.getByRole("region", { name: "Companion visual preview" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Explore Companion OS/ })).toHaveAttribute("href", "/app#/overview");
 });
 
@@ -37,4 +37,21 @@ test("browser back and forward preserve public section navigation", async ({ pag
   await expect(page).toHaveURL(/\/$/);
   await page.goForward();
   await expect(page).toHaveURL(/#cos-platform$/);
+});
+
+
+test("landing hero mounts the existing Companion3D renderer when the preview enters view", async ({ page }) => {
+  await page.goto("/");
+  const preview = page.getByTestId("landing-companion-preview");
+  await preview.scrollIntoViewIfNeeded();
+  await expect(preview.locator(".avatar-stage")).toHaveCount(1);
+  await expect(page.locator(".app-shell")).toHaveCount(0);
+});
+
+test("landing hero respects reduced-motion preference without mounting WebGL", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const preview = page.getByTestId("landing-companion-preview");
+  await expect(preview.getByRole("img", { name: /Static Companion preview shown because reduced motion is enabled/i })).toBeVisible();
+  await expect(preview.locator("canvas")).toHaveCount(0);
 });
