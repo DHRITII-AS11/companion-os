@@ -177,6 +177,34 @@ def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
             for evidence in item.get("evidence", []):
                 assert set(evidence) == {"reference", "label"}
 
+        # Exercise cursor pagination over a history larger than one API page.
+        import uuid
+        from sqlalchemy import select
+        with SessionLocal() as db:
+            db.info["principal_id"] = owner_id
+            conversation_row = db.scalar(select(Resource).where(
+                Resource.resource_type == "landing_conversation",
+                Resource.payload["conversation_id"].as_string() == conversation_id,
+                Resource.owner_id == owner_id,
+            ))
+            payload = dict(conversation_row.payload)
+            history = list(payload["messages"])
+            history.extend({
+                "message_id": str(uuid.uuid4()), "role": "user",
+                "content": f"history item {index}", "created_at": "2026-12-15T00:00:00+00:00",
+            } for index in range(55))
+            conversation_row.payload = {**payload, "messages": history}
+            db.commit()
+        first_page = client.get(f"/api/v1/landing/conversations/{conversation_id}")
+        first_data = first_page.json()["data"]
+        assert len(first_data["messages"]) == 50
+        assert first_data["next_cursor"]
+        second_page = client.get(
+            f"/api/v1/landing/conversations/{conversation_id}?cursor={first_data['next_cursor']}"
+        )
+        assert len(second_page.json()["data"]["messages"]) == 7
+        assert second_page.json()["data"]["next_cursor"] is None
+
         actor["user_id"] = other_id
         denied = client.get(f"/api/v1/landing/tasks/{task_id}")
         assert denied.status_code == 404
