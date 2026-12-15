@@ -21,6 +21,19 @@ class LandingSecretScannerTests(unittest.TestCase):
         self.assertNotIn(canary, repr(findings))
     def test_private_key_marker_is_detected(self):
         self.assertIn("private-key", secret_scan.scan_text("-----BEGIN PRIVATE KEY-----"))
+    def test_known_credential_shapes_are_detected(self):
+        aws_key = "AKIA" + "A" * 16
+        github_token = "ghp_" + "b" * 30
+        self.assertIn("aws-access-key", secret_scan.scan_text(aws_key))
+        self.assertIn("github-token", secret_scan.scan_text(github_token))
+    def test_scanner_reports_rule_without_secret_contents(self):
+        canary = "CANARY_" + "z" * 40
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "runtime.log"
+            path.write_text("credential=" + canary, encoding="utf-8")
+            findings = secret_scan.scan_paths([Path(temp)], [canary])
+        self.assertEqual(findings[0][2], "configured-canary")
+        self.assertNotIn(canary, repr(findings))
     def test_safe_placeholder_is_not_flagged(self):
         self.assertEqual(secret_scan.scan_text('API_TOKEN="replace-me"'), [])
 class LandingReleaseGateTests(unittest.TestCase):
@@ -35,6 +48,14 @@ class LandingReleaseGateTests(unittest.TestCase):
         self.assertEqual(release_gate.validate_release_environment(env,"production"), [])
         env["CORS_ORIGINS"]="*"
         self.assertTrue(release_gate.validate_release_environment(env,"production"))
+    def test_production_rejects_shared_secrets_and_non_tls_database(self):
+        env = {"GITHUB_SHA":"c"*40,"ENVIRONMENT":"production",
+        "DATABASE_URL":"postgresql+psycopg://user:pass@db.example/app",
+        "CORS_ORIGINS":"https://app.example","API_TOKEN":"x"*40,
+        "PRINCIPAL_TOKEN_SECRET":"x"*40,"OAUTH_STATE_SECRET":"y"*40,"TOKEN_ENCRYPTION_KEY":"z"*40}
+        errors = release_gate.validate_release_environment(env,"production")
+        self.assertTrue(any("TLS" in error for error in errors))
+        self.assertTrue(any("distinct" in error for error in errors))
 class LandingDocsGateTests(unittest.TestCase):
     def test_docs_gate_reports_missing_artifacts(self):
         with tempfile.TemporaryDirectory() as temp:
