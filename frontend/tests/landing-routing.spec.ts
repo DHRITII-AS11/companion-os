@@ -18,7 +18,8 @@ test("landing section links navigate to their semantic targets", async ({ page }
   await page.goto("/");
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Capabilities" }).click();
   await expect(page).toHaveURL(/#cos-capabilities$/);
-  await expect(page.getByRole("heading", { name: "From curiosity to capability." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "One space. Many ways forward." })).toBeVisible();
+  await expect(page.locator(".cos-landing__capability-card")).toHaveCount(4);
 });
 
 test("workspace route remains behind the existing authentication gate", async ({ page }) => {
