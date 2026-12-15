@@ -41,7 +41,7 @@ def test_oversized_context_is_rejected_before_provider_call(monkeypatch):
     with pytest.raises(ValueError, match="context exceeds"):
         adapters.ExistingLLMAdapter().complete(
             purpose="intent_classification", system_prompt="safe",
-            payload={"message": "x" * 9000}, max_output_tokens=300,
+            payload={"message": "x" * 9000}, max_output_tokens=300, deadline_ms=15_000,
         )
 
 
