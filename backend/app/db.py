@@ -37,6 +37,22 @@ class PrincipalScopedSession(SQLAlchemySession):
             )
         return super().connection(*args, **kwargs)
 
+    def get_bind(self, *args, **kwargs):
+        if self.info.get("principal_id"):
+            # ORM internals resolve their bind through this exact private path.
+            # Deny application-level extraction of the Engine, which would let
+            # callers open unscoped Core or DBAPI connections.
+            import sys
+            caller = sys._getframe(1)
+            if not (
+                caller.f_code.co_name == "_connection_for_bind"
+                and caller.f_globals.get("__name__") == "sqlalchemy.orm.session"
+            ):
+                raise PermissionError(
+                    "Direct Engine access is disabled in principal-scoped sessions; use tenant-scoped ORM statements."
+                )
+        return super().get_bind(*args, **kwargs)
+
     def get(self, entity, ident, **kwargs):
         principal_id = self.info.get("principal_id")
         if principal_id:
