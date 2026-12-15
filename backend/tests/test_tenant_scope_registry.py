@@ -18,6 +18,7 @@ def test_every_owner_bearing_model_is_registered_in_principal_scope_policy():
         "business_ledger_entries",
         "notifications",
         "security_audit_events",
+        "payment_refund_requests",
     }
     owner_bearing_tables = {
         table.name for table in Base.metadata.tables.values()
