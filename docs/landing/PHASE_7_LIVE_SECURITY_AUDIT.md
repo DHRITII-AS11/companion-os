@@ -145,3 +145,18 @@ Owner remediation/evidence requests were posted:
 - WS-07 PR #57 comment `7728864009`.
 
 No owner approval was requested. All owner evidence remains pending until exact current heads and runs are independently refreshed.
+
+
+### Current producer CI refresh (2026-12-15)
+
+| PR | Exact head | Workflow | Result | Security relevance |
+|---|---|---|---|---|
+| WS-01 #37 | `43389d7712d6e6d07060bd12caad2aef5f003251` | `49485172881` | FAILURE: generated GLB viewer acceptance; 5 browser projects expect `forced_alignment` but receive `estimated_grapheme`. Backend and GLB generation pass. | Keep untrusted provenance downgraded; WS-01 must correct fixture/expectation, not weaken renderer trust rules. |
+| WS-03 #44 | `cb21ef33621bc1582b9552c8c943ce0e4e11c0c7` | `49498923264` | FAILURE: backend 4 failed / 413 passed; frontend passes; PostgreSQL migration suite skipped after backend failure. Three failures report invalid/unavailable agent descriptors; one task recovery expectation differs. | Current WS-03 integrated security candidate is not green. Owner remediation request posted as comment `7728906509`. |
+| WS-04 #47 | `4b06e8282a889cc51aa3b706748ea1934b28b361` | `49492868350` | Backend/frontend SUCCESS. | Does not replace transcript confirmation, provenance or physical-device acceptance evidence. |
+| WS-06 #55 | `6ad079a1335086b55ecc5b54057dc04a616e792b` | `49494059299` | Backend/frontend SUCCESS. | Does not by itself prove guest A0 deny matrix, resolver consumption or concurrent guest quota behavior. |
+| WS-07 #57 | `43e2e7a6fed8db13029980acd193bdec280a6638` | No exact-head PR workflow run returned. | NOT VERIFIED. | Independent integrated security evidence remains missing. |
+
+Chat 00 PR #77 exact head `e2aa4d3c14810ca5deab5cfee9a598728c5e93c4`, run `49499018716`: SUCCESS for backend tests, SQLite migration suite, PostgreSQL migration integration suite, frontend browser acceptance/accessibility and build. This is not producer or integrated-candidate acceptance.
+
+The latest Phase 7 governance PR #71 head is `6d937dee87103e5239d9e96f0f82a46dc76a80df`; exact-head run `49499827885` is pending at the time of this update.
