@@ -107,7 +107,7 @@ def test_linked_engineering_assessment_gates_academy_practice_and_project():
             verify_engineering_assessment(db,node,"two-sum")
             assert False,"an accepted engineering attempt is required"
         except PermissionError: pass
-        db.add(Resource(resource_type="engineering_attempt",title="Two Sum accepted",status="accepted",payload={"problem_id":"two-sum","result":{"score":92,"functional_score":100}}));db.commit()
+        db.add(Resource(owner_id="local",resource_type="engineering_attempt",title="Two Sum accepted",status="accepted",payload={"problem_id":"two-sum","result":{"score":92,"functional_score":100}}));db.commit()
         verified=verify_engineering_assessment(db,node,"two-sum")
         assert verified["assessment"]["verified"] is True and verified["stages"]["practice"] is True
         complete_stage(db,node,"practice","The automated assessment was verified.")
