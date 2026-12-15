@@ -79,6 +79,7 @@ def test_adaptive_recommendations_prioritize_failed_evidence_with_explanation():
         target = next(skill for skill in skills if skill.payload.get("assessment_problem_id"))
         untouched = next(skill for skill in skills if skill.id != target.id)
         db.add(Resource(
+            owner_id="local",
             resource_type="engineering_attempt",
             title="Latest failed challenge",
             status="rejected",
