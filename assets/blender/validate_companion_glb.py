@@ -21,6 +21,13 @@ REQUIRED_CLIPS = {
     "Companion_Idle", "Companion_Wave", "Companion_Present",
     "Companion_Point", "Companion_Think", "Companion_Talk_Demo",
 }
+REQUIRED_BODY_CHANNELS = {
+    "Companion_Idle": {"head", "spine", "upper_arm.L", "upper_arm.R"},
+    "Companion_Wave": {"upper_arm.R", "lower_arm.R", "hand.R"},
+    "Companion_Present": {"upper_arm.L", "lower_arm.L", "hand.L", "upper_arm.R", "lower_arm.R", "hand.R"},
+    "Companion_Point": {"upper_arm.R", "lower_arm.R", "hand.R"},
+    "Companion_Think": {"head", "upper_arm.L", "lower_arm.L", "hand.L"},
+}
 REQUIRED_CHARACTER_NODES = {
     "Companion_Rig", "Companion_Body_Skinned", "Hair_Cap",
     "EyeWhite.L", "EyeWhite.R", "Iris.L", "Iris.R",
@@ -107,6 +114,50 @@ def validate(document: dict, require_full: bool = True) -> list[str]:
         missing_nodes = sorted(REQUIRED_CHARACTER_NODES - node_names)
         if missing_nodes:
             errors.append("missing character model components: " + ", ".join(missing_nodes))
+
+        node_name_by_index = {
+            index: str(item.get("name", ""))
+            for index, item in enumerate(nodes)
+        }
+        animation_by_name = {
+            str(item.get("name", "")): item
+            for item in animations
+        }
+        for clip_name, expected_bones in REQUIRED_BODY_CHANNELS.items():
+            animation = animation_by_name.get(clip_name)
+            if animation is None:
+                continue
+            channels = animation.get("channels") or []
+            animated_bones = set()
+            for channel in channels:
+                target = channel.get("target") or {}
+                node_name = node_name_by_index.get(target.get("node"))
+                if node_name and target.get("path") == "rotation":
+                    animated_bones.add(node_name)
+                sampler_index = channel.get("sampler")
+                if not isinstance(sampler_index, int) or not 0 <= sampler_index < len(animation.get("samplers") or []):
+                    errors.append(f"animation {clip_name} has an invalid sampler reference")
+            missing_bones = sorted(expected_bones - animated_bones)
+            if missing_bones:
+                errors.append(
+                    f"animation {clip_name} is missing body channels: " + ", ".join(missing_bones)
+                )
+
+        talk_animation = animation_by_name.get("Companion_Talk_Demo")
+        if talk_animation is not None:
+            mouth_node_indices = {
+                index for index, item in enumerate(nodes)
+                if item.get("name") == "Mouth_Visemes"
+            }
+            has_mouth_weights = any(
+                (channel.get("target") or {}).get("node") in mouth_node_indices
+                and (channel.get("target") or {}).get("path") == "weights"
+                and isinstance(channel.get("sampler"), int)
+                and 0 <= channel.get("sampler") < len(talk_animation.get("samplers") or [])
+                for channel in (talk_animation.get("channels") or [])
+            )
+            if not has_mouth_weights:
+                errors.append("animation Companion_Talk_Demo is missing Mouth_Visemes weight channels")
     return errors
 
 
