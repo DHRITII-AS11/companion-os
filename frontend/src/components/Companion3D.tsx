@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 type VisemeName = "aa" | "ee" | "oh" | "fv" | "mbp" | "rest";
+type HolographicUniforms = { time: { value: number }; intensity: { value: number } };
 type VisemeCue = { atMs: number; durationMs?: number; viseme: VisemeName };
 type SpeechCue = { at_ms?: number; char_index?: number; line_numbers?: number[]; step_index?: number | null; cue_source?: CueSourceV1; correlation_id?: string };
 type SpeakDetail = { text: string; lang?: string; audioUrl?: string; visemes?: VisemeCue[]; speechCues?: SpeechCue[]; emotion?: string; gesture?: string; cueSource?: string; correlationId?: string };
@@ -136,6 +137,43 @@ export default function Companion3D() {
       element.appendChild(renderer.domElement);
     }
 
+    // Lightweight shader treatment on the existing materials; no second renderer.
+    const holographicUniforms: HolographicUniforms[] = [];
+    const applyHolographicMaterial = (material: THREE.Material) => {
+      const standard = material as THREE.MeshStandardMaterial & { userData: Record<string, unknown> };
+      if (!standard.isMeshStandardMaterial || standard.userData.companionHolographic === true) return;
+      standard.userData.companionHolographic = true;
+      const uniforms: HolographicUniforms = { time: { value: 0 }, intensity: { value: .18 } };
+      holographicUniforms.push(uniforms);
+      const previousCompile = standard.onBeforeCompile;
+      standard.onBeforeCompile = (shader, activeRenderer) => {
+        previousCompile.call(standard, shader, activeRenderer);
+        shader.uniforms.uCompanionHoloTime = uniforms.time;
+        shader.uniforms.uCompanionHoloIntensity = uniforms.intensity;
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
+uniform float uCompanionHoloTime;
+uniform float uCompanionHoloIntensity;`);
+        shader.fragmentShader = shader.fragmentShader.replace("#include <dithering_fragment>", `#include <dithering_fragment>
+float companionScan = 0.5 + 0.5 * sin(gl_FragCoord.y * 0.22 + uCompanionHoloTime * 2.4);
+float companionRim = pow(1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0), 2.0);
+vec3 companionHoloColor = vec3(0.16, 0.82, 1.0);
+float companionHoloMix = clamp(uCompanionHoloIntensity * (0.07 + companionScan * 0.09 + companionRim * 0.38), 0.0, 0.48);
+gl_FragColor.rgb = mix(gl_FragColor.rgb, companionHoloColor, companionHoloMix);
+gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim * 0.12;`);
+      };
+      const previousProgramKey = standard.customProgramCacheKey.bind(standard);
+      standard.customProgramCacheKey = () => `${previousProgramKey()}|companion-holographic-v1`;
+      standard.needsUpdate = true;
+    };
+    const setHolographicIntensity = (intensity: number) => {
+      const bounded = THREE.MathUtils.clamp(intensity, 0, 1);
+      holographicUniforms.forEach(uniform => { uniform.intensity.value = bounded; });
+      element.dataset.holographicIntensity = bounded.toFixed(2);
+    };
+    element.dataset.holographic = "true";
+    element.dataset.holographicMaterials = "0";
+    setHolographicIntensity(.18);
+
     scene.add(new THREE.HemisphereLight(0xddeeff, 0x536070, 2.1));
     const key = new THREE.DirectionalLight(0xffffff, 2.4);
     key.position.set(3, 5, 4);
@@ -176,6 +214,11 @@ export default function Companion3D() {
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -1.12;
     scene.add(floor);
+    avatar.traverse(object => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).filter(Boolean).forEach(applyHolographicMaterial);
+    });
 
     const resize = () => {
       if (!renderer) return;
@@ -223,6 +266,10 @@ export default function Companion3D() {
     let lastSpeechCueIndex = -1;
     let activeCueSource: CueSourceV1 | undefined;
     let activeSpeechCorrelationId: string | undefined;
+    const holographicStateIntensity: Record<CompanionStateV1, number> = {
+      idle: .18, listening: .52, planning: .68, working: .82,
+      awaiting_approval: .42, speaking: .64, degraded: .16, error: .12
+    };
     const taskStateCursors = new Map<string, { sequence: number; statusVersion: number }>();
     const seenStateEventIds = new Set<string>();
     const seenOtherEventIds = new Set<string>();
@@ -486,6 +533,7 @@ export default function Companion3D() {
         element.dataset.companionTaskStatusVersion = String(detail.status_version);
       }
       element.dataset.companionState = detail.state;
+      setHolographicIntensity(holographicStateIntensity[detail.state]);
       applyExpression(detail.emotion || (detail.state === "error" || detail.state === "degraded" ? "concerned" : "neutral"));
       const gestures: Record<CompanionStateV1, string> = {
         idle: "idle", listening: "listen", planning: "think", working: "think",
@@ -556,12 +604,16 @@ export default function Companion3D() {
         let skinnedMeshCount = 0;
         loadedModel.traverse(object => {
           const mesh = object as THREE.Mesh;
+          if (mesh.isMesh) {
+            (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).filter(Boolean).forEach(applyHolographicMaterial);
+          }
           if (object.type === "SkinnedMesh" || (mesh as THREE.Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh === true) skinnedMeshCount += 1;
           if (mesh.isMesh && mesh.morphTargetDictionary) {
             morphMeshes.push(mesh);
             Object.keys(mesh.morphTargetDictionary).forEach(name => exportedMorphTargets.add(name));
           }
         });
+        element.dataset.holographicMaterials = String(holographicUniforms.length);
         element.dataset.modelMorphTargets = [...exportedMorphTargets].sort().join(",");
         element.dataset.modelSkinnedMeshes = String(skinnedMeshCount);
         const gltfNodes = (gltf as any).parser?.json?.nodes || [];
@@ -599,6 +651,7 @@ export default function Companion3D() {
       frame += .012;
       const now = performance.now();
       const delta = animationClock.getDelta();
+      if (!reduceMotion) holographicUniforms.forEach(uniform => { uniform.time.value = now * .001; });
       if (!reduceMotion) mixer?.update(delta);
       const activeAction = element.dataset.activeAnimation ? animationActions.get(element.dataset.activeAnimation) : undefined;
       element.dataset.animationTime = String(activeAction?.time ?? 0);
