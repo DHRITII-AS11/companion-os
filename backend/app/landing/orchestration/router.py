@@ -109,12 +109,33 @@ def get_conversation(conversation_id: str, request: Request,
                      db: Session = Depends(get_db), actor=Depends(require_local_access)):
     actor_id = _principal(actor)
     row = _conversation(db, actor_id, conversation_id)
-    messages = row.payload.get("messages", [])
+    stored_messages = row.payload.get("messages", [])
+    messages = []
+    for item in stored_messages[-50:]:
+        if not isinstance(item, dict):
+            continue
+        projected = {
+            "message_id": item.get("message_id"),
+            "role": item.get("role"),
+            "content": item.get("content", ""),
+            "created_at": item.get("created_at"),
+        }
+        evidence = item.get("evidence", [])
+        if isinstance(evidence, list):
+            projected["evidence"] = [
+                {"reference": entry.get("source_ref", entry.get("reference", "")),
+                 "label": entry.get("title", entry.get("label", ""))}
+                for entry in evidence
+                if isinstance(entry, dict)
+                and isinstance(entry.get("source_ref", entry.get("reference")), str)
+                and isinstance(entry.get("title", entry.get("label")), str)
+            ][:8]
+        messages.append(projected)
     return _envelope({
         "conversation_id": conversation_id, "status": row.status, "title": row.title,
         "created_at": row.payload["created_at"], "updated_at": row.payload["updated_at"],
         "last_task_id": row.payload.get("last_task_id"),
-        "messages": messages[-50:], "next_cursor": None,
+        "messages": messages, "next_cursor": None,
     }, _request_id(request))
 
 
