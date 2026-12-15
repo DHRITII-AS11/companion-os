@@ -15,6 +15,15 @@ depends_on = None
 def upgrade():
     bind = op.get_bind()
     metadata = sa.MetaData()
+    # Register the referenced parent table in this migration-local MetaData.
+    # It already exists from revision 0012 and must not be created here; the
+    # lightweight Table definition lets SQLAlchemy resolve the FK target when
+    # compiling guest_trial_records.create() on SQLite and PostgreSQL.
+    sa.Table(
+        "guest_trials",
+        metadata,
+        sa.Column("id", sa.String(64), primary_key=True),
+    )
     records = sa.Table(
         "guest_trial_records",
         metadata,
@@ -45,5 +54,9 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index("ix_guest_trial_records_guest_created", table_name="guest_trial_records")
-    op.drop_table("guest_trial_records")
+    bind = op.get_bind()
+    if sa.inspect(bind).has_table("guest_trial_records"):
+        existing_indexes = {index["name"] for index in sa.inspect(bind).get_indexes("guest_trial_records")}
+        if "ix_guest_trial_records_guest_created" in existing_indexes:
+            op.drop_index("ix_guest_trial_records_guest_created", table_name="guest_trial_records")
+        op.drop_table("guest_trial_records")
