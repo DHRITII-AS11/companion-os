@@ -43,6 +43,8 @@ type NativeRecognition = {
   interimResults: boolean;
   maxAlternatives: number;
   onstart: (() => void) | null;
+  onspeechstart: (() => void) | null;
+  onspeechend: (() => void) | null;
   onresult: ((event: NativeResultEvent) => void) | null;
   onerror: ((event: NativeErrorEvent) => void) | null;
   onend: (() => void) | null;
@@ -64,8 +66,12 @@ export type SpeechRecognitionSession = {
   readonly active: boolean;
 };
 
+export type SpeechRecognitionOptions = { continuous?: boolean };
+
 export type SpeechRecognitionCallbacks = {
   onStart?: () => void;
+  onSpeechStart?: () => void;
+  onSpeechEnd?: () => void;
   onTranscript?: (transcript: SpeechTranscript) => void;
   onError?: (error: SpeechRecognitionFailure) => void;
   onEnd?: (result: SpeechRecognitionResult) => void;
@@ -110,6 +116,7 @@ export function startSpeechRecognition(
   locale: SpeechLocale,
   callbacks: SpeechRecognitionCallbacks,
   target: Window = window,
+  options: SpeechRecognitionOptions = {},
 ): SpeechRecognitionSession | null {
   const Constructor = getRecognitionConstructor(target);
   if (!Constructor) {
@@ -145,7 +152,7 @@ export function startSpeechRecognition(
   };
 
   native.lang = locale;
-  native.continuous = false;
+  native.continuous = options.continuous ?? false;
   native.interimResults = true;
   native.maxAlternatives = 1;
 
@@ -153,6 +160,14 @@ export function startSpeechRecognition(
     if (ended) return;
     isActive = true;
     callbacks.onStart?.();
+  };
+
+  native.onspeechstart = () => {
+    if (!ended) callbacks.onSpeechStart?.();
+  };
+
+  native.onspeechend = () => {
+    if (!ended) callbacks.onSpeechEnd?.();
   };
 
   native.onresult = (event) => {
