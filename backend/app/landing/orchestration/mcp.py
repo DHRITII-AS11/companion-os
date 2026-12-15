@@ -331,7 +331,7 @@ class MCPConnectionManager:
         config = self._servers[server_id]
         if (not isinstance(uri, str) or not any(uri.startswith(prefix)
                 for prefix in config.allowed_resource_prefixes)
-                or not policy.may_read_resource(actor_id=actor_id, server_id=server_id, uri=uri)):
+                or policy.may_read_resource(actor_id=actor_id, server_id=server_id, uri=uri) is not True):
             raise PermissionError("MCP resource access denied")
         result = connection.transport.request("resources/read", {"uri": uri})
         _bounded_payload(result)
