@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0.0",
+  "repository": "DHRITII-AS11/companion-os",
+  "environment": "production",
+  "candidate_sha": "0000000000000000000000000000000000000000",
+  "artifact_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "workflow_runs": {
+    "backend_postgres": {
+      "run_id": "",
+      "conclusion": "not_run",
+      "tested_sha": "",
+      "url": ""
+    },
+    "frontend_browser": {
+      "run_id": "",
+      "conclusion": "not_run",
+      "tested_sha": "",
+      "url": ""
+    },
+    "landing_governance": {
+      "run_id": "",
+      "conclusion": "not_run",
+      "tested_sha": "",
+      "url": ""
+    },
+    "ws07_integrated": {
+      "run_id": "",
+      "conclusion": "not_run",
+      "tested_sha": "",
+      "url": ""
+    }
+  },
+  "operations": {
+    "migration": {
+      "result": "not_run",
+      "evidence": ""
+    },
+    "backup_restore": {
+      "result": "not_run",
+      "evidence": ""
+    },
+    "health_readiness": {
+      "result": "not_run",
+      "evidence": ""
+    },
+    "monitoring_alert": {
+      "result": "not_run",
+      "evidence": ""
+    },
+    "rollback": {
+      "result": "not_run",
+      "evidence": ""
+    },
+    "production_smoke": {
+      "result": "not_run",
+      "evidence": ""
+    }
+  },
+  "deployment_status": "not_deployed",
+  "approval_status": "deferred"
+}
