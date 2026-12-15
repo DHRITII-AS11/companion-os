@@ -129,6 +129,8 @@ jobs:
           blender --version | head -n 1
           blender --background --python-expr "import bpy; assert bpy.app.version >= (4, 0, 0), bpy.app.version_string; print('Blender runtime:', bpy.app.version_string)"
       - name: Generate editable scene and GLB
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
         run: |
           mkdir -p build/companion
           blender --background --python assets/blender/create_companion.py -- --output build/companion/companion.glb
