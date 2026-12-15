@@ -34,7 +34,7 @@ class ActorContext:
 @dataclass(frozen=True)
 class IntelligenceLimits:
     model_access: bool
-    requests_per_hour: int
+    requests_per_session: int
     input_tokens_per_request: int
     output_tokens_per_request: int
     conversation_messages: int
