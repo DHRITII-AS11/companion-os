@@ -24,18 +24,21 @@ export default function Companion3D() {
     const element = host.current; if (!element) return;
     const scene = new THREE.Scene(); scene.background = new THREE.Color("#101923");
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100); camera.position.set(0, 1.35, 5.2);
-    let renderer: THREE.WebGLRenderer;
+    let renderer: THREE.WebGLRenderer | null = null;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     } catch {
+      // Keep the GLTFLoader and asset-inspection path alive even without WebGL.
+      // The accessible fallback replaces only rendering, not model validation/loading.
       element.classList.add("avatar-stage-fallback");
       element.setAttribute("role", "img");
       element.setAttribute("aria-label", "3D companion preview unavailable in this browser. Companion chat remains available.");
       element.textContent = "3D preview unavailable · Companion chat remains available";
-      return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace;
-    element.appendChild(renderer.domElement);
+    if (renderer) {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+      element.appendChild(renderer.domElement);
+    }
     scene.add(new THREE.HemisphereLight(0xddeeff, 0x536070, 2.1));
     const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 5, 4); scene.add(key);
     const avatar = new THREE.Group();
@@ -53,7 +56,7 @@ export default function Companion3D() {
     mouth.scale.set(1.35, .18, .18); mouth.position.set(0, -.27, .438); head.add(mouth);
     head.position.y = .82; avatar.add(head); scene.add(avatar);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1.65, 48), new THREE.MeshStandardMaterial({ color: 0x253744, roughness: .9 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -1.12; scene.add(floor);
-    const resize = () => { const w = element.clientWidth || 300, h = element.clientHeight || 260; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); }; resize();
+    const resize = () => { if (!renderer) return; const w = element.clientWidth || 300, h = element.clientHeight || 260; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); }; resize();
     const observer = new ResizeObserver(resize); observer.observe(element);
     let frame = 0, model: THREE.Object3D | null = null, mixer: THREE.AnimationMixer | null = null, raf = 0, mouthTarget = 0, speakingUntil = 0;
     const animationClock = new THREE.Clock();
@@ -208,13 +211,13 @@ export default function Companion3D() {
         while(lastSpeechCueIndex+1<activeSpeechCues.length && (activeSpeechCues[lastSpeechCueIndex+1].at_ms??Number.MAX_SAFE_INTEGER)<=timeMs){lastSpeechCueIndex++;dispatchSpeechCue(activeSpeechCues[lastSpeechCueIndex]);}
       } else if (now > speakingUntil && mouthTarget !== .08) setViseme("rest");
       mouth.scale.y = THREE.MathUtils.damp(mouth.scale.y, .18 + mouthTarget * .85, 15, 1 / 60);
-      renderer.render(scene, camera); raf = requestAnimationFrame(animate);
+      if (renderer) renderer.render(scene, camera); raf = requestAnimationFrame(animate);
     }; animate();
     window.addEventListener("companion-load-model", onModel); window.addEventListener("companion-speak", speech); window.addEventListener("companion-interrupt", interruptSpeech); window.addEventListener("companion-voice-activity", voiceActivity);
     return () => {
       cancelAnimationFrame(raf); window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; mixer?.stopAllAction(); mixer = null; observer.disconnect();
       window.removeEventListener("companion-load-model", onModel); window.removeEventListener("companion-speak", speech); window.removeEventListener("companion-interrupt", interruptSpeech); window.removeEventListener("companion-voice-activity", voiceActivity);
-      renderer.dispose(); renderer.domElement.remove(); scene.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach(m => m.dispose()); } });
+      renderer?.dispose(); renderer?.domElement.remove(); scene.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach(m => m.dispose()); } });
     };
   }, []);
   return <div className="avatar-stage" ref={host} aria-label="3D companion with speech-driven mouth animation" />;
