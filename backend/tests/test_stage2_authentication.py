@@ -154,10 +154,12 @@ def test_character_audio_and_alignment_assets_are_tenant_scoped(monkeypatch):
 def test_every_api_route_has_an_explicit_authentication_boundary():
     from fastapi.routing import APIRoute
     from app.security import require_local_access
+    from app.guest_trial_routes import require_guest_access
 
     public_security_boundaries = {
         ("/api/v1/auth/principals", "POST"),  # checks the master provisioning credential itself
         ("/api/v1/auth/tokens/rotate", "POST"),  # reissues a principal token using the master credential
+        ("/api/v1/guest-trials", "POST"),  # creates a guest identity with shared abuse throttling
         ("/api/v1/integrations/github/callback", "GET"),  # one-time signed OAuth state
         ("/api/v1/integrations/{provider}/callback", "GET"),  # one-time signed OAuth state
         ("/api/v1/payments/razorpay/webhook", "POST"),  # provider HMAC signature
@@ -178,7 +180,12 @@ def test_every_api_route_has_an_explicit_authentication_boundary():
                 continue
             if (route.path, method) in public_security_boundaries:
                 continue
-            if require_local_access not in dependency_calls(route.dependant):
+            calls = dependency_calls(route.dependant)
+            if route.path.startswith("/api/v1/guest-trials"):
+                if require_guest_access not in calls:
+                    missing.append(f"{method} {route.path} (guest boundary)")
+                continue
+            if require_local_access not in calls:
                 missing.append(f"{method} {route.path}")
     assert missing == [], f"API routes missing principal authentication: {missing}"
 
