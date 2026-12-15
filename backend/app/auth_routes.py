@@ -202,9 +202,14 @@ def public_register(body: PublicRegistrationInput, request: Request, db: Session
         raise HTTPException(status_code=409, detail="Username or email is already registered")
     identity = UserIdentity(id=secrets.token_urlsafe(24), handle=handle, display_name=body.display_name.strip(), is_active=True)
     credential = PrincipalCredential(user_id=identity.id, email=body.email, password_hash=_hash_password(body.password))
-    db.add_all([identity, credential])
-    raw = _new_action_token(db, identity.id, "verify_email")
     try:
+        # Persist the canonical parent first. This makes the FK ordering explicit
+        # across SQLite/PostgreSQL even though the credential/action models do
+        # not introduce a second principal registry or ORM relationship graph.
+        db.add(identity)
+        db.flush()
+        db.add(credential)
+        raw = _new_action_token(db, identity.id, "verify_email")
         db.commit()
     except IntegrityError as exc:
         db.rollback()
