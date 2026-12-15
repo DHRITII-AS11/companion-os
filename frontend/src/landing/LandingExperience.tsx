@@ -1,7 +1,14 @@
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, BrainCircuit, Code2, Palette, Sparkles } from "lucide-react";
 import LandingCompanionStage from "./LandingCompanionStage";
 
 const appHref = "/app#/overview";
+
+const capabilityAreas = [
+  { icon: BookOpen, title: "Learn", description: "Build knowledge through guided learning and focused practice." },
+  { icon: Code2, title: "Build", description: "Turn technical ideas into projects, tools and working software." },
+  { icon: Palette, title: "Create", description: "Shape concepts into creative work and useful outcomes." },
+  { icon: BrainCircuit, title: "Explore", description: "Research, connect information and move ideas forward." },
+];
 
 export default function LandingExperience() {
   return (
@@ -40,7 +47,7 @@ export default function LandingExperience() {
             <div className="cos-landing__visual-label"><span aria-hidden="true" /> COMPANION · VISUAL PREVIEW</div>
             <div className="cos-landing__visual-orbit" aria-hidden="true" />
             <LandingCompanionStage />
-            <p className="cos-landing__visual-caption">The Companion renderer, presented in a dedicated landing experience.</p>
+            <p className="cos-landing__visual-caption">An evolving visual identity for your connected workspace.</p>
           </div>
         </section>
 
@@ -50,11 +57,25 @@ export default function LandingExperience() {
           <p>Learning, intelligence, creative work and personal workflows come together in one evolving workspace.</p>
         </section>
 
-        <section id="cos-capabilities" className="cos-landing__section cos-landing__section--quiet" aria-labelledby="cos-capabilities-title">
-          <p className="cos-eyebrow">CAPABILITIES</p>
-          <h2 id="cos-capabilities-title">From curiosity to capability.</h2>
-          <p>Explore the Companion OS workspace to discover the tools and workflows currently available to your account.</p>
-          <a className="cos-landing__text-link" href={appHref}>Open your workspace <ArrowRight size={15} /></a>
+        <section id="cos-capabilities" className="cos-landing__capabilities" aria-labelledby="cos-capabilities-title">
+          <div className="cos-landing__capabilities-heading">
+            <div>
+              <p className="cos-eyebrow">POSSIBILITIES TO EXPLORE</p>
+              <h2 id="cos-capabilities-title">One space. Many ways forward.</h2>
+              <p>Explore the areas Companion OS brings together. Available tools and workflows depend on your workspace access.</p>
+            </div>
+            <a className="cos-landing__text-link" href={appHref}>Explore workspace <ArrowRight size={15} /></a>
+          </div>
+          <div className="cos-landing__capability-grid">
+            {capabilityAreas.map(({ icon: Icon, title, description }) => (
+              <a className="cos-landing__capability-card" href={appHref} key={title}>
+                <span className="cos-landing__capability-icon"><Icon size={20} aria-hidden="true" /></span>
+                <span className="cos-landing__capability-title">{title}</span>
+                <span className="cos-landing__capability-description">{description}</span>
+                <span className="cos-landing__capability-link">Explore <ArrowRight size={13} aria-hidden="true" /></span>
+              </a>
+            ))}
+          </div>
         </section>
 
         <section id="cos-about" className="cos-landing__closing" aria-labelledby="cos-about-title">
