@@ -121,12 +121,32 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     source: "intelligence", task_id: "task-ws01-acceptance", sequence: 1, status_version: 1, state: "error"
   } })));
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
-    version: 1, event_id: "ws01-state-gap-acceptance", occurred_at: new Date().toISOString(),
-    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 9, status_version: 8, state: "working"
-  } })));
+  const reconcileRequest = await page.evaluate(() => new Promise<any>(resolve => {
+    const listener = (event: Event) => {
+      window.removeEventListener("companion:state.reconcile.v1", listener);
+      resolve((event as CustomEvent).detail);
+    };
+    window.addEventListener("companion:state.reconcile.v1", listener);
+    window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+      version: 1, event_id: "ws01-state-gap-acceptance", occurred_at: new Date().toISOString(),
+      source: "intelligence", task_id: "task-ws01-acceptance", sequence: 9, status_version: 8, state: "working"
+    } }));
+  }));
+  expect(reconcileRequest.task_id).toBe("task-ws01-acceptance");
+  expect(reconcileRequest.after_sequence).toBe(7);
+  expect(reconcileRequest.requested_sequence).toBe(9);
+  expect(reconcileRequest.request_id).toBeTruthy();
   await expect(viewer).toHaveAttribute("data-state-projection", "stale-gap");
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  // The state owner answers the explicit reconciliation request with a matching checkpoint.
+  await page.evaluate(requestId => window.dispatchEvent(new CustomEvent("companion:state.snapshot.v1", { detail: {
+    version: 1, event_id: "ws01-state-snapshot-acceptance", occurred_at: new Date().toISOString(),
+    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 9, status_version: 8,
+    state: "speaking", request_id: requestId
+  } })), reconcileRequest.request_id);
+  await expect(viewer).toHaveAttribute("data-state-projection", "reconciled");
+  await expect(viewer).toHaveAttribute("data-companion-state", "speaking");
+  await expect(viewer).toHaveAttribute("data-companion-task-sequence", "9");
   // A late replay from a previously active task must not roll the avatar backwards.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
     version: 1, event_id: "ws01-state-other-task", occurred_at: new Date().toISOString(),
