@@ -176,3 +176,36 @@ def test_principal_session_rejects_public_connection_escape_hatch_but_orm_still_
         assert [row.title for row in rows] == ["alpha row"]
         with pytest.raises(PermissionError, match="Direct Connection access"):
             db.connection()
+
+
+def test_principal_session_rejects_bulk_owner_and_refund_parent_reassignment():
+    from app.models import PaymentRefundRequest
+
+    _seed_two_tenants()
+    with SessionLocal() as db:
+        alpha_payment = Resource(owner_id="sql-alpha", resource_type="payment", title="alpha payment", payload={})
+        beta_payment = Resource(owner_id="sql-beta", resource_type="payment", title="beta payment", payload={})
+        db.add_all([alpha_payment, beta_payment])
+        db.flush()
+        refund = PaymentRefundRequest(
+            owner_id="sql-alpha", payment_resource_id=alpha_payment.id,
+            payment_id="provider-alpha", idempotency_key="alpha-refund",
+            amount_minor=100, status="requested",
+        )
+        db.add(refund)
+        db.commit()
+        alpha_payment_id, beta_payment_id, refund_id = alpha_payment.id, beta_payment.id, refund.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "sql-alpha"
+        with pytest.raises(PermissionError, match="Tenant ownership and parent references"):
+            db.execute(
+                update(Resource).where(Resource.id == alpha_payment_id).values(owner_id="sql-beta")
+            )
+        db.rollback()
+        with pytest.raises(PermissionError, match="Tenant ownership and parent references"):
+            db.execute(
+                update(PaymentRefundRequest).where(PaymentRefundRequest.id == refund_id)
+                .values(payment_resource_id=beta_payment_id)
+            )
+        db.rollback()
