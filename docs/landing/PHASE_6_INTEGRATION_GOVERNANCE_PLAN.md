@@ -262,3 +262,16 @@ PR #55 run 49490258003: frontend passed. Backend failed only `tests/test_guest_t
 - [ ] Chat 00 Phase 6 acceptance.
 
 **Disposition remains BLOCKED.** A real Chat 00-owned composition-root integration slice is now committed and submitted as draft PR #61, and additional producer workstreams have appeared. Phase 6 cannot be completed while WS-01 has a failing exact-head suite, WS-06 quota enforcement fails, producer workflows remain pending, and no integrated candidate has passed WS-07 conformance/E2E. No approvals or merges were requested/performed.
+
+
+## 13. Verification refresh — 2026-12-15
+
+- WS-05 PR #54 exact head `8e8bd6268fbf708d65e29e64bbfd480f44ce12ce`: workflow run 49491109808 completed **SUCCESS**. This verifies the PR's current branch CI, not cross-workstream capability-card integration.
+- WS-03 PR #44 exact head `40f3d75168b138ea20020382e552c5000d2bbf27`: run 49491676366 remained **IN PROGRESS** at the latest refresh.
+- WS-01 PR #49 exact head `f36491d503d386037a6e8277ee67593decdfd111`: run 49490720844 remained **IN PROGRESS** at the latest refresh.
+- Chat 00 PR #61 exact head `4b757d06061aed68bbc1f5774cc6392a102da14c`: run 49491791806 remained **IN PROGRESS** at the latest refresh.
+- WS-07 PR #57 still had no pull_request workflow run associated with exact head `43e2e7a6fed8db13029980acd193bdec280a6638`.
+- WS-06 PR #55 exact-head quota failure remains unresolved in the evidence available to Chat 00.
+- Phase 6 governance PR #56 exact head `77d913cfb410b253892fe4cef00c4826f64633f7`: run 49491897744 was **QUEUED** at the latest refresh.
+
+The WS-05 CI gate is now green. The remaining blockers prevent integrated candidate acceptance; Phase 6 remains **BLOCKED**.
