@@ -65,6 +65,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   } })));
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await expect(viewer).toHaveAttribute("data-last-animation", "think");
+  // The interrupt is only a playback command; it must not change the task-state projection.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:speech.v1", { detail: {
     version: 1, event_id: "ws01-speech-acceptance-1", occurred_at: new Date().toISOString(),
     correlation_id: "ws01-speech-correlation", text: "Hello", language: "en-IN",
@@ -111,6 +112,28 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect(viewer).toHaveAttribute("data-reduced-motion", "false");
   await page.evaluate(() => window.dispatchEvent(new Event("companion-interrupt")));
   await expect(viewer).toHaveAttribute("data-active-animation", "idle");
+  // Replace the GLB repeatedly through the same event boundary used by Character Studio.
+  const replacementAsset = await page.evaluate(async () => {
+    const response = await fetch("/test-assets/companion.glb");
+    if (!response.ok) throw new Error("Could not fetch generated GLB fixture for replacement test");
+    return Array.from(new Uint8Array(await response.arrayBuffer()));
+  });
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate(bytes => {
+      const file = new File([new Uint8Array(bytes)], "replacement.glb", { type: "model/gltf-binary" });
+      window.dispatchEvent(new CustomEvent("companion-load-model", { detail: file }));
+    }, replacementAsset);
+    await expect(viewer).toHaveAttribute("data-model-loaded", "true");
+  }
+  await expect(viewer).toHaveAttribute("data-model-request-id", "4");
+  if (testInfo.project.name === "chromium-swiftshader") {
+    const geometryCount = Number(await viewer.getAttribute("data-renderer-geometries"));
+    const textureCount = Number(await viewer.getAttribute("data-renderer-textures"));
+    expect(geometryCount).toBeGreaterThan(0);
+    expect(textureCount).toBeGreaterThanOrEqual(0);
+    await expect.poll(async () => Number(await viewer.getAttribute("data-renderer-geometries"))).toBe(geometryCount);
+    await expect.poll(async () => Number(await viewer.getAttribute("data-renderer-textures"))).toBe(textureCount);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(viewer).toBeVisible();
   const mobileBounds = await viewer.boundingBox();
