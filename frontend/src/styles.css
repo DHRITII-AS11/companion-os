@@ -596,3 +596,149 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 .learning-estimate-list>.section-row span{font-size:11px;font-weight:650}
 .learning-estimate-list>.section-row small{font-size:9px;color:var(--muted);text-align:right}
 @media(max-width:620px){.learning-consistency-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.learning-estimate-list>.section-row{align-items:flex-start;flex-direction:column}.learning-estimate-list>.section-row small{text-align:left}}
+
+
+/* ==========================================================================
+   COMPANION OS LANDING — PHASE 1 DESIGN SYSTEM
+   Semantic aliases intentionally map to the established Sakura Glass theme.
+   These opt-in tokens/primitives do not restyle existing workspace components.
+   ========================================================================== */
+:root{
+  color-scheme:dark;
+  --cos-font-body:'DM Sans',system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  --cos-font-display:'Manrope','DM Sans',system-ui,sans-serif;
+  --cos-color-canvas:var(--sg-bg,#111016);
+  --cos-color-surface:var(--sg-panel,rgba(34,27,42,.72));
+  --cos-color-surface-solid:var(--sg-panel-solid,#211b29);
+  --cos-color-surface-raised:color-mix(in srgb,var(--sg-panel-solid,#211b29) 88%,white 12%);
+  --cos-color-text:var(--sg-text,#f3edf2);
+  --cos-color-text-muted:var(--sg-muted,#b2a5b4);
+  --cos-color-text-subtle:color-mix(in srgb,var(--cos-color-text-muted) 76%,transparent);
+  --cos-color-accent:var(--sg-rose,#b985a5);
+  --cos-color-accent-secondary:var(--sg-lavender,#aaa0cb);
+  --cos-color-accent-soft:color-mix(in srgb,var(--cos-color-accent) 15%,transparent);
+  --cos-color-border:var(--sg-line,rgba(231,207,225,.13));
+  --cos-color-border-strong:color-mix(in srgb,var(--cos-color-text-muted) 36%,transparent);
+  --cos-color-success:#83c9a9;
+  --cos-color-success-soft:rgba(65,145,106,.16);
+  --cos-color-warning:#e8bd79;
+  --cos-color-warning-soft:rgba(184,126,48,.16);
+  --cos-color-danger:#e49aa5;
+  --cos-color-danger-soft:rgba(180,72,91,.16);
+  --cos-color-info:#9ebfe8;
+  --cos-color-info-soft:rgba(90,135,195,.16);
+
+  --cos-space-1:4px;
+  --cos-space-2:8px;
+  --cos-space-3:12px;
+  --cos-space-4:16px;
+  --cos-space-5:20px;
+  --cos-space-6:24px;
+  --cos-space-8:32px;
+  --cos-space-10:40px;
+  --cos-space-12:48px;
+  --cos-space-16:64px;
+
+  --cos-text-xs:clamp(11px,.72rem,.75rem);
+  --cos-text-sm:clamp(12px,.82rem,.875rem);
+  --cos-text-md:clamp(14px,.94rem,1rem);
+  --cos-text-lg:clamp(16px,1.08rem,1.125rem);
+  --cos-text-xl:clamp(20px,1.45rem,1.5rem);
+  --cos-text-2xl:clamp(24px,2.2vw,2rem);
+  --cos-text-display:clamp(32px,5vw,64px);
+  --cos-leading-tight:1.12;
+  --cos-leading-normal:1.5;
+  --cos-leading-relaxed:1.7;
+  --cos-tracking-tight:-.035em;
+  --cos-tracking-label:.14em;
+
+  --cos-radius-sm:8px;
+  --cos-radius-md:12px;
+  --cos-radius-lg:16px;
+  --cos-radius-xl:20px;
+  --cos-radius-2xl:28px;
+  --cos-radius-pill:999px;
+
+  --cos-shadow-sm:0 4px 14px rgba(0,0,0,.12);
+  --cos-shadow-md:0 12px 32px rgba(0,0,0,.18);
+  --cos-shadow-lg:var(--sg-shadow,0 18px 55px rgba(0,0,0,.22));
+  --cos-glass-blur:var(--sg-glass-blur,22px);
+
+  --cos-motion-fast:120ms;
+  --cos-motion-normal:200ms;
+  --cos-motion-slow:320ms;
+  --cos-ease-standard:cubic-bezier(.2,.75,.25,1);
+  --cos-ease-emphasized:cubic-bezier(.2,.8,.2,1);
+
+  --cos-content-max:1440px;
+  --cos-reading-max:72ch;
+  --cos-sidebar-width:258px;
+  --cos-topbar-height:66px;
+
+  --cos-z-base:0;
+  --cos-z-sticky:20;
+  --cos-z-dropdown:40;
+  --cos-z-overlay:80;
+  --cos-z-toast:100;
+  --cos-z-modal:120;
+}
+:root[data-theme="sakura-day"]{
+  color-scheme:light;
+  --cos-color-surface-raised:color-mix(in srgb,var(--sg-panel-solid,#fff9fc) 90%,black 10%);
+  --cos-color-success:#276c4c;
+  --cos-color-success-soft:rgba(65,145,106,.12);
+  --cos-color-warning:#80520d;
+  --cos-color-warning-soft:rgba(184,126,48,.12);
+  --cos-color-danger:#983e50;
+  --cos-color-danger-soft:rgba(180,72,91,.12);
+  --cos-color-info:#315f9c;
+  --cos-color-info-soft:rgba(90,135,195,.12);
+}
+
+/* Opt-in primitives for landing components; existing workspace classes remain intact. */
+.cos-surface{
+  color:var(--cos-color-text);
+  background:var(--cos-color-surface);
+  border:1px solid var(--cos-color-border);
+  border-radius:var(--cos-radius-lg);
+  box-shadow:var(--cos-shadow-sm);
+  backdrop-filter:blur(var(--cos-glass-blur));
+}
+.cos-surface--raised{
+  background:var(--cos-color-surface-raised);
+  box-shadow:var(--cos-shadow-md);
+}
+.cos-eyebrow{
+  color:var(--cos-color-text-muted);
+  font-size:var(--cos-text-xs);
+  font-weight:700;
+  letter-spacing:var(--cos-tracking-label);
+  line-height:var(--cos-leading-normal);
+  text-transform:uppercase;
+}
+.cos-stack{display:flex;flex-direction:column;gap:var(--cos-stack-gap,var(--cos-space-4));min-width:0}
+.cos-cluster{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cos-cluster-gap,var(--cos-space-3));min-width:0}
+.cos-divider{height:1px;border:0;background:var(--cos-color-border);margin-block:var(--cos-space-4)}
+.cos-status{
+  display:inline-flex;align-items:center;gap:var(--cos-space-2);
+  min-height:28px;padding:4px 10px;border:1px solid currentColor;
+  border-radius:var(--cos-radius-pill);font-size:var(--cos-text-xs);
+  font-weight:650;line-height:1.2;
+}
+.cos-status--success{color:var(--cos-color-success);background:var(--cos-color-success-soft)}
+.cos-status--warning{color:var(--cos-color-warning);background:var(--cos-color-warning-soft)}
+.cos-status--danger{color:var(--cos-color-danger);background:var(--cos-color-danger-soft)}
+.cos-status--info{color:var(--cos-color-info);background:var(--cos-color-info-soft)}
+.cos-focus-ring:focus-visible,
+:where(.cos-surface a,.cos-surface button,.cos-surface input,.cos-surface textarea,.cos-surface select):focus-visible{
+  outline:3px solid var(--cos-color-accent-secondary);
+  outline-offset:3px;
+}
+.cos-visually-hidden{
+  position:absolute!important;width:1px!important;height:1px!important;padding:0!important;
+  margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;
+  white-space:nowrap!important;border:0!important;
+}
+@media(prefers-reduced-motion:reduce){
+  .cos-motion,.cos-motion *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
