@@ -344,7 +344,7 @@ The avatar must never author task status, event sequence, approval state or exec
 
 WS-01 speech cues retain the `cue_source` values in the shared contract (`forced_alignment`, `estimated_phoneme`, `estimated_grapheme`, `browser_boundary`). `companion:speech.v1` is a renderer-facing presentation adapter, not a new landing API event envelope. It must preserve source provenance and correlation with the corresponding task/audio interaction.
 
-**Conformance status:** the shared v1.0.0 baseline is frozen by Chat 00; WS-01 runtime conformance and cross-workstream sign-off remain outstanding and are tracked as an exit gate, not claimed complete by this architecture document.
+**Conformance status:** the shared v1.0.0 baseline is frozen by Chat 00 (PR #39). `Companion3D.tsx` now consumes the renderer-facing `companion:state.v1`, `companion:speech.v1` and `companion:interrupt.v1` envelopes, validates version/required fields/enums/timestamps, rejects duplicate event IDs, maps presentation states/gestures, and carries speech cue provenance plus correlation metadata into the existing speech-cue event. The dedicated Playwright test exercises valid state/speech/interrupt events and rejects invalid-version and duplicate events. Formal Voice, Intelligence and Landing UI review/sign-off remains outstanding.
 
 ### Event rules
 
@@ -400,10 +400,10 @@ Optimization sequence:
 | 2. Select authoring, renderer and asset format | ADRs 001–003 | Explicit decision and alternatives recorded | Complete |
 | 3. Select animation and speech strategy | ADRs 004–006 | Morph-target, skeletal and cue contracts recorded | Complete |
 | 4. Define system architecture and ownership | Architecture diagram and responsibility matrix | No duplicate renderer/backend/voice ownership | Complete |
-| 5. Define asset manifest and event envelopes | Versioned contract draft | Schema and validation rules documented | Complete — review required |
+| 5. Define asset manifest and event envelopes | Versioned contract draft | Schema and validation rules documented | Complete — v1 renderer event adapter implemented and Playwright-tested; cross-workstream review/sign-off pending |
 | 6. Define desktop/mobile performance budgets | Target matrix | Metrics and measurement sequence documented | Complete — budgets provisional |
 | 7. Build technical proof-of-concept | Generate a real GLB using Blender; inspect manifest, clips and morph targets; load it in existing viewer | Blender logs, GLB structural report, browser loader acceptance and retained CI artifacts | COMPLETE — Blender GLB + manifest validated; dedicated SwiftShader WebGL viewer acceptance and gesture/morph/reduced-motion checks passed; physical-device GPU and visual QA remain open |
-| 8. Review cross-workstream contracts | Chat 00 + Voice + Intelligence + UI review | Accepted contract or recorded changes | NOT STARTED |
+| 8. Review cross-workstream contracts | Chat 00 + Voice + Intelligence + UI review | Accepted contract or recorded changes | IN PROGRESS — shared baseline frozen by Chat 00 PR #39; WS-01 adapter and automated conformance tests implemented; formal Voice, Intelligence and Landing UI sign-off pending |
 | 9. Phase 1 gate | Signed architecture and successful proof-of-concept | All mandatory evidence attached to PR | BLOCKED — WebGL/device/performance evidence and cross-workstream approval outstanding |
 
 ## 9. Proof-of-concept test plan
@@ -442,10 +442,10 @@ No item in this section is marked complete by documentation alone.
 ## 10. Verified proof-of-concept evidence — 2026-12-15
 
 Latest verification on the current Phase 1 head:
-- Commit: `eca10486d2f3645e44053f2dc88fa6093f735319`.
-- GitHub Actions run [49475173439](https://github.com/DHRITII-AS11/companion-os/actions/runs/49475173439): `companion-glb`, `backend-tests` and `frontend-build` all **SUCCESS**.
-- Dedicated WS-01 Playwright viewer test: **1 passed**; baseline browser/accessibility suite: **28 passed**.
-- The viewer test ran with SwiftShader WebGL and asserted the generated model loaded, included skinned meshes, required morph targets and animation clips, responded to gesture events, honored reduced motion and interrupt behavior, and remained visible at a 390px viewport.
+- Latest verified implementation commit: `1456662cbdafbeaee9eb30a9be3416f1bd09c6c5`.
+- GitHub Actions run [49476039876](https://github.com/DHRITII-AS11/companion-os/actions/runs/49476039876): `companion-glb`, `backend-tests` and `frontend-build` all **SUCCESS**.
+- Dedicated WS-01 Playwright viewer test: **1 passed**; baseline browser/accessibility suite: **28 passed**; backend suite including live sandbox, OCR, SQLite and PostgreSQL migration checks: **SUCCESS**.
+- The viewer test ran with SwiftShader WebGL and asserted the generated model loaded, included skinned meshes, required morph targets and animation clips, responded to gesture events and v1 state/speech/interrupt envelopes, preserved cue provenance/correlation, rejected invalid/duplicate events, honored reduced motion and interruption, and remained visible at a 390px viewport.
 
 
 GitHub Actions run [49468720496](https://github.com/DHRITII-AS11/companion-os/actions/runs/49468720496) completed the following jobs successfully:
