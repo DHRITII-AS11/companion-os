@@ -42,5 +42,12 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Idle");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Talk_Demo");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Wave");
+  await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_aa");
+  await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_ee");
+  await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_oh");
+  await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_fv");
+  await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_mbp");
+  await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_rest");
+  await expect.poll(() => Number(viewer.getAttribute("data-model-skinned-meshes"))).toBeGreaterThan(0);
   await page.screenshot({ path: "test-results/ws01-companion-glb.png", fullPage: true });
 });
