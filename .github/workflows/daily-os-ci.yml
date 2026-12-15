@@ -153,6 +153,10 @@ jobs:
           test -s build/companion/companion.glb
       - name: Validate GLB container, rig, morph targets and clips
         run: python3 assets/blender/validate_companion_glb.py build/companion/companion.glb
+      - name: Generate versioned asset manifest and SHA-256
+        run: |
+          BLENDER_VERSION="$(blender --version | head -n 1)"
+          python3 assets/blender/build_companion_manifest.py build/companion/companion.glb --output build/companion/manifest.json --blender-version "$BLENDER_VERSION"
       - name: Upload generated validation artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -160,5 +164,6 @@ jobs:
           path: |
             build/companion/companion.blend
             build/companion/companion.glb
+            build/companion/manifest.json
           if-no-files-found: error
           retention-days: 7
