@@ -1,0 +1,14 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Landing security audit event",
+  "type":"object","additionalProperties":false,"required":["event_id","occurred_at","request_id","actor","action","target","decision","result","redaction_version"],
+  "properties":{
+    "event_id":{"type":"string","format":"uuid"},"occurred_at":{"type":"string","format":"date-time"},"request_id":{"type":"string","minLength":1,"maxLength":128},"task_id":{"type":["string","null"],"format":"uuid"},
+    "actor":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"enum":["principal","guest","system"]},"id":{"type":"string","minLength":1,"maxLength":128}}},
+    "action":{"type":"string","maxLength":120},"target":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"type":"string","maxLength":64},"id":{"type":"string","maxLength":128}}},
+    "decision":{"type":"object","additionalProperties":false,"required":["outcome","reason_code","policy_version"],"properties":{"outcome":{"enum":["allow","deny","require_approval"]},"reason_code":{"type":"string","maxLength":100},"policy_version":{"type":"string","maxLength":64}}},
+    "approval_id":{"type":["string","null"],"format":"uuid"},"capability_version":{"type":["string","null"],"maxLength":32},"argument_digest":{"type":["string","null"],"pattern":"^sha256:[a-f0-9]{64}$"},
+    "result":{"type":"object","additionalProperties":false,"required":["status"],"properties":{"status":{"enum":["succeeded","failed","unknown","denied"]},"code":{"type":["string","null"],"maxLength":100}}},
+    "redaction_version":{"type":"string","minLength":1,"maxLength":64}
+  }
+}
