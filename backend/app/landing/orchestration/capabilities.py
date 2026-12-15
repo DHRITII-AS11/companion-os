@@ -266,6 +266,7 @@ class LandingCapabilityService:
                 "capability_id": invocation.capability_id,
                 "capability_version": invocation.capability_version,
                 "arguments": invocation.arguments,
+                "target_effect_digest": invocation.target_effect_digest,
             }),
         )
         if (not isinstance(result, CapabilityExecutionResult)
