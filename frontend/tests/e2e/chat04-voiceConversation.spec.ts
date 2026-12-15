@@ -271,4 +271,29 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     controller.stop();
   });
 
+  test("does not retain a speech session that ends synchronously during startup", async () => {
+    const recognition = new FakeRecognition();
+    let staleStopCalls = 0;
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 1,
+      submitUserText: async () => "Instant response",
+      speak: (_text, _locale, callbacks) => {
+        callbacks.onEnd?.();
+        return { stop() { staleStopCalls += 1; } };
+      },
+    });
+    controller.start();
+    recognition.speechStart();
+    recognition.result("Say something");
+    recognition.speechEnd();
+    await wait();
+    await controller.confirmTranscript();
+    expect(controller.currentState).toBe("listening");
+    controller.pause();
+    expect(staleStopCalls).toBe(0);
+    controller.stop();
+  });
+
 });
