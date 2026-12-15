@@ -214,6 +214,22 @@ def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
         assert len(second_page.json()["data"]["messages"]) == 7
         assert second_page.json()["data"]["next_cursor"] is None
 
+        # Keep a second admitted task pending to exercise the cancellation transition.
+        monkeypatch.setattr("app.landing.orchestration.router._process_task", lambda *args: None)
+        pending = client.post(
+            f"/api/v1/landing/conversations/{conversation_id}/tasks",
+            json={"message": "Cancel this pending task."},
+            headers={"Idempotency-Key": "landing-test-cancel-0001"},
+        )
+        assert pending.status_code == 200
+        pending_id = pending.json()["data"]["task"]["task_id"]
+        cancelled = client.post(f"/api/v1/landing/tasks/{pending_id}/cancel")
+        assert cancelled.status_code == 200
+        assert cancelled.json()["data"]["task"]["status"] == "cancelled"
+        cancelled_events = client.get(f"/api/v1/landing/tasks/{pending_id}/events?after=0")
+        assert cancelled_events.status_code == 200
+        assert "task.cancelled" in cancelled_events.text
+
         actor["user_id"] = other_id
         denied = client.get(f"/api/v1/landing/tasks/{task_id}")
         assert denied.status_code == 404
