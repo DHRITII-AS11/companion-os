@@ -25,7 +25,7 @@ def landing_api(monkeypatch):
     from app.db import SessionLocal, get_db
     from app.models import Resource, UserIdentity
     from app.security import require_local_access
-    from app.landing.orchestration import router as router_module
+    import app.landing.orchestration.router as router_module
 
     owner_id = "ws07-owner-" + uuid.uuid4().hex[:20]
     other_id = "ws07-other-" + uuid.uuid4().hex[:20]
