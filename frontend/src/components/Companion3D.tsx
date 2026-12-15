@@ -177,7 +177,7 @@ export default function Companion3D() {
         let skinnedMeshCount = 0;
         loadedModel.traverse(object => {
           const mesh = object as THREE.Mesh;
-          if ((mesh as THREE.Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh) skinnedMeshCount += 1;
+          if (object.type === "SkinnedMesh" || (mesh as THREE.Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh === true) skinnedMeshCount += 1;
           if (mesh.isMesh && mesh.morphTargetDictionary) {
             morphMeshes.push(mesh);
             Object.keys(mesh.morphTargetDictionary).forEach(name => exportedMorphTargets.add(name));
