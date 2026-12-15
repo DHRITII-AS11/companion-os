@@ -2,7 +2,7 @@
 
 **Owner:** Chat 03 — AI Intelligence and Agent Orchestration Engineering Workstream  
 **Phase 0:** COMPLETE — FORMALLY ACCEPTED by Chat 00 on 2026-12-15  
-**Phase 1:** AUTHORIZED — implementation in progress  
+**Phase 1:** IN PROGRESS — initial gateway/router implementation committed; integration and acceptance gates remain open  
 **Approved implementation branch:** `feat/landing-ws03-intelligence-gateway`  
 **Base contract branch:** `docs/landing-phase2-contracts`  
 **Contract baseline:** v1.0.0 (accepted/frozen)
@@ -24,7 +24,28 @@
 - Phase 1 implementation plan added in `docs/landing/WS03_PHASE1_IMPLEMENTATION_PLAN.md`.
 - Plan commit: `e1270507a749c7ee54ba714cea174db45a327245`.
 - No changes to `main` and no edits to PR #41.
-- No application runtime implementation or Phase 1 acceptance is claimed yet.
+- Initial runtime implementation is present in PR #44; it is not yet registered in the application composition root and is not accepted as complete.
+
+## Latest Phase 1 implementation checkpoint
+
+- Latest implementation head: `450e4e27afb395554497b91c257d5e4f18e9fd85`.
+- Added the typed adapter wrapper, bounded actor-owned Knowledge Library retrieval, citation-checked synthesis/fallback, principal-only conversation/task router, task event replay, and fail-closed capability/approval placeholders.
+- Retrieval source references now use deterministic opaque UUIDv5 identifiers rather than embedding document and chunk IDs.
+- Worker admission, finalization, failure and cancellation transitions now use conditional status/version-time compare-and-swap updates to reduce stale-worker races.
+- Added regression assertions for source-reference opacity and stability.
+- Push CI run `49480563606` and PR CI run `49480570017` were in progress at the last checkpoint; recheck exact-head status before treating CI as passed.
+- PR #44 remains draft, open and unmerged. No change to `main`.
+
+### Outstanding Phase 1 blockers
+
+- Chat 00 has not yet replied to coordination request #41 comment `7725053566`; central router registration, migration seam and capability-runtime service seam remain unapproved.
+- Chat 06 actor resolver/guest-session contract is not yet integrated.
+- Landing router is not registered in `backend/app/main.py`; routes are not reachable from the application.
+- Task admission idempotency is not database-atomic for simultaneous duplicate requests.
+- In-process background task execution is not a durable queue and has no crash recovery.
+- Plan/step generation and registered capability execution are not implemented; approval endpoint deliberately rejects requests.
+- Conversation list/history pagination, durable audit projection, full schema conformance, end-to-end worker/cancellation/race tests and adversarial prompt-injection coverage remain incomplete.
+- Cloudflare preview for the earlier head `8795f22` failed and was not deployed; deployment for the latest head is unverified.
 
 ## Chat 03 ownership
 
