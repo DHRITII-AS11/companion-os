@@ -124,6 +124,9 @@ def build_rig():
             constraint.chain_count = 3
             constraint.iterations = 32
             constraint.use_stretch = False
+            # Keep authored IK available to animators without overriding the
+            # existing baked/runtime gesture clips during GLB export.
+            constraint.mute = True
     return rig, bones
 
 
