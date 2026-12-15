@@ -27,7 +27,9 @@ export default function Companion3D() {
     let renderer: THREE.WebGLRenderer | null = null;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      element.dataset.webglAvailable = "true";
     } catch {
+      element.dataset.webglAvailable = "false";
       // Keep the GLTFLoader and asset-inspection path alive even without WebGL.
       // The accessible fallback replaces only rendering, not model validation/loading.
       element.classList.add("avatar-stage-fallback");
