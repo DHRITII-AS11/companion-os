@@ -13,6 +13,7 @@ REQUIRED = (
 "docs/landing/PHASE_9_RELEASE_AND_DEPLOYMENT_IMPLEMENTATION.md",
 "docs/landing/PHASE_10_DOCUMENTATION_AND_PROJECT_MEMORY.md",
 "docs/landing/RELEASE_EVIDENCE_TEMPLATE.md",
+"docs/landing/ACCEPTANCE_EVIDENCE_TEMPLATE.md",
 "docs/landing/SECURITY_FINDINGS_REGISTER.md",
 "docs/landing/README.md",
 "docs/landing/workstreams/WORKSTREAM_STATUS_TEMPLATE.md",
