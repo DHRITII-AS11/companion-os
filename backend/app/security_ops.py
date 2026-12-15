@@ -1,15 +1,16 @@
 """Security audit visibility and production readiness diagnostics."""
 import hashlib
-from datetime import datetime, timezone
+import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from app.db import get_db, engine
-from app.models import SecurityAuditEvent
+from app.models import SecurityAuditEvent, UserIdentity
 from app.auth_routes import _require_master_credential
 from app.security import require_local_access
 
@@ -58,3 +59,74 @@ def readiness_status():
 @router.get("/readiness")
 def readiness(_: dict = Depends(require_local_access)):
     return readiness_status()
+
+
+
+@router.get("/operations")
+def operations_status(
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    """Master-only operational snapshot; never returns credentials or raw exception text."""
+    from app.config import settings
+
+    _require_master_credential(authorization)
+    now = datetime.now(timezone.utc)
+    active_principals = db.scalar(
+        select(func.count()).select_from(UserIdentity).where(UserIdentity.is_active.is_(True))
+    ) or 0
+    audit_events_24h = db.scalar(
+        select(func.count()).select_from(SecurityAuditEvent).where(
+            SecurityAuditEvent.created_at >= now - timedelta(hours=24)
+        )
+    ) or 0
+
+    backup_dir_value = os.getenv("COMPANION_BACKUP_DIR", "").strip()
+    backup = {
+        "configured": bool(backup_dir_value),
+        "latest_age_seconds": None,
+        "checksum_present": False,
+        "status": "not_configured" if not backup_dir_value else "missing",
+    }
+    if backup_dir_value:
+        backup_dir = Path(backup_dir_value).expanduser()
+        try:
+            if backup_dir.is_dir() and not backup_dir.is_symlink():
+                candidates = []
+                for candidate in backup_dir.glob("companion-os-*.dump"):
+                    if candidate.is_file() and not candidate.is_symlink():
+                        checksum = Path(str(candidate) + ".sha256")
+                        if checksum.is_file() and not checksum.is_symlink():
+                            candidates.append((candidate.stat().st_mtime, candidate, checksum))
+                if candidates:
+                    modified, latest, checksum = max(candidates, key=lambda item: item[0])
+                    backup["latest_age_seconds"] = max(0, int(now.timestamp() - modified))
+                    backup["checksum_present"] = True
+                    backup["status"] = "fresh" if backup["latest_age_seconds"] <= settings.backup_max_age_seconds else "stale"
+        except OSError:
+            backup["status"] = "unavailable"
+
+    readiness = readiness_status()
+    readiness_code = getattr(readiness, "status_code", 200)
+    return {
+        "timestamp": now.isoformat(),
+        "readiness": "ready" if readiness_code == 200 else "not_ready",
+        "database": "ok" if readiness_code == 200 else "unavailable_or_migration_drift",
+        "active_principals": int(active_principals),
+        "security_audit_events_24h": int(audit_events_24h),
+        "scheduler": {
+            "enabled": bool(settings.scheduler_enabled),
+            "interval_seconds": max(15, int(settings.scheduler_interval_seconds)),
+            "execution_model": "single-process-in-process",
+        },
+        "backup": backup,
+        "alerts": [
+            alert for alert in (
+                "database_not_ready" if readiness_code != 200 else None,
+                "backup_not_configured" if backup["status"] == "not_configured" else None,
+                "backup_missing" if backup["status"] == "missing" else None,
+                "backup_stale" if backup["status"] == "stale" else None,
+                "backup_status_unavailable" if backup["status"] == "unavailable" else None,
+            ) if alert
+        ],
+    }
