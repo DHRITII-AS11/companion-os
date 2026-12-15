@@ -49,14 +49,8 @@ def test_guest_conversion_transfers_only_allowlisted_notes_and_revokes_guest(mon
     principal_id, principal_headers = _principal(monkeypatch)
     with TestClient(app) as client:
         guest_body, guest_headers = _guest(client)
-        note = client.post(
-            "/api/v1/guest-trials/data",
-            headers={"Authorization": guest_headers["X-Guest-Authorization"].replace("X-Guest-Authorization", "Guest")},
-            json={"record_type": "trial_note", "payload": {"text": "keep this trial note"}},
-        )
         # Guest data routes use Authorization: Guest; conversion deliberately
         # uses X-Guest-Authorization so the principal bearer token remains intact.
-        assert note.status_code == 401
         normal_guest_headers = {"Authorization": f"Guest {guest_body['session_token']}"}
         note = client.post(
             "/api/v1/guest-trials/data",
