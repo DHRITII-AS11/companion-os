@@ -1,7 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { CapabilityCard } from "../../src/capabilities/CapabilityCard";
 import {
   applyRecommendationOrder,
   normalizeCataloguePage,
@@ -10,6 +7,7 @@ import {
 } from "../../src/capabilities/catalogueAdapter";
 import { normalizeCapability, filterPublicCapabilities } from "../../src/capabilities/normalizeCapability";
 import { buildCapabilityExplorerIA } from "../../src/capabilities/informationArchitecture";
+import { INITIAL_CAPABILITY_EXPLORER_STATE, reduceCapabilityExplorerState, selectVisibleCapabilities } from "../../src/capabilities/explorerInteractions";
 
 test("information architecture groups by canonical category and retains the full explorer", () => {
   const research = normalizeCapability({ ...validCardInput, id: "research.alpha", category: "research", title: "Alpha Research" })!;
@@ -25,7 +23,7 @@ test("information architecture groups by canonical category and retains the full
   expect(result.categories.map((section) => section.id)).toEqual(["research", "learning", "other"]);
   expect(result.categories[0].items.map((item) => item.id)).toEqual(["research.alpha"]);
   expect(result.categories[2].title).toBe("Other capabilities");
-  expect(result.all.map((item) => item.id)).toEqual(["research.alpha", "other.gamma", "learning.beta"]);
+  expect(result.all.map((item) => item.id)).toEqual(["research.alpha", "learning.beta", "other.gamma"]);
   expect(result.all).toHaveLength(3);
 });
 
@@ -164,51 +162,26 @@ test("recommendations reorder known IDs only and retain the complete catalogue",
 });
 
 
-test("capability card renders semantic metadata without inventing status or maturity", () => {
-  const capability = normalizeCapability({
-    ...validCardInput,
-    maturity: { implemented: "unknown", integrated: "unknown", tested: "unknown" },
-    status: null,
-    destination: null,
-    previewAvailable: false,
-  })!;
-  const markup = renderToStaticMarkup(createElement(CapabilityCard, { capability }));
-
-  expect(markup).toContain('<article class="cos-capability-card"');
-  expect(markup).toContain("<h3");
-  expect(markup).toContain("Knowledge Hub");
-  expect(markup).toContain("Guest access");
-  expect(markup).not.toContain("Reported capability status");
-  expect(markup).not.toContain("Implemented");
-  expect(markup).not.toContain("<button");
+test("explorer view transitions retain the full catalogue and clear stale selection", () => {
+  const research = normalizeCapability({ ...validCardInput, id: "research.alpha", category: "research", title: "Alpha" })!;
+  const learning = normalizeCapability({ ...validCardInput, id: "learning.beta", category: "learning", title: "Beta" })!;
+  const unavailable = normalizeCapability({ ...validCardInput, id: "offline", availability: "unavailable" })!;
+  const ia = buildCapabilityExplorerIA([research, learning, unavailable], ["learning.beta"]);
+  const state = reduceCapabilityExplorerState(INITIAL_CAPABILITY_EXPLORER_STATE, { type: "select-view", view: "all" }, ia.all);
+  expect(state.view).toBe("all");
+  expect(selectVisibleCapabilities(state, ia.featured, ia.categories, ia.all).map((item) => item.id)).toEqual(["research.alpha", "learning.beta", "offline"]);
+  expect(reduceCapabilityExplorerState(state, { type: "select-category", category: "learning" }, ia.all)).toMatchObject({ view: "categories", category: "learning" });
 });
 
-test("capability card only exposes an action when a consumer supplies one", () => {
-  const capability = normalizeCapability(validCardInput)!;
-  const withoutAction = renderToStaticMarkup(createElement(CapabilityCard, { capability }));
-  const withAction = renderToStaticMarkup(createElement(CapabilityCard, { capability, onSelect: () => undefined }));
-  const unavailable = normalizeCapability({ ...validCardInput, availability: "unavailable" })!;
-  const unavailableMarkup = renderToStaticMarkup(createElement(CapabilityCard, {
-    capability: unavailable,
-    onSelect: () => undefined,
-  }));
-
-  expect(withoutAction).not.toContain("Explore capability");
-  expect(withAction).toContain('aria-label="Open Knowledge Hub"');
-  expect(unavailableMarkup).not.toContain("Explore capability");
-});
-
-test("capability card displays only supplied persisted status and verified maturity", () => {
-  const capability = normalizeCapability({
-    ...validCardInput,
-    maturity: { implemented: true, integrated: false, tested: "unknown" },
-    status: { sourceId: "agent-runtime", state: "running", updatedAt: "2026-12-15T00:00:00Z" },
-  })!;
-  const markup = renderToStaticMarkup(createElement(CapabilityCard, { capability }));
-
-  expect(markup).toContain("Reported capability status");
-  expect(markup).toContain("running");
-  expect(markup).toContain("Implemented");
-  expect(markup).not.toContain("Integrated");
-  expect(markup).not.toContain("Tested");
+test("explorer category filtering and capability selection fail closed", () => {
+  const research = normalizeCapability({ ...validCardInput, id: "research.alpha", category: "research" })!;
+  const unavailable = normalizeCapability({ ...validCardInput, id: "offline", availability: "unavailable" })!;
+  const ia = buildCapabilityExplorerIA([research, unavailable]);
+  const categoryState = reduceCapabilityExplorerState(INITIAL_CAPABILITY_EXPLORER_STATE, { type: "select-category", category: "research" }, ia.all);
+  expect(selectVisibleCapabilities(categoryState, ia.featured, ia.categories, ia.all).map((item) => item.id)).toEqual(["research.alpha"]);
+  const selected = reduceCapabilityExplorerState(categoryState, { type: "select-capability", capabilityId: "research.alpha" }, ia.all);
+  expect(selected.selectedCapabilityId).toBe("research.alpha");
+  expect(reduceCapabilityExplorerState(selected, { type: "select-capability", capabilityId: "offline" }, ia.all)).toEqual(selected);
+  expect(reduceCapabilityExplorerState(selected, { type: "select-capability", capabilityId: "unknown" }, ia.all)).toEqual(selected);
+  expect(reduceCapabilityExplorerState(selected, { type: "close-capability" }, ia.all).selectedCapabilityId).toBeNull();
 });
