@@ -106,6 +106,14 @@ def test_a2_a3_require_plan_bound_one_time_approval(tier):
     assert claims["target_effect_digest"] == "sha256:" + "a" * 64
 
 
+@pytest.mark.parametrize("revision", [True, 0, "1"])
+def test_invalid_plan_revision_is_rejected_without_runtime_access(revision):
+    service, _approvals, executor = configured_service()
+    with pytest.raises(ValueError, match="identity"):
+        service.invoke(object(), invocation(plan_revision=revision))
+    assert executor.calls == []
+
+
 def test_executor_idempotency_key_is_bound_to_target_effect_digest():
     service, _approvals, executor = configured_service()
     service.invoke(object(), invocation())
