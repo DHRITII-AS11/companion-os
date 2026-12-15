@@ -2,20 +2,22 @@ import { test, expect } from "@playwright/test";
 
 const MASTER_TOKEN = "M".repeat(48);
 
-test("real browser signup, bearer login, logout and revoked-token rejection", async ({ page, request }) => {
+test("real browser bearer login, logout and revoked-token rejection", async ({ page, request }) => {
+  const handle = `browser-${Date.now()}`;
+  // Provision outside the browser UI: the master credential never enters page context.
+  const provisioned = await request.post("http://127.0.0.1:8000/api/v1/auth/principals", {
+    headers: { Authorization: `Bearer ${MASTER_TOKEN}` },
+    data: { handle, display_name: "Browser Acceptance Learner" },
+  });
+  expect(provisioned.status()).toBe(201);
+  const initialToken = (await provisioned.json()).access_token;
+
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome back." })).toBeVisible();
-
-  await page.getByRole("tab", { name: "Create account" }).click();
-  await page.getByLabel("Your name").fill("Browser Acceptance Learner");
-  const handle = `browser-${Date.now()}`;
-  await page.getByLabel("Username").fill(handle);
-  await page.getByLabel("Workspace setup key").fill(MASTER_TOKEN);
-  await page.getByRole("button", { name: "Create my workspace" }).click();
-
+  await page.getByLabel("Access token").fill(initialToken);
+  await page.getByRole("button", { name: "Sign in securely" }).click();
   await expect(page.getByRole("button", { name: /Browser Acceptance Learner · Sign out/ })).toBeVisible();
-  const initialToken = await page.evaluate(() => localStorage.getItem("companion_api_token"));
-  expect(initialToken).toBeTruthy();
+  expect(await page.evaluate(() => localStorage.getItem("companion_api_token"))).toBe(initialToken);
 
   // Rotate through the privileged recovery API to obtain a second independent session.
   const rotated = await request.post("http://127.0.0.1:8000/api/v1/auth/tokens/rotate", {
