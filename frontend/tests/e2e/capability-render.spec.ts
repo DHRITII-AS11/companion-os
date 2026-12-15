@@ -10,19 +10,9 @@ async function prepareMount(page: import("@playwright/test").Page) {
   });
 }
 
-async function loadHarness(page: import("@playwright/test").Page) {
-  return page.evaluate(async () => {
-    const load = new Function("return import('/src/capabilities/CapabilityCardTestHarness.tsx')") as () => Promise<{
-      mountCapabilityCard: (mountId: string, availability: string, withAction: boolean) => () => void;
-      mountCapabilityExplorer: (mountId: string) => () => void;
-    }>;
-    return load();
-  });
-}
 
 test("capability card renders semantic metadata and only supplied actions", async ({ page }) => {
   await prepareMount(page);
-  const harness = await loadHarness(page);
   await page.evaluate(async () => {
     const load = new Function("return import('/src/capabilities/CapabilityCardTestHarness.tsx')") as () => Promise<any>;
     const module = await load();
@@ -36,7 +26,6 @@ test("capability card renders semantic metadata and only supplied actions", asyn
   await expect(page.getByText("Implemented", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Open Research Assistant" }).click();
   await expect(page.locator("body")).toHaveAttribute("data-capability-action-count", "1");
-  void harness;
 });
 
 test("unavailable capability never renders an explore action", async ({ page }) => {
