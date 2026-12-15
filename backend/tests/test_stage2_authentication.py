@@ -547,3 +547,32 @@ def test_tenant_cannot_forge_owner_id_or_attach_refund_to_foreign_payment():
         with pytest.raises(PermissionError, match="payments owned by the active principal"):
             db.commit()
         db.rollback()
+
+
+def test_refund_child_cannot_reference_another_principals_payment():
+    from app.models import PaymentRefundRequest, Resource
+
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id="refund-parent-alpha", handle="refund-parent-alpha", display_name="Refund Parent Alpha"),
+            UserIdentity(id="refund-parent-beta", handle="refund-parent-beta", display_name="Refund Parent Beta"),
+        ])
+        db.commit()
+        foreign_payment = Resource(
+            owner_id="refund-parent-beta", resource_type="payment",
+            title="Beta payment", payload={"payment_id": "provider-beta"},
+        )
+        db.add(foreign_payment)
+        db.commit()
+        foreign_payment_id = foreign_payment.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "refund-parent-alpha"
+        db.add(PaymentRefundRequest(
+            owner_id="refund-parent-alpha", payment_resource_id=foreign_payment_id,
+            payment_id="provider-beta", idempotency_key="cross-tenant-refund",
+            amount_minor=100, status="requested",
+        ))
+        with pytest.raises(PermissionError, match="Refunds can only reference payments"):
+            db.commit()
+        db.rollback()
