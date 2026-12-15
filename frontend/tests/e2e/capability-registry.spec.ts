@@ -6,6 +6,37 @@ import {
   normalizeLandingCapabilityList,
 } from "../../src/capabilities/catalogueAdapter";
 import { normalizeCapability, filterPublicCapabilities } from "../../src/capabilities/normalizeCapability";
+import { buildCapabilityExplorerIA } from "../../src/capabilities/informationArchitecture";
+
+test("information architecture groups by canonical category and retains the full explorer", () => {
+  const research = normalizeCapability({ ...validCardInput, id: "research.alpha", category: "research", title: "Alpha Research" })!;
+  const learning = normalizeCapability({ ...validCardInput, id: "learning.beta", category: "learning", title: "Beta Learning" })!;
+  const uncategorized = normalizeCapability({ ...validCardInput, id: "other.gamma", category: "legacy-category", title: "Gamma Other" })!;
+
+  const result = buildCapabilityExplorerIA(
+    [learning, research, uncategorized],
+    ["learning.beta", "missing.id", "learning.beta"],
+  );
+
+  expect(result.featured.map((item) => item.id)).toEqual(["learning.beta"]);
+  expect(result.categories.map((section) => section.id)).toEqual(["research", "learning", "other"]);
+  expect(result.categories[0].items.map((item) => item.id)).toEqual(["research.alpha"]);
+  expect(result.categories[2].title).toBe("Other capabilities");
+  expect(result.all.map((item) => item.id)).toEqual(["other.gamma", "research.alpha", "learning.beta"]);
+  expect(result.all).toHaveLength(3);
+});
+
+test("information architecture does not inject unknown featured IDs or mutate source catalogue", () => {
+  const first = normalizeCapability({ ...validCardInput, id: "first", title: "First", category: "research" })!;
+  const second = normalizeCapability({ ...validCardInput, id: "second", title: "Second", category: "research" })!;
+  const source = [second, first];
+
+  const result = buildCapabilityExplorerIA(source, ["not-in-catalogue"]);
+  expect(result.featured).toEqual([]);
+  expect(result.all.map((item) => item.id)).toEqual(["first", "second"]);
+  expect(source.map((item) => item.id)).toEqual(["second", "first"]);
+});
+
 
 const validCapability = {
   id: "knowledge.hub",
