@@ -1,71 +1,80 @@
 # Phase 3 — Repository/Git Governance Acceptance
 
-**Status:** IN PROGRESS — ADMINISTRATOR ACTION REQUIRED  
+**Status: ACCEPTED — GOVERNANCE CONTROLS VERIFIED**  
 **Branch:** `docs/landing-phase3-git-governance`  
-**Head:** `647a5e9caf1e71446f7b638c7444d1d346c0e127` (current PR head; supersedes earlier audit head)  
+**PR:** #43 (open, unmerged; remains subject to its own review and merge gates)  
+**Verified PR head:** `2e570b79a80693d92459403f053febd0606d5e90`  
 **Depends on:** Phase 2 shared contract baseline v1.0.0  
-**Merge policy:** No landing PR merges until complete implementation and final integration acceptance.
+**Merge policy:** Phase acceptance does not authorize merging this PR or any landing implementation PR to `main`.
 
 ## Deliverables
 
 | Requirement | Evidence | Status |
 |---|---|---|
-| Audit current GitHub/repository governance | `PHASE_3_GOVERNANCE_AUDIT.md` | COMPLETE |
+| Audit repository and existing GitHub governance | `PHASE_3_GOVERNANCE_AUDIT.md` | COMPLETE |
 | Define canonical branch and PR lifecycle | `BRANCH_AND_PR_GOVERNANCE.md` | COMPLETE |
-| Assign one primary owner per workstream/file family | `FILE_OWNERSHIP.md` | COMPLETE |
-| Register existing components and approved extension boundaries | `COMPONENT_REGISTRY.md` | COMPLETE |
-| Require workstream, base, dependency, contract and evidence metadata in PRs | `.github/PULL_REQUEST_TEMPLATE.md` | COMPLETE |
-| Current PR and exact-head CI | PR #43; run `49475050818` on `647a5e9caf1e71446f7b638c7444d1d346c0e127` | PASS — frontend-build and backend-tests |
-| Cloudflare Workers check | Current PR head check | FAILURE — recorded separately; no deployment claimed |
-| Main branch protection/ruleset | Fresh branch metadata and ruleset read | BLOCKED — `main.protected=false`; no rulesets found; branch-protection API read returns 403 |
-| Reviewer/CODEOWNERS policy | Chat 00 decision below | POLICY DECIDED; actual reviewer accounts/enforcement require administrator setup |
-| Chat 00 final governance review | This record | PENDING administrator enforcement evidence |
+| Assign primary owners per workstream/file family | `FILE_OWNERSHIP.md` | COMPLETE |
+| Register reusable components and extension boundaries | `COMPONENT_REGISTRY.md` | COMPLETE |
+| Require ownership, dependencies, contract conformance and evidence in PRs | `.github/PULL_REQUEST_TEMPLATE.md` | COMPLETE |
+| Main branch ruleset | Repository ruleset ID `29555913`, `Companion OS`, enforcement `active`, target `refs/heads/main` | VERIFIED |
+| Required pull-request review | One approval; stale approvals dismissed; latest push approval required | VERIFIED |
+| Conversation resolution | Required by ruleset | VERIFIED |
+| Required CI | `frontend-build` and `backend-tests`; strict/up-to-date checks | VERIFIED |
+| Branch integrity | Deletion restriction and non-fast-forward restriction | VERIFIED |
+| Bypass policy | Empty bypass list; current user cannot bypass | VERIFIED |
+| Exact-head CI | PR head `2e570b79a80693d92459403f053febd0606d5e90`; run `49476249912` completed successfully; frontend-build and backend-tests passed | PASS |
+| Reviewer/CODEOWNERS policy | No speculative identities or CODEOWNERS entries; GitHub ruleset requires approval by a reviewer other than the PR author | COMPLETE |
 
-## Required administrator-side settings
+## Ruleset verification
 
-On `main`, enable and verify:
-- Pull request required before merge.
-- Required status checks for applicable CI jobs.
-- Conversation resolution required.
-- Force-push and branch deletion restrictions.
-- Up-to-date branch or merge-queue requirement.
-- Explicit bypass policy limited to documented emergency administration.
+GitHub API readback confirmed:
 
-If using rulesets rather than classic branch protection, verify the effective ruleset applies to `main`. Record rule names and administrator-provided evidence here. Documentation alone is not enforcement.
+- Ruleset: `Companion OS` (ID `29555913`)
+- Enforcement: `active`
+- Target: `refs/heads/main`
+- Bypass actors: none
+- Pull request required; minimum one approving review
+- Stale approvals dismissed on push
+- Approval of latest reviewable push required
+- Review-thread resolution required
+- Required status checks: `frontend-build`, `backend-tests`
+- Strict status-check policy enabled (branch must be up to date)
+- Deletion and non-fast-forward protections enabled
 
-## Chat 00 reviewer/CODEOWNERS decision
+## Reviewer and CODEOWNERS decision
 
-**Decision:** Do not add a speculative `CODEOWNERS` file or invent GitHub usernames for the seven logical workstream chats. Repository evidence does not establish distinct GitHub identities for those workstream owners.
+No GitHub usernames or teams are invented for the seven logical workstream chats. No CODEOWNERS file is added without verified account/team identities and path ownership.
 
-Until the administrator supplies and verifies reviewer accounts:
-- Require an independent human reviewer for each landing PR.
-- The PR author must not approve their own PR.
-- Chat 00 architecture/acceptance review is not a substitute for a distinct GitHub review identity.
-- Add `CODEOWNERS` only after real account/team identities and path ownership are verified.
+The active ruleset requires at least one approving review, dismisses stale approvals, requires approval of the latest reviewable push, and prevents bypass. GitHub's pull-request review model does not allow the PR author to approve their own PR. This establishes repository-level independent review enforcement without hard-coding a reviewer identity.
 
-This closes the policy-design question; it does not claim GitHub review enforcement or reviewer identities are configured.
+PR #43 currently has no submitted review. That does not invalidate the governance configuration or Phase 3 acceptance; it remains a required merge gate for PR #43 itself.
+
+## Exact-head CI evidence
+
+- PR #43 head: `2e570b79a80693d92459403f053febd0606d5e90`
+- Workflow run: `49476249912`
+- Result: `completed / success`
+- `frontend-build`: SUCCESS
+- `backend-tests`: SUCCESS
+
+Cloudflare deployment is not a Phase 3 governance acceptance criterion. No production deployment is claimed.
 
 ## Acceptance checklist
 
-- [x] Repository state and current landing PR/branch topology audited.
-- [x] Branch naming and base/dependency policy documented.
+- [x] Repository state and landing PR/branch topology audited.
+- [x] Branch naming and PR lifecycle documented.
 - [x] File ownership and protected shared surfaces assigned.
-- [x] Existing reusable components registered; duplication constraints recorded.
-- [x] PR template extended for ownership, contract conformance and exact-head evidence.
-- [x] Current PR head frontend and backend CI passed.
-- [x] Reviewer/CODEOWNERS policy decision recorded without inventing identities.
-- [ ] Administrator enables and verifies required main branch protection/ruleset settings.
-- [ ] Administrator supplies/verifies distinct reviewer identities and configures independent review enforcement.
-- [ ] Chat 00 performs final Phase 3 acceptance after external controls are evidenced.
+- [x] Reusable components and duplication constraints registered.
+- [x] PR template requires scope, ownership, dependencies, contract conformance and evidence.
+- [x] Active `main` ruleset independently read back from GitHub.
+- [x] Required review, CI, conversation resolution, up-to-date, deletion and force-push protections verified.
+- [x] Bypass list verified empty.
+- [x] Reviewer/CODEOWNERS policy documented without inventing identities.
+- [x] Exact-head frontend and backend CI passed.
+- [x] Chat 00 final Phase 3 governance review completed.
 
-## Current verification evidence
+## Final decision
 
-- Governance PR: https://github.com/DHRITII-AS11/companion-os/pull/43
-- PR #43 is open, ready for review, and unmerged.
-- Current PR head: `647a5e9caf1e71446f7b638c7444d1d346c0e127`.
-- Exact-head GitHub Actions run `49475050818`: frontend-build SUCCESS; backend-tests SUCCESS.
-- Cloudflare Workers check failed separately; it is not represented as a successful deployment.
-- Fresh repository metadata reports `main.protected=false`; rulesets collection is empty. Branch-protection API read is forbidden to the connected integration.
-- No merge to `main` has been performed or authorized.
+**PHASE 3: ACCEPTED.**
 
-**Phase 3 is not accepted yet.** All repository-controlled deliverables and current exact-head code CI are complete. Administrator-side enforcement and evidence remain required.
+This acceptance certifies repository/Git governance and enforcement configuration only. PR #43 remains open and unmerged pending its own independent review and applicable merge requirements. No landing implementation PR is authorized to merge to `main` by this decision.
