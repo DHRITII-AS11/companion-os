@@ -1,7 +1,7 @@
 # Chat 05 — Capability Explorer Interactions
 
 **Phase:** 5 — Interactions  
-**Status:** Implementation and automated interaction coverage committed; exact-head CI verification pending.
+**Status:** Implementation and automated interaction coverage committed; exact-head push and pull-request CI passed on 21d042775adaad56c29fd0af773100aa47028403.
 
 ## Scope
 
@@ -37,7 +37,7 @@ The component accepts only already-normalized, already-policy-filtered card mode
 - [x] Unknown and unavailable selections rejected by the pure reducer.
 - [x] Source catalogue is not mutated by visible-card derivation.
 - [x] Interaction tests added to `frontend/tests/e2e/capability-registry.spec.ts`.
-- [ ] Exact-head push and pull-request CI success.
+- [x] Exact-head push and pull-request CI success (49497244003, 49497253105).
 - [ ] Rendered shell integration and visual review (owned by Chat 02 / Chat 07).
 
 ## Validation plan
