@@ -1,6 +1,6 @@
 # Phase 3 — Repository/Git Governance Acceptance
 
-**Status:** IN PROGRESS  
+**Status:** IN PROGRESS — BLOCKED ON MAIN BRANCH PROTECTION  
 **Branch:** `docs/landing-phase3-git-governance`  
 **Depends on:** Phase 2 shared contract baseline v1.0.0  
 **Merge policy:** No landing PR merges until complete implementation and final integration acceptance.
@@ -38,8 +38,8 @@ If the repository is using rulesets rather than classic branch protection, verif
 - [x] Existing reusable components registered; duplication constraints recorded.
 - [x] PR template extended for ownership, contract conformance and exact-head evidence.
 - [ ] Exact-head Phase 3 CI passes.
-- [ ] Administrator verifies required branch protection/ruleset settings.
+- [ ] Administrator enables and verifies required branch protection/ruleset settings. Current GitHub branch metadata reports `main.protected=false`.
 - [ ] Reviewer identity and CODEOWNERS enforcement decision recorded.
 - [ ] Chat 00 performs final Phase 3 governance review.
 
-**Phase 3 is not accepted yet.** The governance artifacts are pushed on the dedicated branch, but GitHub enforcement and final CI evidence remain outstanding. No merge to `main` has been performed or authorized.
+**Phase 3 is not accepted yet.** The governance artifacts are pushed on the dedicated branch. Main is confirmed unprotected (`protected:false`), so the most important enforcement control is currently missing. Final exact-head CI and an administrator-enabled/verified ruleset remain outstanding. No merge to `main` has been performed or authorized.
