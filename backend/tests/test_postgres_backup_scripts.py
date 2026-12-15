@@ -15,7 +15,7 @@ def _restore_environment(tmp_path: Path, backup: Path):
     fake = bin_dir / "pg_restore"
     fake.write_text(
         "#!/usr/bin/env bash\n"
-        "printf '%s\\n' \"$*\" >> \"$PG_RESTORE_CALLS\"\n"
+        "printf '%s\n' \"$*\" >> \"$PG_RESTORE_CALLS\"\n"
         "exit 0\n",
         encoding="utf-8",
     )
@@ -38,7 +38,7 @@ def _write_valid_backup(backup: Path):
     backup.write_bytes(b"custom-format-dump")
     digest = hashlib.sha256(backup.read_bytes()).hexdigest()
     Path(f"{backup}.sha256").write_text(
-        f"{digest}  {backup.name}\\n", encoding="utf-8"
+        f"{digest}  {backup.name}\n", encoding="utf-8"
     )
 
 
@@ -55,7 +55,7 @@ def test_restore_rejects_missing_checksum_before_running_pg_restore(tmp_path):
 def test_restore_rejects_corrupt_checksum_before_running_pg_restore(tmp_path):
     backup = tmp_path / "backup.dump"
     backup.write_bytes(b"custom-format-dump")
-    Path(f"{backup}.sha256").write_text("0" * 64 + f"  {backup.name}\\n", encoding="utf-8")
+    Path(f"{backup}.sha256").write_text("0" * 64 + f"  {backup.name}\n", encoding="utf-8")
     env, calls = _restore_environment(tmp_path, backup)
     result = subprocess.run(["bash", str(RESTORE_SCRIPT)], env=env, capture_output=True, text=True)
     assert result.returncode != 0

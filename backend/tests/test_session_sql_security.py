@@ -92,8 +92,10 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
     }
 
     class Visitor(ast.NodeVisitor):
-        def __init__(self, path):
+        def __init__(self, path, text_aliases, sqlalchemy_module_aliases):
             self.path = path
+            self.text_aliases = text_aliases
+            self.sqlalchemy_module_aliases = sqlalchemy_module_aliases
             self.function = None
 
         def visit_FunctionDef(self, node):
@@ -111,8 +113,19 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
         def visit_Call(self, node):
             func = node.func
             relative = str(self.path.relative_to(APP_ROOT))
-            if isinstance(func, ast.Name) and func.id == "text":
-                violations.append(f"{relative}:{node.lineno}: sqlalchemy.text()")
+            if isinstance(func, ast.Name) and func.id in self.text_aliases:
+                violations.append(f"{relative}:{node.lineno}: sqlalchemy.text() via {func.id}")
+            def root_name(value):
+                while isinstance(value, ast.Attribute):
+                    value = value.value
+                return value.id if isinstance(value, ast.Name) else None
+
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "text"
+                and root_name(func.value) in self.sqlalchemy_module_aliases
+            ):
+                violations.append(f"{relative}:{node.lineno}: sqlalchemy module text()")
             if isinstance(func, ast.Attribute) and func.attr == "exec_driver_sql":
                 if relative != "security_ops.py" or self.function != "readiness_status":
                     violations.append(f"{relative}:{node.lineno}: unapproved exec_driver_sql")
@@ -124,10 +137,90 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
                     if relative != "security_ops.py" or self.function != "readiness_status":
                         violations.append(f"{relative}:{node.lineno}: unapproved engine.connect()")
             if isinstance(func, ast.Attribute) and func.attr in {"connection", "get_bind", "raw_connection"}:
-                violations.append(f"{relative}:{node.lineno}: direct connection escape hatch ({func.attr})")
+                # This one call delegates to SQLAlchemy only after the tenant guard
+                # above has rejected principal-scoped public connection access.
+                guarded_session_delegate = (
+                    relative == "db.py" and self.function == "connection"
+                    and func.attr == "connection" and isinstance(func.value, ast.Call)
+                    and isinstance(func.value.func, ast.Name) and func.value.func.id == "super"
+                )
+                guarded_engine_delegate = (
+                    relative == "db.py" and self.function == "get_bind"
+                    and func.attr == "get_bind" and isinstance(func.value, ast.Call)
+                    and isinstance(func.value.func, ast.Name) and func.value.func.id == "super"
+                )
+                if not (guarded_session_delegate or guarded_engine_delegate):
+                    violations.append(f"{relative}:{node.lineno}: direct connection escape hatch ({func.attr})")
             self.generic_visit(node)
 
     for path in APP_ROOT.rglob("*.py"):
-        Visitor(path).visit(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        text_aliases = {"text"}
+        sqlalchemy_module_aliases = {"sqlalchemy"}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module in {
+                "sqlalchemy", "sqlalchemy.sql", "sqlalchemy.sql.expression"
+            }:
+                text_aliases.update(
+                    alias.asname or alias.name for alias in node.names if alias.name == "text"
+                )
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "sqlalchemy" or alias.name.startswith("sqlalchemy."):
+                        sqlalchemy_module_aliases.add(alias.asname or alias.name.split(".")[0])
+        Visitor(path, text_aliases, sqlalchemy_module_aliases).visit(tree)
 
     assert not violations, "Unreviewed database escape hatch(s): " + "; ".join(violations)
+
+
+def test_principal_session_rejects_public_connection_escape_hatch_but_orm_still_works():
+    _seed_two_tenants()
+    with SessionLocal() as db:
+        db.info["principal_id"] = "sql-alpha"
+        rows = db.scalars(select(Resource).where(Resource.resource_type == "private_note")).all()
+        assert [row.title for row in rows] == ["alpha row"]
+        with pytest.raises(PermissionError, match="Direct Connection access"):
+            db.connection()
+
+
+def test_principal_session_rejects_bulk_owner_and_refund_parent_reassignment():
+    from app.models import PaymentRefundRequest
+
+    _seed_two_tenants()
+    with SessionLocal() as db:
+        alpha_payment = Resource(owner_id="sql-alpha", resource_type="payment", title="alpha payment", payload={})
+        beta_payment = Resource(owner_id="sql-beta", resource_type="payment", title="beta payment", payload={})
+        db.add_all([alpha_payment, beta_payment])
+        db.flush()
+        refund = PaymentRefundRequest(
+            owner_id="sql-alpha", payment_resource_id=alpha_payment.id,
+            payment_id="provider-alpha", idempotency_key="alpha-refund",
+            amount_minor=100, status="requested",
+        )
+        db.add(refund)
+        db.commit()
+        alpha_payment_id, beta_payment_id, refund_id = alpha_payment.id, beta_payment.id, refund.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "sql-alpha"
+        with pytest.raises(PermissionError, match="Tenant ownership and parent references"):
+            db.execute(
+                update(Resource).where(Resource.id == alpha_payment_id).values(owner_id="sql-beta")
+            )
+        db.rollback()
+        with pytest.raises(PermissionError, match="Tenant ownership and parent references"):
+            db.execute(
+                update(PaymentRefundRequest).where(PaymentRefundRequest.id == refund_id)
+                .values(payment_resource_id=beta_payment_id)
+            )
+        db.rollback()
+
+
+def test_principal_session_rejects_public_engine_extraction_but_orm_still_works():
+    _seed_two_tenants()
+    with SessionLocal() as db:
+        db.info["principal_id"] = "sql-alpha"
+        rows = db.scalars(select(Resource).where(Resource.resource_type == "private_note")).all()
+        assert [row.title for row in rows] == ["alpha row"]
+        with pytest.raises(PermissionError, match="Direct Engine access"):
+            db.get_bind()

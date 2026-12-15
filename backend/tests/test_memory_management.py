@@ -5,9 +5,12 @@ from app.main import app
 def test_memory_deduplication_ranked_search_and_lifecycle():
     with TestClient(app) as client:
         first = client.post("/api/v1/memory", json={
-            "category": "preference", "content": "I prefer practical Python examples with tests.", "importance": 2, "tags": ["python"]
+            "category": "preference", "content": "I prefer practical Python examples with tests.", "importance": 2, "tags": ["python"], "source_ref": "user-profile:learning-preferences"
         })
         assert first.status_code == 200 and first.json()["created"] is True
+        assert first.json()["source_type"] == "user_explicit"
+        assert first.json()["source_ref"] == "user-profile:learning-preferences"
+        assert first.json()["confidence"] == 1.0
         duplicate = client.post("/api/v1/memory", json={
             "category": "preference", "content": "  I PREFER practical Python examples with tests. ", "importance": 5, "tags": ["testing", "python"]
         })
@@ -16,10 +19,13 @@ def test_memory_deduplication_ranked_search_and_lifecycle():
         assert duplicate.json()["importance"] == 5
         results = client.get("/api/v1/memory/search", params={"q": "Python examples tests"}).json()
         assert results and results[0]["id"] == first.json()["id"] and results[0]["score"] > 0
+        assert results[0]["source_type"] == "user_explicit"
+        assert results[0]["source_ref"] == "user-profile:learning-preferences"
         listed = client.get("/api/v1/memory").json()
         assert len([item for item in listed if item["id"] == first.json()["id"]]) == 1
         changed = client.patch(f"/api/v1/memory/{first.json()['id']}", json={"importance": 4, "tags": ["python", "engineering"]})
         assert changed.status_code == 200 and changed.json()["importance"] == 4
+        assert changed.json()["source_ref"] == "user-profile:learning-preferences"
         deleted = client.delete(f"/api/v1/memory/{first.json()['id']}")
         assert deleted.status_code == 200
         missing = client.get("/api/v1/memory/search", params={"q": "Python examples tests"}).json()
@@ -32,8 +38,8 @@ def test_hybrid_memory_retrieval_blends_local_embedding_scores(monkeypatch):
     from app.models import Memory
 
     with SessionLocal() as db:
-        first = Memory(category="project", content="Building a local speech companion", importance=3, tags=["voice"])
-        second = Memory(category="learning", content="Studying binary search algorithms", importance=3, tags=["dsa"])
+        first = Memory(owner_id="local", category="project", content="Building a local speech companion", importance=3, tags=["voice"])
+        second = Memory(owner_id="local", category="learning", content="Studying binary search algorithms", importance=3, tags=["dsa"])
         db.add_all([first, second]); db.commit(); db.refresh(first); db.refresh(second)
         monkeypatch.setenv("COMPANION_EMBEDDING_MODEL", "/local/test-model")
         monkeypatch.setattr(services, "_semantic_memory_scores", lambda _query, _rows: {first.id: 0.95, second.id: -0.2})
@@ -48,7 +54,7 @@ def test_memory_semantic_retrieval_does_not_return_unrelated_negative_similarity
     from app.models import Memory
 
     with SessionLocal() as db:
-        row = Memory(category="project", content="Building a local speech companion", importance=3, tags=["voice"])
+        row = Memory(owner_id="local", category="project", content="Building a local speech companion", importance=3, tags=["voice"])
         db.add(row); db.commit(); db.refresh(row)
         monkeypatch.setenv("COMPANION_EMBEDDING_MODEL", "/local/test-model")
         monkeypatch.setattr(services, "_semantic_memory_scores", lambda _query, _rows: {row.id: -0.7})

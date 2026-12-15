@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
+  testIgnore: ["tests/auth/**"], // Auth tests run only with the dedicated non-bypass configuration.
   fullyParallel: true,
   reporter: "list",
   timeout: 30_000,

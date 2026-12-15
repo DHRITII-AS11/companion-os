@@ -17,12 +17,14 @@ class MemoryCreate(BaseModel):
     content: str = Field(min_length=1,max_length=10000)
     importance: int = Field(default=3,ge=1,le=5)
     tags: list[str] = Field(default_factory=list, max_length=30)
+    source_ref: str | None = Field(default=None, max_length=240)
 
 class MemoryUpdate(BaseModel):
     category: str | None = Field(default=None, min_length=1, max_length=48, pattern=r"^[a-zA-Z0-9_-]+$")
     content: str | None = Field(default=None, min_length=1, max_length=10000)
     importance: int | None = Field(default=None, ge=1, le=5)
     tags: list[str] | None = Field(default=None, max_length=30)
+    source_ref: str | None = Field(default=None, max_length=240)
 class MissionRequest(BaseModel):
     title: str = Field(min_length=1,max_length=240)
     objective: str = Field(min_length=1,max_length=5000)

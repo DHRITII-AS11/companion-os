@@ -4,7 +4,6 @@ const TOKEN_KEY = "companion_api_token";
 const AUTH_BYPASS = import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === "true";
 
 type Session = { user_id: string; handle: string; display_name: string; legacy_local?: boolean };
-type AuthResponse = { access_token: string; user_id: string; handle: string; display_name: string };
 
 class AuthRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = "AuthRequestError"; }
@@ -46,14 +45,9 @@ const styles = `
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [mode, setMode] = useState<"login" | "signup">("login");
-  const [handle, setHandle] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [token, setToken] = useState("");
-  const [masterKey, setMasterKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [createdToken, setCreatedToken] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -73,23 +67,13 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }, []);
 
   async function submit(event: FormEvent) {
-    event.preventDefault(); setError(""); setCreatedToken(""); setBusy(true);
+    event.preventDefault(); setError(""); setBusy(true);
     try {
-      if (mode === "signup") {
-        const result = await request<AuthResponse>("/api/v1/auth/principals", masterKey.trim(), {
-          handle: handle.trim(), display_name: displayName.trim(),
-        });
-        localStorage.setItem(TOKEN_KEY, result.access_token);
-        setCreatedToken(result.access_token);
-        setMasterKey("");
-        setSession({ user_id: result.user_id, handle: result.handle, display_name: result.display_name });
-      } else {
-        const candidate = token.trim();
-        if (!candidate) throw new Error("Enter your Companion OS access token. If this is your first visit, create a workspace first.");
-        const identity = await request<Session>("/api/v1/auth/me", candidate);
-        localStorage.setItem(TOKEN_KEY, candidate);
-        setSession(identity);
-      }
+      const candidate = token.trim();
+      if (!candidate) throw new Error("Enter your Companion OS access token.");
+      const identity = await request<Session>("/api/v1/auth/me", candidate);
+      localStorage.setItem(TOKEN_KEY, candidate);
+      setSession(identity);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Authentication failed. Please try again.");
     } finally { setBusy(false); }
@@ -98,7 +82,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   async function logout() {
     const saved = localStorage.getItem(TOKEN_KEY);
     try { if (saved) await request("/api/v1/auth/logout", saved, {}); } catch { /* Always clear this browser session locally. */ }
-    localStorage.removeItem(TOKEN_KEY); setSession(null); setToken(""); setCreatedToken("");
+    localStorage.removeItem(TOKEN_KEY); setSession(null); setToken("");
   }
 
   if (AUTH_BYPASS) return <>{children}</>;
@@ -108,26 +92,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   return <div className="auth-root"><style>{styles}</style><main className="auth-card">
     <div className="auth-brand"><div className="auth-mark">✧</div><div><strong>companion.</strong><small>PERSONAL OPERATING SYSTEM</small></div></div>
     <div className="auth-kicker">Your space. Your progress.</div>
-    <h1>{mode === "login" ? "Welcome back." : "Create your workspace."}</h1>
-    <p className="auth-sub">{mode === "login" ? "Sign in with your Companion OS access token to continue learning, building and creating." : "Provision your personal identity and initialise your private learning workspace."}</p>
-    <div className="auth-tabs" role="tablist" aria-label="Authentication mode">
-      <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => {setMode("login");setError("");}}>Sign in</button>
-      <button type="button" role="tab" aria-selected={mode === "signup"} onClick={() => {setMode("signup");setError("");}}>Create account</button>
-    </div>
+    <h1>Welcome back.</h1>
+    <p className="auth-sub">Sign in with your Companion OS access token to continue learning, building and creating.</p>
     <form className="auth-form" onSubmit={submit}>
-      {mode === "signup" ? <>
-        <div className="auth-field"><label htmlFor="auth-name">Your name</label><input id="auth-name" autoComplete="name" required maxLength={120} value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="e.g. Aman Singh"/></div>
-        <div className="auth-field"><label htmlFor="auth-handle">Username</label><input id="auth-handle" autoComplete="username" required minLength={3} maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9_-]*" value={handle} onChange={e=>setHandle(e.target.value)} placeholder="aman_singh"/></div>
-        <div className="auth-field"><label htmlFor="auth-master">Workspace setup key</label><input id="auth-master" type="password" autoComplete="off" required value={masterKey} onChange={e=>setMasterKey(e.target.value)} placeholder="Render API_TOKEN"/></div>
-        <div className="auth-note">For this pilot, account creation is owner-provisioned using the Render master setup key (API_TOKEN). It is sent only to the API for provisioning and is never saved in this browser. Do not share this key with anyone.</div>
-      </> : <>
-        <div className="auth-field"><label htmlFor="auth-token">Access token</label><input id="auth-token" type="password" autoComplete="current-password" required value={token} onChange={e=>setToken(e.target.value)} placeholder="Paste your personal access token"/></div>
-        <div className="auth-note">First time here? Choose <button type="button" className="auth-inline" onClick={()=>{setMode("signup");setError("");}}>Create account</button>. Your access token is issued when your workspace is created.</div>
-      </>}
+      <div className="auth-field"><label htmlFor="auth-token">Access token</label><input id="auth-token" type="password" autoComplete="current-password" required value={token} onChange={e=>setToken(e.target.value)} placeholder="Paste your personal access token"/></div>
+      <div className="auth-note">New workspace? Ask your Companion OS administrator to provision your account and issue a personal access token. Administrative setup credentials are never entered into this browser.</div>
       {error && <div className="auth-error" role="alert">{error}</div>}
-      {createdToken && <div className="auth-success" role="status">Workspace created. Your access token is saved in this browser. Keep a secure backup: <strong>{createdToken}</strong></div>}
-      <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in securely →" : "Create my workspace →"}</button>
+      <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : "Sign in securely →"}</button>
     </form>
-    <div className="auth-foot">Secure principal authentication · Session tokens are validated by your Companion OS API. The setup key is not a daily login credential.</div>
+    <div className="auth-foot">Secure principal authentication · Session tokens are validated by your Companion OS API. Account provisioning is restricted to administrators.</div>
   </main></div>;
 }

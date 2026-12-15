@@ -199,5 +199,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run browser acceptance and accessibility tests
         run: npm run test:e2e
+      - name: Run real browser authentication acceptance tests
+        run: npx playwright test --config=playwright.auth.config.ts
       - name: Build frontend
         run: npm run build

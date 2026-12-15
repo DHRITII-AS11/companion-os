@@ -26,6 +26,9 @@ def test_profiles_goals_activity_and_recommendations_are_isolated():
         db.add_all([
             UserIdentity(id="alice", handle="alice", display_name="Alice"),
             UserIdentity(id="bob", handle="bob", display_name="Bob"),
+        ])
+        db.commit()
+        db.add_all([
             ActivityConsent(owner_id="alice", analytics_enabled=True, retention_days=30),
             ActivityConsent(owner_id="bob", analytics_enabled=True, retention_days=90),
         ])
@@ -137,6 +140,9 @@ def test_idempotency_keys_are_unique_per_principal_not_globally():
         db.add_all([
             UserIdentity(id="alice", handle="alice", display_name="Alice"),
             UserIdentity(id="bob", handle="bob", display_name="Bob"),
+        ])
+        db.commit()
+        db.add_all([
             ActivityConsent(owner_id="alice", analytics_enabled=True, retention_days=30),
             ActivityConsent(owner_id="bob", analytics_enabled=True, retention_days=30),
         ])
@@ -153,6 +159,9 @@ def test_idempotency_keys_are_unique_per_principal_not_globally():
 
 
 def test_adaptive_schedule_is_owner_scoped_and_missed_work_reschedules():
+    with SessionLocal() as db:
+        db.add_all([UserIdentity(id="alice", handle="alice", display_name="Alice"), UserIdentity(id="bob", handle="bob", display_name="Bob")])
+        db.commit()
     _as("alice")
     try:
         profile = client.put("/api/v1/daily-os/profile", json={
@@ -180,6 +189,9 @@ def test_adaptive_schedule_is_owner_scoped_and_missed_work_reschedules():
 
 
 def test_recommendation_feedback_evaluation_is_principal_scoped():
+    with SessionLocal() as db:
+        db.add_all([UserIdentity(id="alice", handle="alice", display_name="Alice"), UserIdentity(id="bob", handle="bob", display_name="Bob")])
+        db.commit()
     _as("alice")
     try:
         recommendation = client.get("/api/v1/daily-os/next-action").json()

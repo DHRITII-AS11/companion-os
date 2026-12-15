@@ -75,9 +75,26 @@ When running behind a TLS reverse proxy, configure Uvicorn `--proxy-headers` and
 - The audit trail is application metadata, not a tamper-proof external SIEM. Database-backed rate limiting is not a WAF or DDoS mitigation service.
 - Notification delivery is durable in-app delivery; external push/email/SMS is not implemented.
 - This project has not undergone an independent penetration test or formal security certification. External security review, backup restoration, monitoring/alerting, proxy validation and provider verification remain release gates.
+- There is no Android/mobile client in this repository at present. Android authentication acceptance must remain marked not applicable/blocked until a mobile client and its build/test pipeline are added; do not infer mobile security coverage from the browser tests.
 
 ## OAuth and media-upload safeguards
 
 - GitHub, Google, LinkedIn and Meta OAuth state is signed, one-time and expiry-checked. Tokens are encrypted at rest using Fernet.
 - YouTube media uploads use a separate bounded request-size limit, accepted MIME types, byte-signature checks and an allowlisted resumable-upload host.
 - Instagram publishing accepts only public HTTPS media URLs and rejects embedded credentials, private IP literals and local/private hostnames before asking Meta to fetch the asset.
+
+
+### Credential rotation runbook
+
+Perform rotation as a controlled maintenance operation; never paste credentials into issues, pull requests, chat, logs or repository files.
+
+1. **Inventory and classify:** identify whether the credential is the master `API_TOKEN`, principal signing secret, OAuth-state secret, token-encryption key, AI provider key, payment secret or a provider OAuth client secret. Record affected services and owners, not secret values.
+2. **Prepare replacement:** generate a high-entropy replacement in the deployment secret manager. Keep master and principal-signing secrets distinct. Validate production settings in a staging deployment first.
+3. **Plan session impact:** changing `PRINCIPAL_TOKEN_SECRET` invalidates every previously issued principal token. Schedule re-authentication and communicate the session reset. Do not assume existing sessions survive a signing-key change.
+4. **Rotate the master token:** deploy the replacement `API_TOKEN` to the trusted control plane, verify provisioning and token-rotation operations, then revoke the old value in the secret manager. The master token is not a normal user session.
+5. **Rotate provider credentials at source:** replace OAuth client secrets, AI keys and payment secrets in the provider console first where supported; update the deployment secret store, redeploy, and verify a minimal test-mode connection/webhook round-trip. Revoke the old provider credential after verification.
+6. **Encryption-key caution:** changing `TOKEN_ENCRYPTION_KEY` without a planned re-encryption migration can make stored provider tokens unreadable. Do not rotate it as a simple environment-variable swap; first implement and test dual-key decrypt/re-encrypt migration and rollback.
+7. **Verify and audit:** check `/ready`, authenticated browser and Android flows, provider reconnect, webhook signatures, security audit events and the master-only `GET /api/v1/security/operations` snapshot. Confirm the old credential no longer works.
+8. **Incident response:** if compromise is suspected, revoke affected principal sessions/provider grants immediately, preserve audit evidence, rotate dependent secrets, and document scope and recovery. Provider-side OAuth grants must be revoked at the provider; deleting local credentials alone is insufficient.
+
+The application currently supports version-based principal session revocation and master-authorized principal token reissuance. It does not yet provide transparent signing-key overlap or encryption-key rotation; those are explicit implementation gates, not operator shortcuts.

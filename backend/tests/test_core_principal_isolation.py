@@ -1,10 +1,12 @@
 """Core ORM records and child rows must remain principal-isolated."""
 from sqlalchemy import select
 from app.db import SessionLocal
-from app.models import Conversation, Message, Memory, Workflow, WorkflowStep
+from app.models import Conversation, Message, Memory, Workflow, WorkflowStep, UserIdentity
 
 def test_conversations_memories_workflows_and_children_are_isolated():
     with SessionLocal() as db:
+        db.add_all([UserIdentity(id="alpha", handle="alpha", display_name="Alpha"), UserIdentity(id="beta", handle="beta", display_name="Beta")])
+        db.commit()
         a = Conversation(owner_id="alpha", title="A")
         b = Conversation(owner_id="beta", title="B")
         wa = Workflow(owner_id="alpha", title="A workflow", objective="test")

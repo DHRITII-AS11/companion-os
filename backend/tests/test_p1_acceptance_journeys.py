@@ -7,6 +7,9 @@ from app.main import app
 
 def test_learn_recommend_assess_prove_and_review_loop(monkeypatch):
     monkeypatch.setattr(settings, "academy_reviewer_ids", "local")
+    import app.engineering_arena as arena
+    expected = {test["stdin"]: test["expected"] for test in arena.PROBLEMS["two-sum"]["tests"]}
+    monkeypatch.setattr(arena, "_execute", lambda language, code, stdin, timeout: {"status": "passed", "stdout": expected[stdin], "stderr": "", "execution_ms": 1, "memory_limit_mb": 128})
     with TestClient(app) as client:
         # A learner goal is persisted before the Academy recommends the next action.
         goal = client.post("/api/v1/resources/goal", json={

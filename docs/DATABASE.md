@@ -125,3 +125,16 @@ TEST_POSTGRES_PAYMENT_CONCURRENCY_DATABASE_URL='postgresql+psycopg://USER:PASSWO
 ```
 
 The PostgreSQL tests prove that concurrent 70% refund reservations against a 100% payment cannot both succeed, and concurrent requests sharing one idempotency key create exactly one reservation. The provider sandbox/webhook round-trip remains a separate external acceptance requirement.
+
+
+## Memory provenance migration (DB-16)
+
+Revision `0016_memory_provenance` adds explicit source metadata and update timestamps to saved memories:
+
+- `source_type` defaults to `user_explicit`; it is not user-selectable through the public memory API.
+- `source_ref` is an optional, bounded user-supplied reference label. It is metadata, not a verified external citation.
+- `confidence` defaults to 1.0 for explicitly user-saved memories. It must not be interpreted as a model confidence or mastery score.
+- `updated_at` tracks edits separately from original creation time.
+- Memory list, create, update and retrieval responses preserve the provenance fields; deduplication retains the original source unless no source reference exists.
+
+This is a schema and API foundation, not automated memory extraction or independent source verification. Retention policy, user export/deletion acceptance and adversarial retrieval evaluation remain separate gates.

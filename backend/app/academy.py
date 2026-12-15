@@ -127,7 +127,7 @@ def seed_academy(db: Session, *, commit: bool = True):
     for path in PATHS:
         row=existing_paths.get(path["title"])
         if row is None:
-            row=Resource(resource_type="learning_path",title=path["title"],payload={"description":path["description"],"node_ids":[],"version":1,"created_at":now()})
+            row=Resource(owner_id=db.info.get("principal_id") or "local",resource_type="learning_path",title=path["title"],payload={"description":path["description"],"node_ids":[],"version":1,"created_at":now()})
             db.add(row); db.flush()
         existing_nodes=db.scalars(select(Resource).where(Resource.resource_type=="skill",Resource.payload["path_id"].as_integer()==row.id)).all()
         by_order={node.payload.get("order"):node for node in existing_nodes}
@@ -138,7 +138,7 @@ def seed_academy(db: Session, *, commit: bool = True):
                 if assessment_problem_id and node.payload.get("assessment_problem_id")!=assessment_problem_id:
                     node.payload={**node.payload,"assessment_problem_id":assessment_problem_id}
                 continue
-            node=Resource(resource_type="skill",title=title,status="locked" if prereqs else "available",payload={"path_id":row.id,"order":order,"objective":objective,"level":level,"prerequisite_indexes":prereqs,"project":project,"domain":domain,"stages":{stage:False for stage in STAGES},"stage_content":stage_content(title,objective,project),"submission":None,"unlocked":not bool(prereqs),"assessment_problem_id":ASSESSMENT_PROBLEMS.get(title),"assessment":None,"xp":100+(order*25)})
+            node=Resource(owner_id=db.info.get("principal_id") or "local",resource_type="skill",title=title,status="locked" if prereqs else "available",payload={"path_id":row.id,"order":order,"objective":objective,"level":level,"prerequisite_indexes":prereqs,"project":project,"domain":domain,"stages":{stage:False for stage in STAGES},"stage_content":stage_content(title,objective,project),"submission":None,"unlocked":not bool(prereqs),"assessment_problem_id":ASSESSMENT_PROBLEMS.get(title),"assessment":None,"xp":100+(order*25)})
             db.add(node); db.flush(); by_order[order]=node
         ordered_ids=[by_order[index].id for index in sorted(by_order)]
         row.payload={**row.payload,"description":path["description"],"node_ids":ordered_ids}
