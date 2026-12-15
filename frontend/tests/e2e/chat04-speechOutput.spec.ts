@@ -1,3 +1,4 @@
+import { ApiError } from "../../src/api";
 import { expect, test } from "@playwright/test";
 import {
   createCharacterSpeechOutput,
@@ -89,7 +90,7 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
 
   test("does not bypass an authorization failure with browser speech", async () => {
     const fixture = runtime({
-      synthesize: async () => { throw Object.assign(new Error("Forbidden"), { status: 403 }); },
+      synthesize: async () => { throw new ApiError("Forbidden", 403, "test-request"); },
     });
     const errors: unknown[] = [];
     createCharacterSpeechOutput(7, fixture.runtime).speak("Private response", "en-IN", {
@@ -116,8 +117,9 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
 
   test("stop aborts pending synthesis and prevents late playback", async () => {
     let resolveSynthesis: ((value: any) => void) | undefined;
+    let fixtureSignal: AbortSignal | undefined;
     const fixture = runtime({
-      synthesize: async () => new Promise((resolve) => { resolveSynthesis = resolve; }),
+      synthesize: async (_id, _text, _locale, signal) => { fixtureSignal = signal; return new Promise((resolve) => { resolveSynthesis = resolve; }); },
     });
     const session = createCharacterSpeechOutput(7, fixture.runtime).speak("Cancel me", "en-IN");
     session.stop();
@@ -127,7 +129,7 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
       ...metadata,
     });
     await wait();
-    expect(fixture.calls.signal?.aborted ?? true).toBe(true);
+    expect(fixtureSignal?.aborted).toBe(true);
     expect(fixture.calls.fetch).toBe(0);
     expect(fixture.calls.browser).toBe(0);
   });
