@@ -92,3 +92,24 @@ def test_generated_at_requires_timezone():
     data["generated_at"] = "2026-12-15T12:00:00"
     with pytest.raises(release_evidence.EvidenceError, match="timezone"):
         release_evidence.validate_manifest(data)
+
+
+def test_mandatory_gate_cannot_be_downgraded_to_optional():
+    data = _ready_manifest()
+    data["gates"][0]["required"] = False
+    with pytest.raises(release_evidence.EvidenceError, match="must have required=true"):
+        release_evidence.validate_manifest(data)
+
+
+def test_duplicate_workflow_run_ids_are_rejected():
+    data = _ready_manifest()
+    data["workflow_runs"].append(copy.deepcopy(data["workflow_runs"][0]))
+    with pytest.raises(release_evidence.EvidenceError, match="duplicate workflow run id"):
+        release_evidence.validate_manifest(data)
+
+
+def test_workflow_run_url_must_be_https_with_host():
+    data = _ready_manifest()
+    data["workflow_runs"][0]["url"] = "https:///missing-host"
+    with pytest.raises(release_evidence.EvidenceError, match="must be an HTTPS URL"):
+        release_evidence.validate_manifest(data)
