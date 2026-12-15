@@ -185,3 +185,70 @@ test("explorer category filtering and capability selection fail closed", () => {
   expect(reduceCapabilityExplorerState(selected, { type: "select-capability", capabilityId: "unknown" }, ia.all)).toEqual(selected);
   expect(reduceCapabilityExplorerState(selected, { type: "close-capability" }, ia.all).selectedCapabilityId).toBeNull();
 });
+
+import {
+  applyIntentDiscoveryOrder,
+  normalizeChat03IntentClassification,
+} from "../../src/capabilities/intentDiscovery";
+
+test("Chat 03 intent discovery ranks exact matching hints without removing catalogue entries", () => {
+  const research = normalizeCapability({
+    ...validCardInput, id: "research.alpha", title: "Research", intentHints: ["research"],
+  })!;
+  const learning = normalizeCapability({
+    ...validCardInput, id: "learning.beta", title: "Learning", intentHints: ["learning"],
+  })!;
+  const source = [learning, research];
+
+  const result = applyIntentDiscoveryOrder(source, {
+    intent: "research", confidence: 0.91, entities: ["topic"],
+  });
+
+  expect(result.map((item) => item.id)).toEqual(["research.alpha", "learning.beta"]);
+  expect(result).toHaveLength(source.length);
+  expect(source.map((item) => item.id)).toEqual(["learning.beta", "research.alpha"]);
+});
+
+test("Chat 03 intent discovery preserves neutral order for invalid or low-confidence signals", () => {
+  const first = normalizeCapability({ ...validCardInput, id: "first", intentHints: ["research"] })!;
+  const second = normalizeCapability({ ...validCardInput, id: "second", intentHints: ["learning"] })!;
+  const source = [first, second];
+
+  expect(applyIntentDiscoveryOrder(source, null)).toEqual(source);
+  expect(applyIntentDiscoveryOrder(source, {
+    intent: "learning", confidence: 0.59, entities: [],
+  })).toEqual(source);
+  expect(applyIntentDiscoveryOrder(source, {
+    intent: "learning", confidence: 1.2, entities: [],
+  })).toEqual(source);
+  expect(applyIntentDiscoveryOrder(source, {
+    intent: "learning", confidence: 0.9, entities: [], extra: true,
+  })).toEqual(source);
+});
+
+test("Chat 03 intent classification adapter validates the exact bounded output shape", () => {
+  expect(normalizeChat03IntentClassification({
+    intent: "research", confidence: 0.8, entities: ["topic"],
+  })).toEqual({ intent: "research", confidence: 0.8, entities: ["topic"] });
+  expect(normalizeChat03IntentClassification({
+    intent: "", confidence: 0.8, entities: [],
+  })).toBeNull();
+  expect(normalizeChat03IntentClassification({
+    intent: "research", confidence: Number.NaN, entities: [],
+  })).toBeNull();
+  expect(normalizeChat03IntentClassification({
+    intent: "research", confidence: 0.8, entities: Array(13).fill("x"),
+  })).toBeNull();
+});
+
+test("intent hints match exactly after case and whitespace normalization", () => {
+  const exact = normalizeCapability({
+    ...validCardInput, id: "exact", intentHints: ["  Project   planning "],
+  })!;
+  const partial = normalizeCapability({
+    ...validCardInput, id: "partial", intentHints: ["planning"],
+  })!;
+  expect(applyIntentDiscoveryOrder([partial, exact], {
+    intent: "project planning", confidence: 0.8, entities: [],
+  }).map((item) => item.id)).toEqual(["exact", "partial"]);
+});
