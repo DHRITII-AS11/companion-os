@@ -206,3 +206,18 @@ WS-03 PR #44 advanced to head `c1ba46aaeb70ca16ea0a5439385f65accb54ac33`. Exact-
 - PR #78 records Waves B–E dependencies: guest-to-Landing actor resolver, combined frontend/backend candidate, trusted capability registry/policy binding, and composed renderer/voice path. These remain integration dependencies, not approval tasks.
 
 **Disposition:** Phase 7 remains IN PROGRESS / NOT ACCEPTED. Chat 00 CI integration work is implemented, but WS-03 producer CI remains failing and WS-07 Wave A has no exact-head execution yet. Phase 6 remains BLOCKED. Capability execution remains disabled; guest access remains principal-only/fail-closed. No approvals, merges, deployment, security certification or release acceptance are claimed.
+
+
+## 10. Shared quota concurrency hardening — implementation pending CI
+
+Chat 00 reviewed `consume_shared_rate_limit` and identified a concurrency correctness issue in the existing read path: after an atomic `UPDATE request_count = request_count + 1`, a separate `SELECT request_count` could observe a later concurrent increment. This could over-deny requests that had actually consumed a count within the configured budget (over-throttling), even though it did not permit more than the limit.
+
+Implemented on Chat 00 PR #77:
+- The atomic update now uses SQL `RETURNING request_count` and evaluates the count returned by that same incrementing statement.
+- The concurrent first-insert collision retry also uses `UPDATE ... RETURNING`.
+- Added a PostgreSQL-only test using 80 parallel calls on independent sessions, a limit of 13, an exact accepted-count assertion, and a persisted bucket-count assertion.
+- Added a dedicated CI step to run the test against the PostgreSQL service after `alembic upgrade head`.
+
+Current Chat 00 PR #77 head: `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`; exact-head workflow `49502942253` is queued/in progress at this checkpoint. Do not mark the concurrency finding closed until this exact run passes. The test is gated by `RUN_POSTGRES_RATE_LIMIT_TESTS=1` and asserts that it is actually running on PostgreSQL.
+
+SEC-FIND-001 remains **OPEN / implementation added, CI pending**. Guest-specific WS-06 quota coverage remains a separate dependency and is not inferred from the platform limiter test.
