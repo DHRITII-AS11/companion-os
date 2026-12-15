@@ -219,6 +219,7 @@ def test_retrieval_bounds_serialized_context_and_handles_invalid_chunk_metadata(
 
 
 def test_model_adapter_emits_only_redacted_metadata(monkeypatch):
+    from app.landing.intelligence import adapters
     from app.landing.intelligence.adapters import ExistingLLMAdapter
 
     monkeypatch.setattr(adapters, "model_is_configured", lambda: True)
@@ -241,6 +242,8 @@ def test_model_adapter_emits_only_redacted_metadata(monkeypatch):
 
 
 def test_model_adapter_rejects_invalid_synthesis_schema(monkeypatch):
+    import pytest
+    from app.landing.intelligence import adapters
     monkeypatch.setattr(adapters, "model_is_configured", lambda: True)
     monkeypatch.setattr(adapters, "complete_json", lambda *args, **kwargs: {
         "text": "answer", "citations": [], "limitations": [], "unexpected": "field"
