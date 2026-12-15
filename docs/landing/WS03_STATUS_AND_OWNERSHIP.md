@@ -89,3 +89,14 @@ Until those seams are confirmed:
 ## Acceptance rule
 
 Phase 1 implementation work is being completed before the final approval stage, per the project execution instruction. Do not treat a pending external integration as permission to duplicate another workstream's ownership. Final acceptance remains separate: contract conformance, security regression tests, documentation, exact-head push CI and PR CI must pass; cross-workstream dependencies must be wired by their owners; then Chat 00 explicitly accepts the Phase 1 PR. No merge or deployment is authorized by the Phase 0 ruling.
+
+
+## Phase 3 — component ownership and repository mapping
+
+- **Status: COMPLETE — ownership recorded.**
+- Ownership register: `docs/landing/WS03_PHASE3_OWNERSHIP.md`.
+- Chat 03 owns `backend/app/landing/intelligence/**`, `backend/app/landing/orchestration/**`, the listed WS-03 regression tests, and WS-03 documentation.
+- Delivery branch remains `feat/landing-ws03-intelligence-gateway`; PR #44 remains the draft delivery vehicle.
+- Protected shared paths and receiving owners are recorded: Chat 00 (composition root, startup recovery, canonical runtime/shared policy and shared LLM coordination), Chat 06 (guest identity/session), Chat 02 (landing UI), Chat 01 (3D), Chat 04 (voice), Chat 05 (capability cards), and Chat 07 (independent integration QA).
+- Phase 3 is ownership and boundary assignment only. It does not authorize Chat 03 to edit protected shared files, change the frozen v1.0.0 contract, merge, deploy, or claim final acceptance.
+- Cross-workstream wiring, independent conformance validation and final acceptance remain deferred to their implementation/integration owners and the final approval stage.
