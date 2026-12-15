@@ -56,6 +56,8 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_fv");
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_mbp");
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_rest");
+  await expect(viewer).toHaveAttribute("data-active-viseme", "rest");
+  await expect(viewer).toHaveAttribute("data-viseme-cue-count", "0");
   for (const expression of ["smile", "happy", "sad", "angry", "surprised", "thinking", "blink"]) {
     await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain(expression);
   }
