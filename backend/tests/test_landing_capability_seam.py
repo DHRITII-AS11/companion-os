@@ -18,7 +18,7 @@ def invocation(**overrides):
         "capability_id": "resource.search",
         "capability_version": "1.0.0",
         "arguments": {"query": "bounded query"},
-        "target_effect_digest": "sha256:target",
+        "target_effect_digest": "sha256:" + "a" * 64,
     }
     values.update(overrides)
     return CapabilityInvocation(**values)
@@ -63,11 +63,12 @@ class Executor:
 
 
 def configured_service(*, tier="A0", allowed=True, enabled=True,
-                       approval_allowed=True, result=None):
+                       approval_allowed=True, step_up_verified=False, result=None):
     decision = CapabilityPolicyDecision(
         allowed=allowed, capability_id="resource.search",
         capability_version="1.0.0", risk_tier=tier,
         permission="resource.read", feature_enabled=enabled,
+        step_up_verified=step_up_verified,
     )
     approvals = Approvals(approval_allowed)
     executor = Executor(result)
@@ -87,7 +88,7 @@ def test_a0_invocation_uses_only_injected_canonical_executor():
     assert approvals.calls == []
 
 
-@pytest.mark.parametrize("tier", ["A2", "A3"])
+@pytest.mark.parametrize("tier", ["A2"])
 def test_a2_a3_require_plan_bound_one_time_approval(tier):
     service, approvals, executor = configured_service(tier=tier)
     db = object()
@@ -102,7 +103,7 @@ def test_a2_a3_require_plan_bound_one_time_approval(tier):
     assert claims["plan_revision"] == 1
     assert claims["capability_version"] == "1.0.0"
     assert claims["argument_digest"].startswith("sha256:")
-    assert claims["target_effect_digest"] == "sha256:target"
+    assert claims["target_effect_digest"] == "sha256:" + "a" * 64
 
 
 def test_invalid_approval_denies_before_executor_call():
@@ -151,3 +152,28 @@ def test_invalid_or_oversized_runtime_result_is_rejected():
     with pytest.raises(ValueError, match="exceeds"):
         service.invoke(object(), invocation())
     assert len(executor.calls) == 1
+
+
+def test_a3_is_denied_without_verified_step_up_even_with_approval():
+    service, approvals, executor = configured_service(tier="A3", approval_allowed=True)
+    with pytest.raises(PermissionError, match="denied"):
+        service.invoke(object(), invocation())
+    assert approvals.calls == []
+    assert executor.calls == []
+
+
+def test_a3_can_only_pass_policy_after_step_up_is_verified():
+    service, approvals, executor = configured_service(
+        tier="A3", approval_allowed=True, step_up_verified=True
+    )
+    result = service.invoke(object(), invocation())
+    assert result.status == "succeeded"
+    assert len(approvals.calls) == 1
+    assert len(executor.calls) == 1
+
+
+def test_target_effect_digest_must_be_canonical_sha256():
+    service, _approvals, executor = configured_service()
+    with pytest.raises(ValueError, match="digest"):
+        service.invoke(object(), invocation(target_effect_digest="sha256:bad"))
+    assert executor.calls == []
