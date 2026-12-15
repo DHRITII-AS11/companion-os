@@ -107,6 +107,7 @@ def _new_action_token(db: Session, user_id: str, purpose: str) -> str:
     return raw
 
 def _action_token(db: Session, raw: str, purpose: str) -> EmailActionToken:
+    """Atomically claim an unexpired one-time token inside the caller's transaction."""
     if not raw or len(raw) > 128:
         raise HTTPException(status_code=400, detail="Invalid or expired action code")
     digest = hashlib.sha256(raw.encode()).hexdigest()
@@ -115,8 +116,24 @@ def _action_token(db: Session, raw: str, purpose: str) -> EmailActionToken:
         EmailActionToken.purpose == purpose,
         EmailActionToken.consumed_at.is_(None),
     ))
-    if row is None or _aware(row.expires_at) <= _now():
+    now = _now()
+    if row is None or _aware(row.expires_at) <= now:
         raise HTTPException(status_code=400, detail="Invalid or expired action code")
+    # A read-then-write check alone permits two concurrent requests to redeem
+    # the same token. The conditional UPDATE is the single-winner claim.
+    claimed = db.execute(
+        update(EmailActionToken)
+        .where(
+            EmailActionToken.id == row.id,
+            EmailActionToken.consumed_at.is_(None),
+            EmailActionToken.expires_at > now,
+        )
+        .values(consumed_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        raise HTTPException(status_code=400, detail="Invalid or expired action code")
+    row.consumed_at = now
     return row
 
 def _finish_workspace_bootstrap(db: Session, user_id: str):

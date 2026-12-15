@@ -157,6 +157,12 @@ def test_every_api_route_has_an_explicit_authentication_boundary():
     from app.guest_trial_routes import require_guest_access
 
     public_security_boundaries = {
+        ("/api/v1/auth/register", "POST"),  # public signup; shared database-backed rate limit
+        ("/api/v1/auth/verification/resend", "POST"),  # public but rate-limited; email delivery is proof-bound
+        ("/api/v1/auth/verify-email", "POST"),  # high-entropy, hashed, expiring, one-time action token
+        ("/api/v1/auth/login", "POST"),  # public password authentication with shared rate limits
+        ("/api/v1/auth/password-recovery/request", "POST"),  # public, rate-limited, enumeration-safe
+        ("/api/v1/auth/password-recovery/confirm", "POST"),  # high-entropy, hashed, expiring, one-time action token
         ("/api/v1/auth/principals", "POST"),  # checks the master provisioning credential itself
         ("/api/v1/auth/tokens/rotate", "POST"),  # reissues a principal token using the master credential
         ("/api/v1/guest-trials", "POST"),  # creates a guest identity with shared abuse throttling
