@@ -153,3 +153,26 @@ Active composition PR: #69 (draft/open/unmerged). Superseded #61 is closed unmer
 - Phase 7 audit commit: `e692ee330fad99aeddc7309b6d6bd4d2c8d559e3`. No exact-head pull_request run was returned at checkpoint.
 
 Owner coordination comments were posted to #37, #44 and #57 (IDs `7728402607`, `7728403393`, `7728404163`). These request fixes/evidence only. No owner approvals, formal reviews or merges were performed.
+
+## Phase 6/7 remediation execution — 2026-12-15
+
+### Phase 6 composition candidate v4
+- Freshly compared superseded Chat 00 PR #69 (`c61e87b832c79e5fd54131fb871b58bba4a3557e`) against current WS-03 head `4a41b9cb5f54316c7ee21cd0b3ad015d2e867f3b`. GitHub reports divergence with merge base `50ab4d969f1a87be3a923c4117a6a2592fb57ce9`; WS-03 has five commits after the merge base, and its changed-file list does not include `backend/app/main.py`.
+- Reconstructed the Chat 00 composition change on a fresh branch from the exact current WS-03 head, preserving its current `main.py` and adding only router registration plus startup informational-task recovery.
+- New draft PR #75: `feat/chat00-phase6-ws03-composition-integration-v4` → WS-03 branch; head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; exactly one changed file, `backend/app/main.py` (16 additions, 0 deletions). Guest access remains principal-only/fail-closed; capability execution remains disabled.
+- Exact-head PR workflow run `49497126997` was IN PROGRESS at checkpoint. No CI pass claimed.
+- PR #44 current head `4a41b9cb5f54316c7ee21cd0b3ad015d2e867f3b`; exact-head run `49496537564` completed FAILURE (frontend success; backend tests failed). The obsolete WS-03 test `test_landing_router_is_not_registered_until_central_composition_approval` still asserts 404 for the route now intentionally registered. WS-03 was asked to replace it with positive registration plus missing/invalid-credential denial tests, preserving principal guard checks (comment `7728517652`).
+- WS-01 was asked to correct the client-supplied cue provenance expectation without weakening provenance trust (comment `7728516777`).
+- WS-07 was asked to trigger exact-head CI and independently verify candidate #75 (comment `7728518469`).
+
+### Phase 7 security audit refinement
+- Inspected production middleware and shared limiter implementation. Production explicitly uses database-backed `consume_shared_rate_limit`; process-local `SlidingWindowRateLimiter` is used only in development/test. Shared limiter exceptions fail closed with 503; its fixed-window counter uses atomic SQL increment and handles first-insert races. SEC-FIND-001 is therefore downgraded from a potential production bypass to a Low assurance gap pending concurrent PostgreSQL tests and guest-path verification.
+- Added Landing router source observations: principal dependency on session/conversation/task/SSE endpoints, rejection of implicit legacy-local actor, owner predicates, owner-bound conditional task transitions, preauthorized event stream and DB shared quota call. WS-03 tests exist for cross-principal denial and retrieval ownership/citation allow-list, but its latest exact-head backend CI failed, so these are not treated as passing evidence.
+- Updated `docs/landing/PHASE_7_LIVE_SECURITY_AUDIT.md`; audit refinement commit `3a90c01069d97f5c0f6a3838f8915553eedf9cdf`.
+- Phase 7 still requires exhaustive route/raw SQL/background-worker inventory, secret-canary and concurrent quota evidence, and independent WS-07 verification.
+
+### Current disposition
+- Phase 6: **BLOCKED** — WS-01 failing test, WS-03 backend CI failure/owner correction, WS-06 guest resolver consumer evidence, WS-04 device/UI evidence, WS-05 integrated policy projection and WS-07 integrated conformance are unresolved.
+- Phase 7: **IN PROGRESS / NOT ACCEPTED** — existing controls are documented and one false-positive concern was narrowed, but full coverage and independent tests are not complete.
+- Phase 6 governance PR #56 exact-head run `49496555099`: SUCCESS (docs/governance CI only).
+- No PR merged, no owner approval requested, no deployment or release acceptance claimed.
