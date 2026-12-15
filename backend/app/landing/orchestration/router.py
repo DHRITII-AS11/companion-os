@@ -182,7 +182,7 @@ def _process_task(actor_id: str, task_id: str) -> None:
                 Resource.resource_type == CONVERSATION_TYPE,
                 Resource.payload["conversation_id"].as_string() == payload["conversation_id"],
                 Resource.owner_id == actor_id,
-            ))
+            ).with_for_update())
             if conversation is None:
                 raise RuntimeError("Conversation unavailable")
             user_message = next((item for item in conversation.payload.get("messages", [])
@@ -387,11 +387,11 @@ def stream_task_events(task_id: str, request: Request, after: int = 0,
                 terminal = row.status in {"completed", "partially_completed", "failed", "cancelled", "rejected"}
             for event in events:
                 cursor = event["sequence"]
-                yield f"id: {cursor}\nevent: {event['type']}\\ndata: {json.dumps(event, separators=(',', ':'))}\\n\\n"
+                yield f"id: {cursor}\nevent: {event['type']}\ndata: {json.dumps(event, separators=(',', ':'))}\n\n"
             if terminal and not events:
                 break
             if not events:
-                yield ": keep-alive\\n\\n"
+                yield ": keep-alive\n\n"
                 time.sleep(1)
     return StreamingResponse(generate(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
