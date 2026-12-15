@@ -518,6 +518,7 @@ def test_notification_idempotency_keys_are_namespaced_by_principal(monkeypatch):
 
 def test_tenant_cannot_forge_owner_id_or_attach_refund_to_foreign_payment():
     from app.models import PaymentRefundRequest, Resource
+    _seed_principals()
 
     with SessionLocal() as db:
         foreign_payment = Resource(
