@@ -109,7 +109,11 @@ export default function Companion3D() {
       if (!action) return;
       if (reduceMotion && normalizedGesture !== "idle") { animationActions.forEach(item => item.stop()); lastGestureAction = animationActions.get("idle") ?? null; element.dataset.lastAnimation = "idle"; element.dataset.activeAnimation = "idle"; return; }
       lastGestureAction = action;
-      element.dataset.lastAnimation = normalizedGesture;
+      // Preserve the last requested gesture for diagnostics after the one-shot clip
+      // returns to idle; activeAnimation separately reports the currently playing clip.
+      if (normalizedGesture !== "idle" || !element.dataset.lastAnimation) {
+        element.dataset.lastAnimation = normalizedGesture;
+      }
       element.dataset.lastAnimationTime = String(action.time);
       element.dataset.activeAnimation = normalizedGesture;
       animationActions.forEach(item => item.fadeOut(.12));
