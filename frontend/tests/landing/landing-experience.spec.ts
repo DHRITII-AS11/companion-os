@@ -70,4 +70,34 @@ test.describe("WS-07 public Landing browser conformance", () => {
       await expect(card).toHaveAttribute("href", "/app#/overview");
     }
   });
+
+  test("companion stage responds to reduced-motion preference changes without retaining WebGL", async ({ page }) => {
+    await page.goto("/");
+    const preview = page.getByTestId("landing-companion-preview");
+    await preview.scrollIntoViewIfNeeded();
+    await expect(preview.locator(".avatar-stage")).toHaveCount(1);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(
+      preview.getByRole("img", { name: /Static Companion preview shown because reduced motion is enabled/i })
+    ).toBeVisible();
+    await expect(preview.locator("canvas")).toHaveCount(0);
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(preview.locator(".avatar-stage")).toHaveCount(1);
+  });
+
+  test("companion stage renders when IntersectionObserver is unavailable", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "IntersectionObserver", {
+        configurable: true,
+        value: undefined,
+      });
+    });
+    await page.goto("/");
+    const preview = page.getByTestId("landing-companion-preview");
+    await preview.scrollIntoViewIfNeeded();
+    await expect(preview.locator(".avatar-stage")).toHaveCount(1);
+  });
+
 });
