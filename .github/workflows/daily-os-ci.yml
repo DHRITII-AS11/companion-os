@@ -97,7 +97,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ws01-phase1-companion-glb-${{ github.sha }}
-          path: public/test-assets
+          path: frontend/public/test-assets
+      - name: Verify generated GLB is available to Vite public assets
+        run: test -s public/test-assets/companion.glb
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
