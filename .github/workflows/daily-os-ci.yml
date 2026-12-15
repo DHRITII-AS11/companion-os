@@ -151,6 +151,7 @@ jobs:
         run: |
           mkdir -p build/companion
           python3 assets/blender/validate_character_profile.py assets/blender/character_profile.json
+          python3 -m unittest discover -s assets/blender -p 'test_*.py'
           blender --background --python assets/blender/create_companion.py -- --output build/companion/companion.glb --profile assets/blender/character_profile.json
           test -s build/companion/companion.blend
           test -s build/companion/companion.glb
