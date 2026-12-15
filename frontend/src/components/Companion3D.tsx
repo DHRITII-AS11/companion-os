@@ -58,6 +58,11 @@ export default function Companion3D() {
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1.65, 48), new THREE.MeshStandardMaterial({ color: 0x253744, roughness: .9 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -1.12; scene.add(floor);
     const resize = () => { if (!renderer) return; const w = element.clientWidth || 300, h = element.clientHeight || 260; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); }; resize();
     const observer = new ResizeObserver(resize); observer.observe(element);
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reduceMotion = motionPreference.matches;
+    element.dataset.reducedMotion = String(reduceMotion);
+    const onMotionPreferenceChange = (event: MediaQueryListEvent) => { reduceMotion = event.matches; element.dataset.reducedMotion = String(reduceMotion); };
+    motionPreference.addEventListener("change", onMotionPreferenceChange);
     let frame = 0, model: THREE.Object3D | null = null, mixer: THREE.AnimationMixer | null = null, raf = 0, mouthTarget = 0, speakingUntil = 0;
     const animationClock = new THREE.Clock();
     let activeAudio: HTMLAudioElement | null = null, activeCues: VisemeCue[] = [], lastCueIndex = -2;
@@ -96,6 +101,7 @@ export default function Companion3D() {
       const normalizedGesture = gesture.toLowerCase();
       const action = animationActions.get(normalizedGesture);
       if (!action) return;
+      if (reduceMotion && normalizedGesture !== "idle") { element.dataset.activeAnimation = "idle"; return; }
       element.dataset.activeAnimation = normalizedGesture;
       animationActions.forEach(item => item.fadeOut(.12));
       if (normalizedGesture === "idle") { action.reset().fadeIn(.12).play(); return; }
@@ -209,16 +215,17 @@ export default function Companion3D() {
     };
     const animate = () => {
       frame += .012; const now = performance.now();
-      mixer?.update(animationClock.getDelta());
-      if (now >= nextBlinkAt) { blinkUntil = now + 120; nextBlinkAt = now + 2200 + Math.random() * 2600; }
-      const blinkAmount = now < blinkUntil ? 1 : 0;
-      proceduralEyes.forEach(eye => { eye.scale.y = THREE.MathUtils.damp(eye.scale.y, blinkAmount ? .12 : 1, 35, 1 / 60); });
+      const delta = animationClock.getDelta();
+      if (!reduceMotion) mixer?.update(delta);
+      if (!reduceMotion && now >= nextBlinkAt) { blinkUntil = now + 120; nextBlinkAt = now + 2200 + Math.random() * 2600; }
+      const blinkAmount = !reduceMotion && now < blinkUntil ? 1 : 0;
+      if (!reduceMotion) proceduralEyes.forEach(eye => { eye.scale.y = THREE.MathUtils.damp(eye.scale.y, blinkAmount ? .12 : 1, 35, 1 / 60); });
       morphMeshes.forEach(mesh => {
         const dict = mesh.morphTargetDictionary, influences = mesh.morphTargetInfluences;
         if (!dict || !influences) return;
         Object.entries(dict).forEach(([name, index]) => { if (name.toLowerCase().includes("blink")) influences[index] = blinkAmount; });
       });
-      avatar.position.y = Math.sin(frame) * .035; avatar.rotation.y = Math.sin(frame * .45) * .12; head.rotation.y = Math.sin(frame * .65) * .035;
+      if (!reduceMotion) { avatar.position.y = Math.sin(frame) * .035; avatar.rotation.y = Math.sin(frame * .45) * .12; head.rotation.y = Math.sin(frame * .65) * .035; }
       if (activeAudio && activeCues.length) {
         const timeMs = activeAudio.currentTime * 1000;
         let cueIndex = -1;
@@ -236,6 +243,7 @@ export default function Companion3D() {
     return () => {
       cancelAnimationFrame(raf); window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; mixer?.stopAllAction(); mixer = null; observer.disconnect();
       window.removeEventListener("companion-load-model", onModel); window.removeEventListener("companion-speak", speech); window.removeEventListener("companion-interrupt", interruptSpeech); window.removeEventListener("companion-voice-activity", voiceActivity);
+      motionPreference.removeEventListener("change", onMotionPreferenceChange);
       renderer?.dispose(); renderer?.domElement.remove(); scene.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach(m => m.dispose()); } });
     };
   }, []);
