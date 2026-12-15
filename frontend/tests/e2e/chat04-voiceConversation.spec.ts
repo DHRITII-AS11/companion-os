@@ -33,6 +33,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     const recognition = new FakeRecognition();
     const states: string[] = [];
     const submitted: string[] = [];
+    const readyTranscripts: string[] = [];
     let outputCallbacks: SpeechOutputCallbacks | undefined;
     const controller = new VoiceConversationController({
       locale: "en-IN",
@@ -43,7 +44,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
         outputCallbacks = callbacks;
         return { stop() {} };
       },
-      callbacks: { onStateChange: (state) => states.push(state) },
+      callbacks: { onStateChange: (state) => states.push(state), onTranscriptReady: (text) => readyTranscripts.push(text) },
     });
 
     expect(controller.start()).toBe(true);
@@ -55,6 +56,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
 
     expect(controller.currentState).toBe("awaiting_confirmation");
     expect(controller.pendingText).toBe("Explain vector databases");
+    expect(readyTranscripts).toEqual(["Explain vector databases"]);
     expect(await controller.confirmTranscript("Explain vector databases simply")).toBe(true);
     expect(submitted).toEqual(["Explain vector databases simply"]);
     expect(controller.currentState).toBe("understanding");
