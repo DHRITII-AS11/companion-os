@@ -8,6 +8,10 @@ import {
 import { normalizeCapability, filterPublicCapabilities } from "../../src/capabilities/normalizeCapability";
 import { buildCapabilityExplorerIA } from "../../src/capabilities/informationArchitecture";
 import { INITIAL_CAPABILITY_EXPLORER_STATE, reduceCapabilityExplorerState, selectVisibleCapabilities } from "../../src/capabilities/explorerInteractions";
+import {
+  applyIntentDiscoveryOrder,
+  normalizeChat03IntentClassification,
+} from "../../src/capabilities/intentDiscovery";
 
 test("information architecture groups by canonical category and retains the full explorer", () => {
   const research = normalizeCapability({ ...validCardInput, id: "research.alpha", category: "research", title: "Alpha Research" })!;
@@ -185,11 +189,6 @@ test("explorer category filtering and capability selection fail closed", () => {
   expect(reduceCapabilityExplorerState(selected, { type: "select-capability", capabilityId: "unknown" }, ia.all)).toEqual(selected);
   expect(reduceCapabilityExplorerState(selected, { type: "close-capability" }, ia.all).selectedCapabilityId).toBeNull();
 });
-
-import {
-  applyIntentDiscoveryOrder,
-  normalizeChat03IntentClassification,
-} from "../../src/capabilities/intentDiscovery";
 
 test("Chat 03 intent discovery ranks exact matching hints without removing catalogue entries", () => {
   const research = normalizeCapability({
