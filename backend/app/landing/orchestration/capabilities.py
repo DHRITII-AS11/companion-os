@@ -11,11 +11,10 @@ from typing import Any, Protocol
 import json
 import re
 
-from app.llm import ModelProviderError
 from app.landing.orchestration.store import canonical_digest
 
 _ALLOWED_RISK_TIERS = {"A0", "A1", "A2", "A3", "A4"}
-_SEMVER = re.compile(r"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
+_SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 MAX_ARGUMENT_CHARS = 8_000
 MAX_RESULT_CHARS = 8_000
 
@@ -91,7 +90,7 @@ class LandingCapabilityService:
 
     def invoke(self, db: Any, invocation: CapabilityInvocation) -> CapabilityExecutionResult:
         if not all((self._registry, self._policy, self._approvals, self._executor)):
-            raise ModelProviderError("Canonical capability execution seam is not configured.")
+            raise RuntimeError("Canonical capability execution seam is not configured.")
         if (not invocation.actor_id or not invocation.task_id or not invocation.step_id
                 or invocation.plan_revision < 1):
             raise ValueError("Capability invocation identity is invalid")
