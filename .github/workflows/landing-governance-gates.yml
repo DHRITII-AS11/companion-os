@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: landing-governance-\${{ github.ref }}
+  group: landing-governance-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   governance-regressions:
@@ -36,7 +36,7 @@ jobs:
         run: python scripts/landing_secret_scan.py docs/landing scripts
       - name: Validate release commit identity
         env:
-          COMPANION_RELEASE_SHA: \${{ github.sha }}
+          COMPANION_RELEASE_SHA: ${{ github.sha }}
         run: python scripts/landing_release_gate.py --profile metadata
       - name: Validate documentation completeness
         run: python scripts/landing_docs_gate.py
