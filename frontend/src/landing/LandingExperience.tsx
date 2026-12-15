@@ -1,4 +1,5 @@
 import { ArrowRight, Sparkles } from "lucide-react";
+import LandingCompanionStage from "./LandingCompanionStage";
 
 const appHref = "/app#/overview";
 
@@ -20,18 +21,27 @@ export default function LandingExperience() {
       </header>
 
       <main id="cos-main" className="cos-landing__main">
-        <section className="cos-landing__intro" aria-labelledby="cos-title">
-          <p className="cos-eyebrow">A PERSONAL GROWTH OPERATING SYSTEM</p>
-          <h1 id="cos-title">One companion.<br /><span>Every possibility.</span></h1>
-          <p className="cos-landing__lead">
-            A connected space to learn, create, build and move your ideas forward.
-            Your workspace stays yours; your next step starts here.
-          </p>
-          <div className="cos-landing__actions">
-            <a className="cos-landing__primary" href={appHref}>Explore Companion OS <ArrowRight size={16} /></a>
-            <a className="cos-landing__secondary" href="#cos-platform">Discover the platform</a>
+        <section className="cos-landing__hero" aria-labelledby="cos-title">
+          <div className="cos-landing__intro cos-landing__intro--hero">
+            <p className="cos-eyebrow">A PERSONAL GROWTH OPERATING SYSTEM</p>
+            <h1 id="cos-title">One companion.<br /><span>Every possibility.</span></h1>
+            <p className="cos-landing__lead">
+              A connected space to learn, create, build and move your ideas forward.
+              Your workspace stays yours; your next step starts here.
+            </p>
+            <div className="cos-landing__actions">
+              <a className="cos-landing__primary" href={appHref}>Explore Companion OS <ArrowRight size={16} /></a>
+              <a className="cos-landing__secondary" href="#cos-platform">Discover the platform</a>
+            </div>
+            <p className="cos-landing__note">Your connected workspace opens through the existing secure sign-in flow.</p>
           </div>
-          <p className="cos-landing__note">Your connected workspace opens through the existing secure sign-in flow.</p>
+
+          <div className="cos-landing__hero-visual">
+            <div className="cos-landing__visual-label"><span aria-hidden="true" /> COMPANION · VISUAL PREVIEW</div>
+            <div className="cos-landing__visual-orbit" aria-hidden="true" />
+            <LandingCompanionStage />
+            <p className="cos-landing__visual-caption">The Companion renderer, presented in a dedicated landing experience.</p>
+          </div>
         </section>
 
         <section id="cos-platform" className="cos-landing__section" aria-labelledby="cos-platform-title">
