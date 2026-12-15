@@ -63,7 +63,7 @@ def test_operations_status_detects_backup_checksum_mismatch(monkeypatch, tmp_pat
     monkeypatch.setenv("COMPANION_BACKUP_DIR", str(tmp_path))
     backup = tmp_path / "companion-os-corrupt.dump"
     backup.write_bytes(b"tampered backup")
-    Path(str(backup) + ".sha256").write_text("0" * 64 + "  companion-os-corrupt.dump\\n", encoding="utf-8")
+    Path(str(backup) + ".sha256").write_text("0" * 64 + "  companion-os-corrupt.dump\n", encoding="utf-8")
     result = security_ops.operations_status("Bearer " + "x" * 40, FakeDB())
     assert result["backup"]["status"] == "checksum_invalid"
     assert result["backup"]["integrity"] == "invalid"
