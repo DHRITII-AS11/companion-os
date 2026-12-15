@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CapabilityCard } from "../../src/capabilities/CapabilityCard";
 import {
   applyRecommendationOrder,
   normalizeCataloguePage,
@@ -158,4 +161,54 @@ test("recommendations reorder known IDs only and retain the complete catalogue",
   const result = applyRecommendationOrder([first, second], ["project.forge", "unknown", "project.forge"]);
   expect(result.map((item) => item.id)).toEqual(["project.forge", "knowledge-hub"]);
   expect(applyRecommendationOrder([first, second], null)).toEqual([first, second]);
+});
+
+
+test("capability card renders semantic metadata without inventing status or maturity", () => {
+  const capability = normalizeCapability({
+    ...validCardInput,
+    maturity: { implemented: "unknown", integrated: "unknown", tested: "unknown" },
+    status: null,
+    destination: null,
+    previewAvailable: false,
+  })!;
+  const markup = renderToStaticMarkup(createElement(CapabilityCard, { capability }));
+
+  expect(markup).toContain('<article class="cos-capability-card"');
+  expect(markup).toContain("<h3");
+  expect(markup).toContain("Knowledge Hub");
+  expect(markup).toContain("Guest access");
+  expect(markup).not.toContain("Reported capability status");
+  expect(markup).not.toContain("Implemented");
+  expect(markup).not.toContain("<button");
+});
+
+test("capability card only exposes an action when a consumer supplies one", () => {
+  const capability = normalizeCapability(validCardInput)!;
+  const withoutAction = renderToStaticMarkup(createElement(CapabilityCard, { capability }));
+  const withAction = renderToStaticMarkup(createElement(CapabilityCard, { capability, onSelect: () => undefined }));
+  const unavailable = normalizeCapability({ ...validCardInput, availability: "unavailable" })!;
+  const unavailableMarkup = renderToStaticMarkup(createElement(CapabilityCard, {
+    capability: unavailable,
+    onSelect: () => undefined,
+  }));
+
+  expect(withoutAction).not.toContain("Explore capability");
+  expect(withAction).toContain('aria-label="Open Knowledge Hub"');
+  expect(unavailableMarkup).not.toContain("Explore capability");
+});
+
+test("capability card displays only supplied persisted status and verified maturity", () => {
+  const capability = normalizeCapability({
+    ...validCardInput,
+    maturity: { implemented: true, integrated: false, tested: "unknown" },
+    status: { sourceId: "agent-runtime", state: "running", updatedAt: "2026-12-15T00:00:00Z" },
+  })!;
+  const markup = renderToStaticMarkup(createElement(CapabilityCard, { capability }));
+
+  expect(markup).toContain("Reported capability status");
+  expect(markup).toContain("running");
+  expect(markup).toContain("Implemented");
+  expect(markup).not.toContain("Integrated");
+  expect(markup).not.toContain("Tested");
 });
