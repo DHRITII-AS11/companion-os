@@ -204,4 +204,65 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     expect(submissions).toBe(0);
     controller.stop();
   });
+  test("bounds transient recognition network retries with backoff", async () => {
+    const recognition = new FakeRecognition();
+    const errors: string[] = [];
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      maxRecognitionRetries: 2,
+      recognitionRetryBaseMs: 1,
+      submitUserText: async () => "",
+      speak: () => null,
+      callbacks: { onError: (error) => errors.push(String(error)) },
+    });
+    controller.start();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      recognition.onerror?.({ error: "network" });
+      recognition.onend?.();
+      await wait(5);
+    }
+    expect(errors).toEqual(["network", "network", "network"]);
+    expect(controller.currentState).toBe("failed");
+    controller.stop();
+  });
+
+  test("reports a fatal permission error only once", () => {
+    const recognition = new FakeRecognition();
+    const errors: string[] = [];
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      submitUserText: async () => "",
+      speak: () => null,
+      callbacks: { onError: (error) => errors.push(String(error)) },
+    });
+    controller.start();
+    recognition.onerror?.({ error: "not-allowed" });
+    recognition.onend?.();
+    expect(errors).toEqual(["not-allowed"]);
+    expect(controller.currentState).toBe("failed");
+    controller.stop();
+  });
+
+  test("preserves Hindi-English text when submitting an edited transcript", async () => {
+    const recognition = new FakeRecognition();
+    const submitted: string[] = [];
+    const controller = new VoiceConversationController({
+      locale: "hi-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 1,
+      submitUserText: async (text) => { submitted.push(text); return ""; },
+      speak: () => null,
+    });
+    controller.start();
+    recognition.speechStart();
+    recognition.result("Namaste दोस्त");
+    recognition.speechEnd();
+    await wait();
+    await controller.confirmTranscript("  Hello दोस्त, कैसे हो?  ");
+    expect(submitted).toEqual(["Hello दोस्त, कैसे हो?"]);
+    controller.stop();
+  });
+
 });
