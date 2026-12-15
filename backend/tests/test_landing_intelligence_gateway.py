@@ -201,18 +201,24 @@ def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
             history.extend({
                 "message_id": str(uuid.uuid4()), "role": "user",
                 "content": f"history item {index}", "created_at": "2026-12-15T00:00:00+00:00",
-            } for index in range(55))
+            } for index in range(205))
+            oldest_message_id = history[0]["message_id"]
             conversation_row.payload = {**payload, "messages": history}
             db.commit()
         first_page = client.get(f"/api/v1/landing/conversations/{conversation_id}")
         first_data = first_page.json()["data"]
         assert len(first_data["messages"]) == 50
         assert first_data["next_cursor"]
-        second_page = client.get(
-            f"/api/v1/landing/conversations/{conversation_id}?cursor={first_data['next_cursor']}"
-        )
-        assert len(second_page.json()["data"]["messages"]) == 7
-        assert second_page.json()["data"]["next_cursor"] is None
+        # Walk every page to prove the complete history is addressable beyond 200 items.
+        page_count = len(first_data["messages"])
+        cursor = first_data["next_cursor"]
+        while cursor is not None:
+            page = client.get(
+                f"/api/v1/landing/conversations/{conversation_id}?cursor={cursor}"
+            ).json()["data"]
+            page_count += len(page["messages"])
+            cursor = page["next_cursor"]
+        assert page_count == 207
 
         # Keep a second admitted task pending to exercise the cancellation transition.
         monkeypatch.setattr("app.landing.orchestration.router._process_task", lambda *args: None)
@@ -223,6 +229,15 @@ def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
         )
         assert pending.status_code == 200
         pending_id = pending.json()["data"]["task"]["task_id"]
+        with SessionLocal() as db:
+            db.info["principal_id"] = owner_id
+            conversation_row = db.scalar(select(Resource).where(
+                Resource.resource_type == "landing_conversation",
+                Resource.payload["conversation_id"].as_string() == conversation_id,
+                Resource.owner_id == owner_id,
+            ))
+            assert len(conversation_row.payload["messages"]) == 208
+            assert conversation_row.payload["messages"][0]["message_id"] == oldest_message_id
         cancelled = client.post(f"/api/v1/landing/tasks/{pending_id}/cancel")
         assert cancelled.status_code == 200
         assert cancelled.json()["data"]["task"]["status"] == "cancelled"
