@@ -177,3 +177,93 @@ def test_target_effect_digest_must_be_canonical_sha256():
     with pytest.raises(ValueError, match="digest"):
         service.invoke(object(), invocation(target_effect_digest="sha256:bad"))
     assert executor.calls == []
+
+
+def test_plan_proposal_is_bound_to_registry_and_policy_risk():
+    from app.landing.orchestration.capabilities import (
+        CapabilityDescriptor, propose_capability_plan,
+    )
+
+    descriptors = [
+        CapabilityDescriptor("read.one", "1.0.0", "Read one", "A0"),
+        CapabilityDescriptor("write.two", "1.0.0", "Write two", "A2"),
+        CapabilityDescriptor("stepup.three", "1.0.0", "Step up three", "A3"),
+        CapabilityDescriptor("deny.four", "1.0.0", "Never four", "A4"),
+    ]
+
+    class PlanRegistry:
+        def list_available(self, actor_id):
+            assert actor_id == "principal-1"
+            return descriptors
+
+        def resolve(self, capability_id, version):
+            return next((item for item in descriptors
+                         if item.capability_id == capability_id
+                         and item.capability_version == version), None)
+
+    class PlanPolicy:
+        def evaluate(self, *, actor_id, capability, arguments):
+            return CapabilityPolicyDecision(
+                allowed=True, capability_id=capability.capability_id,
+                capability_version=capability.capability_version,
+                risk_tier=capability.risk_tier, permission="capability.invoke",
+                feature_enabled=True,
+            )
+
+    class PlanAdapter:
+        def complete(self, **kwargs):
+            assert kwargs["purpose"] == "plan_proposal"
+            return type("Result", (), {"content": {
+                "summary": "Bounded plan",
+                "steps": [{
+                    "capability_id": item.capability_id,
+                    "capability_version": item.capability_version,
+                    "label": item.label, "risk_tier": item.risk_tier,
+                    "public_arguments": {},
+                } for item in descriptors],
+            }})()
+
+    plan = propose_capability_plan(
+        actor_id="principal-1", task_id="task-1", plan_revision=3,
+        objective="Prepare a safe task plan.", registry=PlanRegistry(),
+        policy=PlanPolicy(), adapter=PlanAdapter(),
+    )
+    assert plan["plan_revision"] == 3
+    assert [step["status"] for step in plan["steps"]] == [
+        "ready", "awaiting_approval", "blocked", "blocked",
+    ]
+    assert all(step["result_summary"] is None for step in plan["steps"])
+    assert all(step["approval_id"] is None for step in plan["steps"])
+
+
+def test_plan_proposal_rejects_model_invented_capability():
+    from app.landing.orchestration.capabilities import (
+        CapabilityDescriptor, propose_capability_plan,
+    )
+
+    class PlanRegistry:
+        def list_available(self, actor_id):
+            return [CapabilityDescriptor("read.one", "1.0.0", "Read one", "A0")]
+
+        def resolve(self, capability_id, version):
+            return None
+
+    class PlanAdapter:
+        def complete(self, **kwargs):
+            return type("Result", (), {"content": {
+                "summary": "Invented", "steps": [{
+                    "capability_id": "admin.root", "capability_version": "9.9.9",
+                    "label": "Admin root", "risk_tier": "A0",
+                }],
+            }})()
+
+    class DenyPolicy:
+        def evaluate(self, **kwargs):
+            pytest.fail("unknown model capability must be rejected before policy")
+
+    with pytest.raises(ValueError, match="outside the canonical catalogue"):
+        propose_capability_plan(
+            actor_id="principal-1", task_id="task-1", plan_revision=1,
+            objective="Prepare a safe task plan.", registry=PlanRegistry(),
+            policy=DenyPolicy(), adapter=PlanAdapter(),
+        )
