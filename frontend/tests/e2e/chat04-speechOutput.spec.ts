@@ -137,4 +137,31 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
   test("requires a valid Character Studio character ID", () => {
     expect(() => createCharacterSpeechOutput(0)).toThrow(/character ID/i);
   });
+  test("falls back to browser synthesis when local playback is blocked", async () => {
+    const blockedAudio = new FakeAudio();
+    blockedAudio.play = () => Promise.reject(new Error("autoplay blocked"));
+    const fixture = runtime({ createAudio: () => blockedAudio as unknown as HTMLAudioElement });
+    const events: string[] = [];
+    createCharacterSpeechOutput(7, fixture.runtime).speak("Fallback audio", "en-IN", {
+      onFallback: () => events.push("fallback"),
+    });
+    await wait();
+    expect(fixture.calls.browser).toBe(1);
+    expect(events).toEqual(["fallback"]);
+    expect(fixture.calls.revoked).toBe(1);
+  });
+
+  test("does not hide a protected WAV authorization failure", async () => {
+    const fixture = runtime({
+      fetchAudio: async () => { throw new ApiError("Forbidden audio asset", 403, "audio-request"); },
+    });
+    const errors: unknown[] = [];
+    createCharacterSpeechOutput(7, fixture.runtime).speak("Private WAV", "en-IN", {
+      onError: (error) => errors.push(error),
+    });
+    await wait();
+    expect(fixture.calls.browser).toBe(0);
+    expect(errors).toHaveLength(1);
+  });
+
 });
