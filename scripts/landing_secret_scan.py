@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse, os, re, sys
 from pathlib import Path
 from typing import Iterable
-MAX_FILE_BYTES = 2 * 1024 * 1024
+MAX_FILE_BYTES = 50 * 1024 * 1024
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache"}
 TEXT_SUFFIXES = {".py", ".js", ".jsx", ".ts", ".tsx", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".env", ".md", ".txt", ".html", ".css", ".map", ".sh", ".sql", ".xml", ".lock", ".log", ".trace", ".out", ".pem", ".crt"}
 RULES = (
