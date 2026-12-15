@@ -39,13 +39,20 @@ def synthesize_response(*, db, actor_id: str, message: str,
         guarded = build_untrusted_context(
             [
                 UntrustedContext(
-                    source_kind="retrieved_document",
-                    source_ref=item["source_ref"],
-                    content=item["excerpt"],
-                )
-                for item in evidence
+                    source_kind="user",
+                    source_ref="user:current",
+                    content=normalized.text,
+                ),
+                *[
+                    UntrustedContext(
+                        source_kind="retrieved_document",
+                        source_ref=item["source_ref"],
+                        content=item["excerpt"],
+                    )
+                    for item in evidence
+                ],
             ],
-            max_items=8,
+            max_items=9,
             max_chars_each=12_000,
             max_total_chars=24_000,
         )
@@ -54,12 +61,14 @@ def synthesize_response(*, db, actor_id: str, message: str,
         guarded = ()
         evidence = []
 
-    allowed_refs = {item.source_ref for item in guarded}
+    user_context = next((item for item in guarded if item.source_kind == "user"), None)
+    guarded_evidence = tuple(item for item in guarded if item.source_kind == "retrieved_document")
+    allowed_refs = {item.source_ref for item in guarded_evidence}
     evidence_by_ref = {item["source_ref"]: item for item in evidence
                        if item["source_ref"] in allowed_refs}
     selected_adapter = adapter or default_model_adapter()
     limitations: list[str] = []
-    if guarded:
+    if guarded_evidence and user_context is not None:
         prompt_context = [
             {
                 "source_ref": item.source_ref,
@@ -75,7 +84,8 @@ def synthesize_response(*, db, actor_id: str, message: str,
         limitations.append("No relevant actor-authorized knowledge-library evidence was found.")
 
     prompt_payload = {
-        "user_message": normalized.text,
+        "user_message": user_context.content if user_context is not None else "",
+        "user_message_trust": "untrusted_user_input",
         "language": normalized.language,
         "language_source": normalized.language_source,
         "authorized_context": prompt_context,
