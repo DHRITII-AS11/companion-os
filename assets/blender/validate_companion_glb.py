@@ -18,6 +18,11 @@ REQUIRED_CLIPS = {
     "Companion_Idle", "Companion_Wave", "Companion_Present",
     "Companion_Point", "Companion_Think", "Companion_Talk_Demo",
 }
+REQUIRED_CHARACTER_NODES = {
+    "Companion_Rig", "Companion_Body_Skinned", "Hair_Cap",
+    "EyeWhite.L", "EyeWhite.R", "Iris.L", "Iris.R",
+    "Nose.Bridge", "Mouth_Visemes",
+}
 
 
 class ValidationError(Exception):
@@ -92,6 +97,10 @@ def validate(document: dict, require_full: bool = True) -> list[str]:
         missing_clips = sorted(REQUIRED_CLIPS - clip_names)
         if missing_clips:
             errors.append("missing named animation clips: " + ", ".join(missing_clips))
+        node_names = {str(item.get("name", "")) for item in nodes}
+        missing_nodes = sorted(REQUIRED_CHARACTER_NODES - node_names)
+        if missing_nodes:
+            errors.append("missing character model components: " + ", ".join(missing_nodes))
     return errors
 
 
