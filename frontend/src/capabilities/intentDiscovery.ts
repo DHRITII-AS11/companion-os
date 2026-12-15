@@ -77,6 +77,10 @@ export function hasIntentDiscoveryMatch(
   capabilities: readonly CapabilityCardModel[],
   classification: unknown,
 ): boolean {
-  const ordered = applyIntentDiscoveryOrder(capabilities, classification);
-  return ordered.length > 0 && ordered[0] !== capabilities[0];
+  const normalized = normalizeChat03IntentClassification(classification);
+  if (!normalized || normalized.confidence < INTENT_DISCOVERY_MIN_CONFIDENCE) return false;
+  const intent = normalizeIntent(normalized.intent);
+  return Boolean(intent) && capabilities.some((capability) =>
+    capability.intentHints.some((hint) => normalizeIntent(hint) === intent),
+  );
 }
