@@ -1,6 +1,6 @@
 # Chat 06 — Phase 5 Guest-to-Principal Conversion
 
-**Status:** Implementation committed; exact-head CI verification pending.  
+**Status:** Implementation and exact-head CI verified; final cross-workstream acceptance remains deferred.  
 **Branch:** `feat/chat06-phase5-guest-conversion`  
 **Base:** `feat/chat06-phase4-public-auth`
 
@@ -51,7 +51,10 @@ Chat 02 should:
 - [x] Atomic conversion state, source cleanup and guest-session revocation.
 - [x] Existing personal workspace bootstrap reused.
 - [x] Backend tests added for missing credentials, invalid proof, cross-principal attempts, idempotency and ownership.
-- [ ] Exact-head backend, migration and frontend CI.
+- [x] Exact-head backend suite and SQLite migration suite — 350 passed, 4 skipped, 1 warning.
+- [x] PostgreSQL migration integration suite — 5 passed.
+- [x] Frontend build, UX contract checks, browser acceptance and accessibility checks.
+- [x] Exact-head push and pull-request workflows passed on `d53416284a9d7b26df80a567cb6851337e1b2019` (runs `49567364260` and `49567378620`).
 - [ ] Chat 02 UI integration and cross-workstream end-to-end acceptance.
 - [ ] Final security review/approvals — deferred until all implementation phases are complete.
 
