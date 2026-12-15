@@ -134,3 +134,8 @@ The following are known from the Phase 6 execution record and are not silently c
 - [ ] Close Critical/High findings and publish residual risk register.
 
 **Current Phase 7 status: IN PROGRESS / NOT ACCEPTED.** The governance baseline, Chat 00 regression suite and bounded route/persistence source inventory are committed. Governance PR #71 exact-head workflow `49500791380` passed on head `b105215833e306d633b7257c9d91064456cb1345`; subsequent audit updates require fresh exact-head CI. Guest A0, complete route authorization matrix, repository-wide raw SQL/Core/direct-engine inventory, distributed PostgreSQL concurrency, WS-03 prompt/retrieval controls, voice provenance, secret-canary scanning and WS-07 independent integrated verification remain open. Latest WS-03 #44 head `c1ba46aaeb70ca16ea0a5439385f65accb54ac33` failed exact-head run `49501619410` (16 failed / 419 passed / 4 skipped). Phase 6 remains BLOCKED and is not represented as accepted. This is not a security certification or release approval.
+
+
+### Chat 00 concurrency hardening checkpoint
+
+The shared rate limiter now evaluates the count returned by its own atomic SQL increment to avoid concurrent over-denial from a subsequent SELECT. A PostgreSQL-only 80-call/limit-13 independent-session test and dedicated CI step are implemented on PR #77 head `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`; workflow `49502942253` is pending. The finding is not closed until exact-head CI passes.
