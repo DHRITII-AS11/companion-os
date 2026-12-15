@@ -24,13 +24,13 @@
 
 | ID | Owner chat | Scope | Repository activity | Implementation status |
 |---|---|---|---|---|
-| WS-01 | Chat 01 | 3D Companion | PRs #37, #49 | BLOCKED — #37 exact-head CI fails on untrusted provenance test expecting forced_alignment instead of safe estimated_grapheme; #49 exact-head workflow pending at last check. |
+| WS-01 | Chat 01 | 3D Companion | PRs #37, #49 | BLOCKED — #37 exact-head CI fails on untrusted provenance assertion; #49 exact-head workflow pending at last check. |
 | WS-02 | Chat 02 | Landing UI | PRs #38, #40, #42, #48 | IN PROGRESS — design system, route/shell and hero slices; stacked integration remains. |
-| WS-03 | Chat 03 | AI Intelligence | PRs #41, #44 | BLOCKED — #44 current head mergeable=false with no exact-head pull_request run returned; trusted actor/router integration, durability and capability seam remain gated. |
-| WS-04 | Chat 04 | Voice | PR #47 | IN PROGRESS — exact-head CI was still running at last check; UI transcript handshake and physical-device acceptance pending. |
-| WS-05 | Chat 05 | Dynamic Capability Cards | No dedicated implementation PR identified | NOT STARTED — first implementation slice remains to be created; blocks integrated candidate. |
-| WS-06 | Chat 06 | Guest/Auth | PRs #50, #52 | IN PROGRESS — audit and identity architecture; guest runtime implementation not evidenced. |
-| WS-07 | Chat 07 | Integration/QA | PR #51 | IN PROGRESS — QA architecture/schema fixture mapping; runtime conformance suite pending. |
+| WS-03 | Chat 03 | AI Intelligence | PRs #41, #44 | IN PROGRESS — #44 is now mergeable and exact-head CI is running; Chat 00 composition-root integration is in draft PR #61; guest actor context and capability execution remain gated. |
+| WS-04 | Chat 04 | Voice | PR #47 | IN PROGRESS — exact-head CI passed; UI transcript handshake and physical-device acceptance pending. |
+| WS-05 | Chat 05 | Dynamic Capability Cards | PR #54 | IN PROGRESS — capability discovery implementation exists; exact-head CI still running at last check. |
+| WS-06 | Chat 06 | Guest/Auth | PRs #50, #52, #55 | BLOCKED — guest runtime PR #55 exists; exact-head backend CI fails quota exhaustion test (second consume succeeds after limit). |
+| WS-07 | Chat 07 | Integration/QA | PRs #51, #57 | IN PROGRESS — Phase 2 contract conformance implementation exists; no exact-head PR workflow run returned for #57. |
 
 Workstream activity is not implementation acceptance. CI success is not security certification, device acceptance, deployment success or merge authorization.
 
@@ -61,3 +61,15 @@ Owner approvals, independent reviews and merge authorization are intentionally d
 - #49 current head `f36491d503d386037a6e8277ee67593decdfd111`: run 49490720844 queued; GLB job passed, remaining jobs pending.
 - #56 governance branch run 49490480145 succeeded; this does not establish runtime integration.
 - Phase 6 remains BLOCKED. No producer-owned files were modified, no PRs merged/retargeted, and approvals remain deferred.
+
+
+## Phase 6 latest integration checkpoint — 2026-12-15
+
+- Chat 00 draft PR #61: `feat/chat00-phase6-ws03-composition-integration-v2`, commit `4b757d06061aed68bbc1f5774cc6392a102da14c`. Registers the WS-03 router and schedules informational task recovery from application lifespan. Guest routes remain principal-only/fail-closed; capability execution remains disabled. Exact-head CI run 49491791806 was queued at inspection.
+- WS-03 PR #44 exact head `40f3d75168b138ea20020382e552c5000d2bbf27`: mergeable; run 49491676366 in progress at inspection.
+- WS-04 PR #47 exact-head run 49490765731: SUCCESS; UI/device acceptance remains open.
+- WS-05 PR #54 exact head `8e8bd6268fbf708d65e29e64bbfd480f44ce12ce`: run 49491109808 in progress; frontend passed, backend still running.
+- WS-06 PR #55 exact-head run 49490258003: FAILURE in guest quota exhaustion test; 335 passed, 4 skipped, 1 failed. Fix assigned in PR comment 7727684957.
+- WS-07 PR #57 exact head `43e2e7a6fed8db13029980acd193bdec280a6638`: no exact-head PR workflow run returned; CI requested in comment 7727685606.
+- WS-01 PR #37 remains blocked by failing provenance assertion; PR #49 workflow still running at last check.
+- Phase 6 remains BLOCKED; no PR merged and approvals remain deferred.
