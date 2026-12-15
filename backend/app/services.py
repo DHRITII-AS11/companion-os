@@ -127,7 +127,7 @@ def retrieve_memories(db: Session, query: str, limit: int = 5):
         score *= 1.0 + max(0, min(5, row.importance)) * 0.035
         ranked.append((score, row, mode))
     ranked.sort(key=lambda item: (item[0], item[1].created_at), reverse=True)
-    return [{"id": row.id, "category": row.category, "content": row.content, "importance": row.importance, "tags": row.tags or [], "score": round(score, 5), "retrieval_mode": mode} for score, row, mode in ranked[:max(1, min(20, limit))]]
+    return [{"id": row.id, "category": row.category, "content": row.content, "importance": row.importance, "tags": row.tags or [], "source_type": row.source_type, "source_ref": row.source_ref, "confidence": row.confidence, "created_at": row.created_at.isoformat() if row.created_at else None, "updated_at": row.updated_at.isoformat() if row.updated_at else None, "score": round(score, 5), "retrieval_mode": mode} for score, row, mode in ranked[:max(1, min(20, limit))]]
 
 def retrieve_cross_module_context(db: Session, query: str, limit: int = 6) -> list[dict]:
     """Retrieve bounded project, task, goal and learning evidence relevant to a turn."""
