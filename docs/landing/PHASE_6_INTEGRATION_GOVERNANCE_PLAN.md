@@ -305,3 +305,43 @@ All nine PRs remain open and unmerged; all report mergeable=true at this refresh
 - [ ] WS-07 runs exact-head CI and conformance/security/E2E against a pinned integrated candidate SHA.
 - [ ] Verify WS-02 stack ancestry/overlap and WS-04 transcript/device handshake evidence.
 - [ ] Produce candidate manifest, exact included source SHAs and exact-SHA test evidence; only then accept Phase 6.
+
+
+## 15. Implementation refresh — 2026-12-15 (Chat 00)
+
+This refresh supersedes earlier head/status snapshots above where the same PR is listed. PR metadata and exact-commit `pull_request` workflow associations were re-fetched from GitHub.
+
+| PR | Workstream | Current fetched head | Base | Current exact-head workflow evidence | Integration disposition |
+|---|---|---|---|---|---|
+| #37 | WS-01 renderer | `43389d7712d6e6d07060bd12caad2aef5f003251` | `docs/landing-phase2-contracts` | 49485172881 — FAILURE | Provenance assertion remains a producer-owned blocker; no new head observed. |
+| #44 | WS-03 gateway | `50ab4d969f1a87be3a923c4117a6a2592fb57ce9` | `docs/landing-phase2-contracts` | 49493180109 — PENDING | Producer head advanced; do not assume the older green run validates this SHA. |
+| #47 | WS-04 voice | `4b06e8282a889cc51aa3b706748ea1934b28b361` | `main` | 49492868350 — IN PROGRESS | Transcript/UI handshake and physical-device evidence are not established. |
+| #49 | WS-01 model | `f36491d503d386037a6e8277ee67593decdfd111` | `feat/ws01-phase1-3d-technology-architecture` | 49490720844 — SUCCESS | Stacked on #37; isolated green CI does not clear the renderer dependency. |
+| #54 | WS-05 capability cards | `8e8bd6268fbf708d65e29e64bbfd480f44ce12ce` | `main` | 49491109808 — SUCCESS | Isolated CI only; integrated projection/policy conformance still required. |
+| #55 | WS-06 guest runtime | `fba080eb21318a6b51552baf8bf17bc82b28ca3c` | `feat/chat06-phase1-identity-architecture` | 49490258003 — FAILURE | Quota exhaustion failure remains; trusted actor resolver must not be enabled on this evidence. |
+| #57 | WS-07 conformance | `43e2e7a6fed8db13029980acd193bdec280a6638` | `docs/landing-phase2-contracts` | No exact-head PR workflow returned | Conformance runner itself also records undiscovered CI execution and SemVer schema-pattern follow-through. |
+| #61 | Chat 00 composition | `4b757d06061aed68bbc1f5774cc6392a102da14c` | `feat/landing-ws03-intelligence-gateway` at older base `40f3d75168b138ea20020382e552c5000d2bbf27` | 49491791806 — FAILURE | Stale WS-03 test expects 404 after intentional router registration; WS-07 independently confirmed the same conflict. New #44 head requires ancestry reconciliation before updating #61. |
+| #56 | Chat 00 governance | `77527df7f473e2b5499a2460f665233a586d58c8` | `docs/landing-phase4-workstream-plans` | 49492669960 — SUCCESS | Governance documentation CI only; no runtime acceptance. |
+
+### 15.1 Actual Chat 00 implementation in this phase
+
+- Draft PR #61 owns the only Chat 00 source change: central registration of the WS-03 Landing router and startup recovery scheduling for persisted informational tasks in `backend/app/main.py`.
+- Guest operations remain principal-only/fail-closed pending a verified WS-06 server-resolved actor contract.
+- Canonical capability execution remains disabled; no UI/model/card can confer authority.
+- PR #61 is intentionally not rebased or retargeted yet. Its base is the earlier WS-03 SHA while #44 has advanced to `50ab4d969f1a87be3a923c4117a6a2592fb57ce9`. A new compare/changed-file/merge-base audit is required before safely carrying the Chat 00 composition commit forward.
+- WS-03 and WS-07 have both identified the obsolete pre-composition 404 test. The correction remains in WS-03-owned tests; Chat 00 will not edit them.
+
+### 15.2 Phase 6 implementation work still open
+
+- [x] Implement the Chat 00-owned composition-root registration and startup recovery slice in PR #61.
+- [x] Preserve principal-only routing and keep guest access fail-closed.
+- [x] Keep capability invocation disabled until canonical registry/policy integration is verified.
+- [x] Refresh exact PR heads and workflow evidence for #37/#44/#47/#49/#54/#55/#57/#61/#56.
+- [ ] Reconcile #61 with the latest #44 ancestry and rerun exact-head CI after WS-03 updates its stale composition test.
+- [ ] Resolve #37 provenance test and #55 quota correctness failures in their owning workstreams.
+- [ ] Obtain exact-head CI for #57 and execute its independent suite against a pinned integrated candidate.
+- [ ] Reconcile WS-02 stacked branch ancestry and changed-file overlaps without blind retargeting.
+- [ ] Complete WS-04 UI transcript handshake and physical-device verification.
+- [ ] Build the candidate manifest and run integrated backend/frontend, contract, security and E2E suites against the exact candidate SHA.
+
+**Disposition: BLOCKED.** The Chat 00 composition slice is implemented, but the complete integration candidate cannot safely be assembled or accepted while producer heads are failing/pending/unverified and no exact-SHA independent integrated conformance/E2E result exists. No PR was merged, rebased or retargeted, and no owner approval was requested.
