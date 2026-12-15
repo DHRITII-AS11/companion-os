@@ -126,7 +126,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     source: "intelligence", task_id: "task-ws01-other", sequence: 3, status_version: 3, state: "error"
   } })));
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:speak", { detail: {
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion-speak", { detail: {
     text: "Legacy voice provenance", cueSource: "montreal-forced-aligner"
   } })));
   await expect(viewer).toHaveAttribute("data-last-speech-cue-source", "forced_alignment");
