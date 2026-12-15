@@ -41,7 +41,7 @@ def test_oversized_context_is_rejected_before_provider_call(monkeypatch):
     with pytest.raises(ValueError, match="context exceeds"):
         adapters.ExistingLLMAdapter().complete(
             purpose="intent_classification", system_prompt="safe",
-            payload={"message": "x" * 9000},
+            payload={"message": "x" * 9000}, max_output_tokens=300,
         )
 
 
@@ -70,6 +70,6 @@ def test_valid_output_returns_typed_result(monkeypatch):
         purpose="response_synthesis", system_prompt="safe", payload={}
     )
     assert isinstance(result, adapters.ModelResult)
-    assert result.content == {"text": "hello"}
+    assert result.content == {"text": "hello", "citations": [], "limitations": []}
     assert result.provider_configured is True
     assert result.latency_ms >= 0
