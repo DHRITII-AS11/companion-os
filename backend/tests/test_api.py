@@ -158,7 +158,7 @@ def test_razorpay_webhook_updates_order_and_is_idempotent(monkeypatch):
         from app.db import SessionLocal
         from app.models import Resource
         with SessionLocal() as db:
-            db.add(Resource(resource_type="payment", title="Webhook test", status="pending", payload={"provider":"razorpay","order_id":order_id,"payment_status":"created","amount":9900}))
+            db.add(Resource(owner_id="local", resource_type="payment", title="Webhook test", status="pending", payload={"provider":"razorpay","order_id":order_id,"payment_status":"created","amount":9900}))
             db.commit()
         body = json.dumps({"event":"payment.captured","payload":{"payment":{"entity":{"id":payment_id,"order_id":order_id,"status":"captured","amount":9900,"currency":"INR"}}}}).encode()
         signature = hmac.new(b"hook-secret", body, hashlib.sha256).hexdigest()
