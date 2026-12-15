@@ -6,7 +6,7 @@
 
 ## Implemented
 
-- `release_evidence.schema.json`: versioned JSON Schema for a release-evidence manifest.
+- `release_evidence.schema.json`: versioned JSON Schema for a release-evidence manifest; its conditional rule makes every mandatory gate explicitly `required: true`, matching the Python validator.
 - `validate_release_evidence.py`: standard-library validator for exact commit identity, unique workflow runs/gates, HTTPS run references, evidence references, required gate inventory and candidate-SHA binding. Every mandatory gate is explicitly required=true; the validator rejects attempts to downgrade a mandatory gate to optional.
 - `release_evidence.template.json`: intentionally blocked starter manifest; it is structurally valid but cannot pass `--require-ready`.
 - `test_release_evidence.py`: positive/negative cases for malformed SHAs, duplicate gates and workflow run IDs, invalid HTTPS workflow URLs, missing evidence, mismatched candidate evidence, optionalized mandatory gates, timezone errors and missing exact-head CI.
