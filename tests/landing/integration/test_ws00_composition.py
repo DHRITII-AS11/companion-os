@@ -29,11 +29,13 @@ def _seed_identity(identity_id: str) -> None:
 
 def _cleanup_identities(*identity_ids: str) -> None:
     with SessionLocal() as db:
-        db.execute(delete(Resource).where(
-            Resource.owner_id.in_(identity_ids),
-            Resource.resource_type.in_(("landing_task", "landing_conversation")),
-        ))
         for identity_id in identity_ids:
+            db.info["principal_id"] = identity_id
+            db.execute(delete(Resource).where(
+                Resource.owner_id == identity_id,
+                Resource.resource_type.in_(("landing_task", "landing_conversation")),
+            ))
+            db.info.pop("principal_id", None)
             identity = db.get(UserIdentity, identity_id)
             if identity is not None:
                 db.delete(identity)
