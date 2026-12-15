@@ -514,3 +514,35 @@ def test_notification_idempotency_keys_are_namespaced_by_principal(monkeypatch):
         beta_rows = client.get("/api/v1/proactive/notifications", headers=beta).json()
         assert [row["id"] for row in alpha_rows] == [first.json()["id"]]
         assert [row["id"] for row in beta_rows] == [beta_create.json()["id"]]
+
+
+def test_tenant_cannot_forge_owner_id_or_attach_refund_to_foreign_payment():
+    from app.models import PaymentRefundRequest, Resource
+
+    with SessionLocal() as db:
+        foreign_payment = Resource(
+            owner_id="stage-beta", resource_type="payment", title="Beta payment",
+            payload={"payment_id": "provider-payment-beta"},
+        )
+        db.add(foreign_payment)
+        db.commit()
+        foreign_payment_id = foreign_payment.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "stage-alpha"
+        db.add(Resource(
+            owner_id="stage-beta", resource_type="private_note",
+            title="Forged owner row", payload={},
+        ))
+        with pytest.raises(PermissionError, match="active principal"):
+            db.commit()
+        db.rollback()
+
+        db.add(PaymentRefundRequest(
+            owner_id="stage-alpha", payment_resource_id=foreign_payment_id,
+            payment_id="provider-payment-beta", idempotency_key="cross-tenant-refund",
+            amount_minor=100, status="requested",
+        ))
+        with pytest.raises(PermissionError, match="payments owned by the active principal"):
+            db.commit()
+        db.rollback()
