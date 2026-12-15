@@ -8,7 +8,7 @@ class FakeRecognition {
  start(){this.started=true;this.onstart?.();}
  stop(){this.stopped=true;this.onend?.();}
  abort(){this.aborted=true;this.onend?.();}
- emit(results:Array<{isFinal:boolean;transcript:string}>){this.onresult?.({results:results.map(row=>({isFinal:row.isFinal,0:{transcript:row.transcript}}))});}
+ emit(results:Array<{isFinal:boolean;transcript:string}>,resultIndex=0){this.onresult?.({results:results.map(row=>({isFinal:row.isFinal,0:{transcript:row.transcript}})),resultIndex});}
 }
 function targetWith(instance?:FakeRecognition):Window {const w:any={};if(instance)w.SpeechRecognition=class extends FakeRecognition{constructor(){super();Object.assign(this,instance);}};return w as Window;}
 
@@ -20,8 +20,12 @@ test.describe("Chat 04 speech recognition adapter",()=>{
   expect(session).not.toBeNull();expect(session?.active).toBe(true);
   fake.emit([{isFinal:false,transcript:"hello"}]);
   expect(seen[0]).toEqual({finalText:"",interimText:"hello",locale:"en-IN"});
-  fake.emit([{isFinal:true,transcript:"Hello"}]);
+  fake.emit([{isFinal:true,transcript:"Hello"}],0);
   expect(seen[1]).toEqual({finalText:"Hello",interimText:"",locale:"en-IN"});
+  // Native result lists retain previous final entries; a later resultIndex
+  // must not append the earlier finalized transcript a second time.
+  fake.emit([{isFinal:true,transcript:"Hello"},{isFinal:true,transcript:"world"}],1);
+  expect(seen[2]).toEqual({finalText:"Hello world",interimText:"",locale:"en-IN"});
   session?.stop();expect(fake.stopped).toBe(true);
  });
  test("normalizes permission errors and closes the session",()=>{
