@@ -40,3 +40,17 @@ This is a presentation-only consumer adapter. Chat 05 continues to own card rend
 catalogue metadata and explorer selection. The renderer does not navigate, authorize,
 execute capabilities or change task state. Authoritative task state, voice activity
 and reduced-motion preferences take precedence.
+
+
+## Phase 10 — web application integration
+
+The Companion workspace and Character Studio now use a shared typed browser event
+bridge for model import, speech playback, interruption and microphone voice activity.
+The bridge preserves the existing renderer event names and payload semantics while
+validating model extensions/size and bounding speech envelopes before dispatch. The
+Three.js component remains the single owner of WebGL, GLB loading, animation, facial
+expressions and viseme playback; application views only send validated commands.
+
+Bridge contract and unit coverage live in `frontend/src/components/companionBridge.mjs`
+and `frontend/tests/unit/companionBridge.test.mjs`. See
+`docs/WS01_PHASE10_WEB_INTEGRATION.md` for scope and ownership boundaries.
