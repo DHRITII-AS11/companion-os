@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 import time
 
 from app.db import get_db, SessionLocal
-from app.models import Resource
+from app.models import Resource, UserIdentity
 from app.security import require_local_access, consume_shared_rate_limit
 from app.config import settings
 from app.landing.intelligence.gateway import synthesize_response
@@ -231,21 +231,29 @@ def create_task(conversation_id: str, body: TaskCreate, request: Request, backgr
         raise HTTPException(429, "Landing task rate limit exceeded")
     if not idempotency_key or not 16 <= len(idempotency_key) <= 128 or any(ord(c) < 33 or ord(c) > 126 for c in idempotency_key):
         raise HTTPException(422, "A 16–128 character visible-ASCII Idempotency-Key is required")
+    # Serialize admissions for a principal on databases that support row-level locks.
+    # This makes the idempotency lookup and task/conversation writes one guarded transaction.
+    principal_row = db.scalar(
+        select(UserIdentity).where(UserIdentity.id == actor_id).with_for_update()
+    )
+    if principal_row is None:
+        raise HTTPException(401, "Authenticated principal record is unavailable")
     conversation = _conversation(db, actor_id, conversation_id)
     message = body.message.strip()
     if not message:
         raise HTTPException(422, "Message must not be empty")
     request_digest = canonical_digest({"conversation_id": conversation_id, "body": body.model_dump()})
     # Replays return the original task; reusing the key with a different body conflicts.
-    existing_rows = db.scalars(select(Resource).where(
-        Resource.resource_type == TASK_TYPE, Resource.owner_id == actor_id
-    ).order_by(Resource.created_at.desc()).limit(1000)).all()
-    for existing in existing_rows:
-        if existing.payload.get("idempotency_key") == idempotency_key:
-            if existing.payload.get("request_digest") != request_digest:
-                raise HTTPException(409, "Idempotency key was already used with a different request body")
-            return _envelope({"task": task_snapshot(existing),
-                              "user_message_id": existing.payload["user_message_id"]}, _request_id(request))
+    existing = db.scalar(select(Resource).where(
+        Resource.resource_type == TASK_TYPE,
+        Resource.owner_id == actor_id,
+        Resource.payload["idempotency_key"].as_string() == idempotency_key,
+    ).limit(1))
+    if existing is not None:
+        if existing.payload.get("request_digest") != request_digest:
+            raise HTTPException(409, "Idempotency key was already used with a different request body")
+        return _envelope({"task": task_snapshot(existing),
+                          "user_message_id": existing.payload["user_message_id"]}, _request_id(request))
     stamp = now()
     task_id = str(uuid.uuid4())
     user_message_id = str(uuid.uuid4())
