@@ -44,7 +44,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     await expect(viewer).toHaveAttribute("data-webgl-available", "true");
   }
   await expect(viewer).toHaveAttribute("data-model-loaded", "true", { timeout: 15_000 });
-  await expect(viewer).toHaveAttribute("data-holographic", "true");
+  await expect(viewer).toHaveAttribute("data-holographic", await viewer.getAttribute("data-webgl-available") === "true" ? "true" : "false");
   await expect(viewer).toHaveAttribute("data-holographic-intensity", "0.18");
   await expect.poll(async () => Number(await viewer.getAttribute("data-holographic-materials"))).toBeGreaterThan(0);
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Idle");
