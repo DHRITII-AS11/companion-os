@@ -275,7 +275,7 @@ class MCPConnectionManager:
                 if not isinstance(server_info, dict) or not isinstance(capabilities, dict):
                     raise MCPError("MCP initialization response is invalid")
                 transport.notify("notifications/initialized", {})
-                tool_response = transport.request("tools/list", {})
+                tool_response = transport.request("tools/list", {}) if "tools" in capabilities else {"tools": []}
                 _bounded_payload(tool_response)
                 tools = tool_response.get("tools", [])
                 if not isinstance(tools, list) or len(tools) > MAX_DISCOVERY_ITEMS:
@@ -312,7 +312,7 @@ class MCPConnectionManager:
 
     def list_resources(self, *, server_id: str, actor_id: str) -> list[dict[str, Any]]:
         connection = self._get(server_id, actor_id)
-        if not connection.capabilities.get("resources"):
+        if "resources" not in connection.capabilities:
             return []
         result = connection.transport.request("resources/list", {})
         _bounded_payload(result)
@@ -339,7 +339,7 @@ class MCPConnectionManager:
 
     def list_prompts(self, *, server_id: str, actor_id: str) -> list[dict[str, Any]]:
         connection = self._get(server_id, actor_id)
-        if not connection.capabilities.get("prompts"):
+        if "prompts" not in connection.capabilities:
             return []
         result = connection.transport.request("prompts/list", {})
         _bounded_payload(result)
@@ -354,7 +354,7 @@ class MCPConnectionManager:
                    arguments: dict[str, Any], policy: MCPReadPolicy) -> dict[str, Any]:
         connection = self._get(server_id, actor_id)
         if (name not in self._servers[server_id].allowed_prompts
-                or not policy.may_get_prompt(actor_id=actor_id, server_id=server_id, prompt_name=name)
+                or policy.may_get_prompt(actor_id=actor_id, server_id=server_id, prompt_name=name) is not True
                 or not isinstance(arguments, dict) or len(arguments) > 30):
             raise PermissionError("MCP prompt access denied")
         _bounded_payload(arguments)
