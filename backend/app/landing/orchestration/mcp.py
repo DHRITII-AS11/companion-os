@@ -187,6 +187,14 @@ class MCPStreamableHTTPTransport:
                 return
             self._closed = True
             try:
+                if self._session_id:
+                    try:
+                        self._client.delete(
+                            self._endpoint, headers=self._headers(), timeout=self._timeout,
+                        )
+                    except Exception:
+                        # Session cleanup is best effort; credentials are still cleared.
+                        pass
                 self._client.close()
             finally:
                 self._token = ""
@@ -360,6 +368,32 @@ class MCPConnectionManager:
             version=binding.canonical_tool_version, arguments=arguments,
             target_effect_digest=target_effect_digest,
         )
+
+    def dispatch_from_canonical_executor(self, *, server_id: str, actor_id: str,
+                                         canonical_tool_id: str, canonical_tool_version: str,
+                                         server_tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Dispatch only after the canonical pipeline has authorized this invocation.
+
+        This is an internal executor hook, not an API. The caller must be the
+        canonical capability executor reached after policy and approval checks.
+        """
+        connection = self._get(server_id, actor_id)
+        config = self._servers[server_id]
+        binding = next((item for item in config.allowed_tools
+                        if item.server_tool_name == server_tool_name
+                        and item.canonical_tool_id == canonical_tool_id
+                        and item.canonical_tool_version == canonical_tool_version), None)
+        discovered = connection.tools.get(server_tool_name)
+        if binding is None or discovered is None:
+            raise PermissionError("MCP tool has no matching canonical binding")
+        validate_json_schema(arguments, discovered["input_schema"])
+        result = connection.transport.request("tools/call", {
+            "name": server_tool_name, "arguments": arguments,
+        })
+        _bounded_payload(result)
+        if result.get("isError") is True:
+            raise MCPError("MCP server reported a tool execution error")
+        return result
 
     def disconnect(self, *, server_id: str, actor_id: str) -> None:
         with self._lock:
