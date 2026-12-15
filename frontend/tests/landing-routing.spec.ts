@@ -56,3 +56,22 @@ test("landing hero respects reduced-motion preference without mounting WebGL", a
   await expect(preview.getByRole("img", { name: /Static Companion preview shown because reduced motion is enabled/i })).toBeVisible();
   await expect(preview.locator("canvas")).toHaveCount(0);
 });
+
+
+test("landing hero presents an accurate accessible fallback when WebGL is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+      if (["webgl", "webgl2", "experimental-webgl"].includes(type)) return null;
+      return originalGetContext.call(this, type as "2d", ...(args as []));
+    };
+  });
+  await page.goto("/");
+  const preview = page.getByTestId("landing-companion-preview");
+  await preview.scrollIntoViewIfNeeded();
+  const fallback = preview.locator(".avatar-stage-fallback");
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toHaveAttribute("aria-label", "3D Companion preview is unavailable in this browser.");
+  await expect(fallback).toHaveText("3D preview unavailable in this browser.");
+  await expect(fallback).not.toContainText("chat remains available");
+});
