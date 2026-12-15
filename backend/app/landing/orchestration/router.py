@@ -133,7 +133,18 @@ def _process_task(actor_id: str, task_id: str) -> None:
         row.payload = payload
         db.commit()
         try:
-            response = synthesize_response(db=db, actor_id=actor_id, message=str(row.title))
+            conversation = db.scalar(select(Resource).where(
+                Resource.resource_type == CONVERSATION_TYPE,
+                Resource.payload["conversation_id"].as_string() == payload["conversation_id"],
+                Resource.owner_id == actor_id,
+            ))
+            if conversation is None:
+                raise RuntimeError("Conversation unavailable")
+            user_message = next((item for item in conversation.payload.get("messages", [])
+                                 if item.get("message_id") == payload["user_message_id"]), None)
+            if not user_message or not isinstance(user_message.get("content"), str):
+                raise RuntimeError("Admitted user message unavailable")
+            response = synthesize_response(db=db, actor_id=actor_id, message=user_message["content"])
             db.expire_all()
             row = get_owned_task(db, actor_id, task_id)
             if row.status == "cancelled":
