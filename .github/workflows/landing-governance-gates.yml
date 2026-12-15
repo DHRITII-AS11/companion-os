@@ -7,6 +7,7 @@ on:
       - "scripts/landing_*.py"
       - "backend/tests/test_landing_governance_tooling.py"
       - "backend/tests/test_landing_acceptance_gate.py"
+      - "backend/tests/test_landing_release_evidence_gate.py"
       - ".github/workflows/landing-governance-gates.yml"
   push:
     branches: ["**"]
@@ -16,6 +17,7 @@ on:
       - "scripts/landing_*.py"
       - "backend/tests/test_landing_governance_tooling.py"
       - "backend/tests/test_landing_acceptance_gate.py"
+      - "backend/tests/test_landing_release_evidence_gate.py"
       - ".github/workflows/landing-governance-gates.yml"
   workflow_dispatch:
 permissions:
@@ -38,6 +40,7 @@ jobs:
         run: |
           python -m unittest discover -s backend/tests -p "test_landing_governance_tooling.py" -v
           python -m unittest discover -s backend/tests -p "test_landing_acceptance_gate.py" -v
+          python -m unittest discover -s backend/tests -p "test_landing_release_evidence_gate.py" -v
       - name: Scan governance source and documentation for credential leakage
         run: python scripts/landing_secret_scan.py backend/app .github/workflows docs/landing scripts
       - name: Validate release commit identity
@@ -46,6 +49,8 @@ jobs:
         run: python scripts/landing_release_gate.py --profile metadata
       - name: Validate documentation completeness
         run: python scripts/landing_docs_gate.py
+      - name: Validate release-evidence gate fails closed on starter manifest
+        run: python scripts/landing_release_evidence_gate.py docs/landing/RELEASE_EVIDENCE_MANIFEST.example.json && exit 1 || test "$?" -eq 1
 
   frontend-artifact-secret-scan:
     runs-on: ubuntu-24.04
