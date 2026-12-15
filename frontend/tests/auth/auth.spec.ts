@@ -15,7 +15,8 @@ test("real browser bearer login, logout and revoked-token rejection", async ({ p
     "    db.add(identity)",
     "    db.commit()",
     "    token = issue_principal_token(identity.id, token_version=identity.token_version)",
-    "print(json.dumps({'token': token}))",
+    "    expired_token = issue_principal_token(identity.id, now=1, ttl_seconds=60, token_version=identity.token_version)",
+    "print(json.dumps(dict(token=token, expired_token=expired_token)))",
   ].join("\n");
   const output = execFileSync("python", ["-c", python], {
     cwd: "../backend",
@@ -27,11 +28,17 @@ test("real browser bearer login, logout and revoked-token rejection", async ({ p
     },
     encoding: "utf8",
   });
-  const initialToken = JSON.parse(output).token;
+  const { token: initialToken, expired_token: expiredToken } = JSON.parse(output);
   expect(initialToken).toBeTruthy();
+  expect(expiredToken).toBeTruthy();
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome back." })).toBeVisible();
+  await page.getByLabel("Access token").fill(expiredToken);
+  await page.getByRole("button", { name: "Sign in securely" }).click();
+  await expect(page.getByRole("alert")).toContainText("Invalid or expired bearer token");
+  expect(await page.evaluate(() => localStorage.getItem("companion_api_token"))).toBeNull();
+
   await page.getByLabel("Access token").fill(initialToken);
   await page.getByRole("button", { name: "Sign in securely" }).click();
   await expect(page.getByRole("button", { name: /Browser Acceptance Learner · Sign out/ })).toBeVisible();
