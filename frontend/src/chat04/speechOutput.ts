@@ -91,6 +91,10 @@ export function createCharacterSpeechOutput(
 
   return {
     speak(text: string, locale: SpeechLocale, callbacks: SpeechOutputCallbacks = {}): SpeechOutputSession {
+      if (!text.trim() || text.length > 12_000) {
+        callbacks.onError?.(new Error("Speech text must contain 1–12,000 characters."));
+        return { stop() {} };
+      }
       const request = new AbortController();
       let stopped = false;
       let completed = false;
