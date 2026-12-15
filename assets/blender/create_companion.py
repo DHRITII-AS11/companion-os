@@ -151,11 +151,19 @@ def make_body(rig, bone_segments, profile=None):
     style = str(profile.get("style", "anime")).lower()
     presentation = str(profile.get("presentation", "feminine")).lower()
     outfit_description = str(profile.get("outfit", "tutor outfit")).lower()
-    shoulder_width = .47 if presentation == "masculine" else .43
-    waist_width = .33 if presentation == "masculine" else .29
-    skin = material("Skin · warm porcelain", (0.91, 0.67, 0.57), .72)
+    proportions = profile.get("proportions", {}) if isinstance(profile.get("proportions", {}), dict) else {}
+    shoulder_width = float(proportions.get("shoulder_width", .47 if presentation == "masculine" else .43))
+    waist_width = float(proportions.get("waist_width", .33 if presentation == "masculine" else .29))
+    shoulder_width = max(.36, min(.58, shoulder_width))
+    waist_width = max(.24, min(.40, waist_width))
+    head_shape = str(profile.get("face_shape", "soft_oval")).lower()
+    skin_color = hex_rgb(profile.get("skin_tone", "#D9A58F"), (0.82, 0.57, 0.47))
+    accent_color = hex_rgb(palette[1] if len(palette) > 1 else "#263348", (0.10, 0.17, 0.27))
+    trim_color = hex_rgb(palette[2] if len(palette) > 2 else "#D8B76A", (0.72, 0.56, 0.30))
+    skin = material("Skin · profile tone", skin_color, .72)
     cloth = material("Outfit · profile palette", outfit_color, .46)
-    dark_cloth = material("Outfit · deep accent", tuple(channel * .48 for channel in outfit_color), .58)
+    dark_cloth = material("Outfit · deep accent", accent_color, .58)
+    trim = material("Outfit · trim", trim_color, .32, .18)
     hair = material("Hair · profile identity", hair_color, .5)
     eye_white = material("Eyes · warm white", (0.96, 0.97, 0.95), .28)
     iris = material("Iris · profile color", iris_color, .25)
@@ -175,15 +183,28 @@ def make_body(rig, bone_segments, profile=None):
     if "uniform" in outfit_description or "suit" in outfit_description or "tie" in outfit_description:
         parts += [sphere("Outfit.Tie", (0, -.292, 1.38), (.045, .025, .20), dark_cloth, 16, 12)]
     parts += [sphere("Neck", (0, 0, 1.76), (.14, .14, .20), skin)]
-    head_scale = (0.46, .37, .54) if style in {"anime", "cartoon"} else (.43, .36, .52)
-    parts += [sphere("Head", (0, -.005, 2.25), head_scale, skin, 32, 24)]
+    head_scale = (0.46, .37, .54) if style in {"anime", "cartoon", "semi_realistic_anime"} else (.43, .36, .52)
+    if head_shape in {"heart", "tapered"}:
+        head_scale = (head_scale[0] * .96, head_scale[1], head_scale[2] * 1.02)
+    elif head_shape in {"round", "soft_round"}:
+        head_scale = (head_scale[0] * 1.04, head_scale[1] * 1.02, head_scale[2] * .96)
+    parts += [sphere("Head", (0, -.005, 2.25), head_scale, skin, 48, 32)]
+    # Secondary facial volumes create a softer cheek/jaw transition and reduce the primitive-sphere look.
+    parts += [sphere("Jaw.Chin", (0, -.095, 2.015), (.255, .285, .205), skin, 32, 20)]
+    for side, sign in (("L", -1), ("R", 1)):
+        parts += [sphere(f"Cheek.{side}", (sign*.255, -.255, 2.16), (.125, .105, .115), skin, 24, 16)]
     # Outfit details create a readable stylized silhouette rather than a plain torso sphere.
     parts += [sphere("Collar.L", (-.105, -.245, 1.66), (.12, .045, .15), cloth)]
     parts += [sphere("Collar.R", (.105, -.245, 1.66), (.12, .045, .15), cloth)]
     parts += [sphere("Jacket.Lapel.L", (-.17, -.257, 1.42), (.11, .045, .31), dark_cloth)]
     parts += [sphere("Jacket.Lapel.R", (.17, -.257, 1.42), (.11, .045, .31), dark_cloth)]
     parts += [sphere("Waist.Belt", (0, -.235, .84), (.27, .045, .055), dark_cloth)]
-    parts += [sphere("Belt.Buckle", (0, -.282, .84), (.055, .025, .055), material("Buckle", (.72,.56,.25), .28, .45))]
+    parts += [sphere("Belt.Buckle", (0, -.282, .84), (.055, .025, .055), trim)]
+    # Tailored seams, shoulder piping and a small chest insignia add readable garment construction.
+    for side, sign in (("L", -1), ("R", 1)):
+        parts += [cylinder_between(f"Jacket.Piping.{side}", (sign*.255, -.278, 1.55), (sign*.29, -.278, 1.03), .012, trim, 10)]
+        parts += [sphere(f"Shoulder.Trim.{side}", (sign*.39, -.17, 1.53), (.145, .035, .035), trim, 16, 10)]
+    parts += [sphere("Chest.Insignia", (0, -.298, 1.54), (.065, .018, .065), trim, 20, 12)]
     for button_z in (1.38, 1.23, 1.08):
         parts.append(sphere(f"Jacket.Button.{button_z}", (0, -.286, button_z), (.025, .018, .025), material("Button", (.88,.77,.52), .35, .15), 12, 8))
     # Arms, legs and hands as connected, overlapping segments.
@@ -229,8 +250,12 @@ def make_body(rig, bone_segments, profile=None):
         bang = sphere(f"Hair_Bang.{index}", (x, -.285, 2.48 - abs(x)*.25), (.095, .10, .23 if "long" in hair_description else .16), hair, 16, 12)
         bang.rotation_euler[1] = x * .35; parent_to_bone(bang, rig, "head")
     for side, sign in (("L", -1), ("R", 1)):
-        lock_length = .43 if "long" in hair_description else .25
-        lock = sphere(f"Hair_Lock.{side}", (sign*.34, -.10, 2.18), (.14, .20, lock_length), hair); parent_to_bone(lock, rig, "head")
+        lock_length = .50 if "long" in hair_description else (.34 if "bob" in hair_description else .25)
+        lock = sphere(f"Hair_Lock.{side}", (sign*.34, -.10, 2.18), (.14, .20, lock_length), hair, 28, 18); parent_to_bone(lock, rig, "head")
+        if "ponytail" in hair_description:
+            pony = sphere(f"Hair_Ponytail.{side}", (sign*.12, .22, 2.28), (.15, .22, .42), hair, 24, 16)
+            pony.rotation_euler[1] = sign * -.18
+            parent_to_bone(pony, rig, "head")
         if "curl" in hair_description:
             for curl_index in range(3):
                 curl = sphere(f"Hair_Curl.{side}.{curl_index}", (sign*(.36 + curl_index*.035), -.07, 2.42-curl_index*.15), (.105,.13,.11), hair, 16, 12)
@@ -243,8 +268,11 @@ def make_body(rig, bone_segments, profile=None):
         pupil_obj = sphere(f"Pupil.{side}", (sign*.17, -.397, 2.28), (.034, .016, .061), pupil); parent_to_bone(pupil_obj, rig, "head")
         glint = sphere(f"EyeGlint.{side}", (sign*.15, -.412, 2.32), (.018, .01, .024), highlight, 12, 8); parent_to_bone(glint, rig, "head")
         brow = cylinder_between(f"Eyebrow.{side}", (sign*.08, -.34, 2.49), (sign*.26, -.32, 2.47), .025, hair, 12); parent_to_bone(brow, rig, "head")
+        upper_lid = cylinder_between(f"Eyelid.Upper.{side}", (sign*.075, -.371, 2.39), (sign*.265, -.371, 2.39), .014, skin, 12); parent_to_bone(upper_lid, rig, "head")
+        lower_lid = cylinder_between(f"Eyelid.Lower.{side}", (sign*.08, -.369, 2.19), (sign*.26, -.369, 2.19), .009, skin, 12); parent_to_bone(lower_lid, rig, "head")
         ear = sphere(f"Ear.{side}", (sign*.425, -.005, 2.25), (.075,.10,.12), skin, 16, 12); parent_to_bone(ear, rig, "head")
-    nose = sphere("Nose", (0, -.36, 2.21), (.045,.065,.07), skin, 16, 12); parent_to_bone(nose, rig, "head")
+    nose_bridge = sphere("Nose.Bridge", (0, -.325, 2.245), (.035, .045, .095), skin, 20, 14); parent_to_bone(nose_bridge, rig, "head")
+    nose = sphere("Nose", (0, -.36, 2.19), (.052,.068,.052), skin, 20, 14); parent_to_bone(nose, rig, "head")
     # A separate mouth mesh with named viseme morph targets for the browser runtime.
     mouth = sphere("Mouth_Visemes", (0, -.355, 2.105), (.082, .025, .035), mouth_mat, 24, 12)
     basis = mouth.shape_key_add(name="Basis")
@@ -256,6 +284,9 @@ def make_body(rig, bone_segments, profile=None):
             vertex.co.y = source.y
             vertex.co.z = source.z * sz + shift
     parent_to_bone(mouth, rig, "head")
+    # Subtle upper/lower lip volumes remain separate from the animated mouth cavity.
+    upper_lip = sphere("Lip.Upper", (0, -.374, 2.125), (.073, .012, .012), skin, 20, 10); parent_to_bone(upper_lip, rig, "head")
+    lower_lip = sphere("Lip.Lower", (0, -.373, 2.085), (.062, .012, .010), skin, 20, 10); parent_to_bone(lower_lip, rig, "head")
     return body, mouth
 
 
