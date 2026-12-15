@@ -1,0 +1,11 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Landing task event envelope",
+  "type":"object","additionalProperties":false,"required":["event_id","event_version","task_id","conversation_id","sequence","occurred_at","type","payload"],
+  "properties":{
+    "event_id":{"type":"string","format":"uuid"},"event_version":{"const":1},"task_id":{"type":"string","format":"uuid"},"conversation_id":{"type":"string","format":"uuid"},
+    "sequence":{"type":"integer","minimum":1},"occurred_at":{"type":"string","format":"date-time"},
+    "type":{"enum":["task.accepted","task.plan.proposed","task.approval.required","task.approval.decided","task.step.started","task.step.progress","task.step.completed","task.step.failed","task.step.reconciling","task.verification.completed","task.completed","task.partially_completed","task.failed","task.cancelled","task.rejected","task.degraded"]},
+    "payload":{"type":"object"}
+  }
+}

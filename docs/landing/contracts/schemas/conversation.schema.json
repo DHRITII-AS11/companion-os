@@ -1,0 +1,11 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Landing conversation",
+  "type":"object","additionalProperties":false,"required":["conversation_id","status","created_at","updated_at","messages"],
+  "properties":{
+    "conversation_id":{"type":"string","format":"uuid"},"status":{"enum":["active","archived"]},"title":{"type":["string","null"],"maxLength":120},
+    "created_at":{"type":"string","format":"date-time"},"updated_at":{"type":"string","format":"date-time"},"last_task_id":{"type":["string","null"],"format":"uuid"},
+    "messages":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["message_id","role","content","created_at"],"properties":{"message_id":{"type":"string","format":"uuid"},"role":{"enum":["user","assistant"]},"content":{"type":"string","maxLength":12000},"created_at":{"type":"string","format":"date-time"},"evidence":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["reference","label"],"properties":{"reference":{"type":"string","maxLength":128},"label":{"type":"string","maxLength":160}}}}}}},
+    "next_cursor":{"type":["string","null"],"maxLength":256}
+  }
+}
