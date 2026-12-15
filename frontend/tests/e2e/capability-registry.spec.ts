@@ -351,3 +351,30 @@ test("guest audience boundary fails closed for missing or untrusted audience val
   expect(normalizeLandingCatalogueForActor([base], "admin")).toBeNull();
   expect(normalizeLandingCatalogueForActor([base], "guest ")).toBeNull();
 });
+
+
+import {
+  applyCapabilityPreferences,
+  normalizeCapabilityPreferences,
+} from "../../src/capabilities/capabilityPersonalization";
+
+test("explicit capability preferences rank favorites and categories without filtering", () => {
+  const research = normalizeCapability({ ...validCardInput, id: "research", category: "research" })!;
+  const learning = normalizeCapability({ ...validCardInput, id: "learning", category: "learning" })!;
+  const creative = normalizeCapability({ ...validCardInput, id: "creative", category: "creative" })!;
+  const result = applyCapabilityPreferences([research, learning, creative], {
+    enabled: true, preferredCategories: ["learning"], favoriteIds: ["creative"],
+  });
+  expect(result.map((item) => item.id)).toEqual(["creative", "learning", "research"]);
+  expect(result).toHaveLength(3);
+});
+
+test("invalid, disabled and unbounded preference snapshots preserve neutral order", () => {
+  const first = normalizeCapability({ ...validCardInput, id: "first" })!;
+  const second = normalizeCapability({ ...validCardInput, id: "second" })!;
+  expect(normalizeCapabilityPreferences({ enabled: false, preferredCategories: [], favoriteIds: [] })).toBeNull();
+  expect(normalizeCapabilityPreferences({ enabled: true, preferredCategories: ["unknown"], favoriteIds: [] })).toBeNull();
+  expect(applyCapabilityPreferences([first, second], { enabled: true, preferredCategories: [], favoriteIds: Array(101).fill("x") }))
+    .toEqual([first, second]);
+  expect(applyCapabilityPreferences([first, second], null)).toEqual([first, second]);
+});

@@ -4,6 +4,7 @@ import { CapabilityCard, CapabilityCardGrid } from "./CapabilityCard";
 import { buildCapabilityExplorerIA } from "./informationArchitecture";
 import { INITIAL_CAPABILITY_EXPLORER_STATE, reduceCapabilityExplorerState, selectVisibleCapabilities } from "./explorerInteractions";
 import { applyIntentDiscoveryOrder, hasIntentDiscoveryMatch } from "./intentDiscovery";
+import { applyCapabilityPreferences } from "./capabilityPersonalization";
 import "./capabilityExplorer.css";
 import "./capabilityDetails.css";
 import { CapabilityDetailsPanel } from "./CapabilityDetailsPanel";
@@ -14,15 +15,18 @@ export type CapabilityExplorerProps = {
   onCapabilitySelect?: (capability: CapabilityCardModel) => void;
   /** Validated output from Chat 03 intent_classification; never raw user text. */
   intentClassification?: unknown;
+  /** Explicit, consented in-memory preference projection; never read from storage here. */
+  preferences?: unknown;
 };
 
 /** Interactive discovery surface over an already policy-filtered projection. */
-export function CapabilityExplorer({ capabilities, featuredIds = [], onCapabilitySelect, intentClassification }: CapabilityExplorerProps) {
+export function CapabilityExplorer({ capabilities, featuredIds = [], onCapabilitySelect, intentClassification, preferences }: CapabilityExplorerProps) {
   const architecture = useMemo(() => buildCapabilityExplorerIA(capabilities, featuredIds), [capabilities, featuredIds]);
   const [state, setState] = useState(INITIAL_CAPABILITY_EXPLORER_STATE);
   const baseVisible = selectVisibleCapabilities(state, architecture.featured, architecture.categories, architecture.all);
   const hasIntentMatch = hasIntentDiscoveryMatch(baseVisible, intentClassification);
-  const visible = applyIntentDiscoveryOrder(baseVisible, intentClassification);
+  const personalized = applyCapabilityPreferences(baseVisible, preferences);
+  const visible = applyIntentDiscoveryOrder(personalized, intentClassification);
   const dispatch = (event: Parameters<typeof reduceCapabilityExplorerState>[1]) =>
     setState((current) => reduceCapabilityExplorerState(current, event, architecture.all));
 
