@@ -27,6 +27,13 @@ LATER_MIGRATIONS = {
     # These credential tables depend on user_identities from a later migration.
     "principal_credentials",
     "email_action_tokens",
+    # Guest tables have ordered, dedicated migrations. In particular, the
+    # conversion table references user_identities, created in revision 0004.
+    "guest_trials",
+    "guest_sessions",
+    "guest_quotas",
+    "guest_trial_records",
+    "guest_trial_conversions",
 }
 
 
