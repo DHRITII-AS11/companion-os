@@ -313,18 +313,25 @@ def test_canonical_repository_contract_validator_passes():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def _schema_at(schema: dict[str, Any], path: tuple[str, ...]) -> dict[str, Any]:
+    current: Any = schema
+    for key in path:
+        current = current[key]
+    return current
+
+
 @pytest.mark.parametrize(
-    ("schema_name", "property_name"),
+    ("schema_name", "property_path"),
     [
-        ("approval.schema.json", "capability_version"),
-        ("capability.schema.json", "version"),
-        ("task.schema.json", "capability_version"),
+        ("approval.schema.json", ("properties", "capability_version")),
+        ("capability.schema.json", ("properties", "version")),
+        ("task.schema.json", ("properties", "plan", "properties", "steps", "items", "properties", "capability_version")),
     ],
 )
-def test_semver_pattern_accepts_standard_semver(schema_name, property_name, schemas):
-    pattern = schemas[schema_name]["properties"][property_name]["pattern"]
+def test_semver_pattern_accepts_standard_semver(schema_name, property_path, schemas):
+    pattern = _schema_at(schemas[schema_name], property_path)["pattern"]
     assert re.search(pattern, "1.0.0"), (
-        f"{schema_name}.{property_name} rejects valid semantic version 1.0.0; "
+        f"{schema_name}.{'.'.join(property_path)} rejects valid semantic version 1.0.0; "
         f"pattern is {pattern!r}. Correct the source contract in Chat 00's "
         "Phase 2 contract branch, then update the pinned schema SHA."
     )
