@@ -126,11 +126,11 @@ The following are known from the Phase 6 execution record and are not silently c
 - [x] Create Phase 7 branch from the latest Phase 6 governance head without changing producer-owned files.
 - [x] Record explicit sequencing exception: Phase 6 remains BLOCKED and is not represented as accepted.
 - [x] Define threat domains, control families, owners and evidence requirements.
-- [ ] Inventory concrete routes, resources, SQL/Core callsites, background workers and external trust boundaries.
-- [ ] Map existing controls to each threat and record concrete findings with file/line/test references.
+- [x] Add a bounded source inventory for 54 composition-root route decorators, nine Landing route decorators and concrete persistence/worker callsites in the four inspected files; full application/repository inventory remains open (see `PHASE_7_ROUTE_AND_PERSISTENCE_INVENTORY.md`).
+- [ ] Complete route-by-route dependency/actor/resource authorization matrix and repository-wide SQL/Core/direct-engine/background callsite map. Current source inventory is explicitly partial.
 - [ ] Assign workstream-owned remediations without duplicating or editing producer-owned code.
-- [x] Implement Chat 00-owned governance controls/documentation where appropriate: principal-token, secret-field, ORM tenant-boundary, local limiter and structured-model adapter regression coverage is committed on PR #77 (exact-head CI evidence pending).
+- [x] Implement Chat 00-owned governance controls/documentation where appropriate: principal-token, secret-field, ORM tenant-boundary, local limiter and structured-model adapter regression coverage is committed on PR #77 (exact-head CI `49499029268` SUCCESS).
 - [ ] Obtain exact-SHA security regression evidence from WS-07 on the integrated candidate.
 - [ ] Close Critical/High findings and publish residual risk register.
 
-**Current Phase 7 status: IN PROGRESS.** The security governance baseline and a first Chat 00-owned security regression slice are committed. Guest A0, WS-03 route/retrieval/prompt controls, raw SQL/Core inventory, distributed PostgreSQL concurrency, voice provenance, secret-canary scanning and independent integrated verification remain open. This is not a security certification or release approval.
+**Current Phase 7 status: IN PROGRESS / NOT ACCEPTED.** The governance baseline, Chat 00 regression suite and bounded route/persistence source inventory are committed. The latest governance-doc exact-head workflow `49499827885` was cancelled. Guest A0, complete route authorization matrix, repository-wide raw SQL/Core/direct-engine inventory, distributed PostgreSQL concurrency, WS-03 prompt/retrieval controls, voice provenance, secret-canary scanning and WS-07 independent integrated verification remain open. Phase 6 remains BLOCKED and is not represented as accepted. This is not a security certification or release approval.
