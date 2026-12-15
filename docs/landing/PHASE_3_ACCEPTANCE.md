@@ -2,7 +2,7 @@
 
 **Status:** IN PROGRESS — ADMINISTRATOR ACTION REQUIRED  
 **Branch:** `docs/landing-phase3-git-governance`  
-**Head:** `f9980154e566e86344dfd01422aa271419c08a90`  
+**Head:** `647a5e9caf1e71446f7b638c7444d1d346c0e127` (current PR head; supersedes earlier audit head)  
 **Depends on:** Phase 2 shared contract baseline v1.0.0  
 **Merge policy:** No landing PR merges until complete implementation and final integration acceptance.
 
@@ -15,10 +15,11 @@
 | Assign one primary owner per workstream/file family | `FILE_OWNERSHIP.md` | COMPLETE |
 | Register existing components and approved extension boundaries | `COMPONENT_REGISTRY.md` | COMPLETE |
 | Require workstream, base, dependency, contract and evidence metadata in PRs | `.github/PULL_REQUEST_TEMPLATE.md` | COMPLETE |
-| Exact-head Phase 3 CI | Push run `49467379510`, head `f9980154e566e86344dfd01422aa271419c08a90` | PASS |
-| Enforce and verify main branch rules/ruleset | Administrator-side GitHub Settings evidence | BLOCKED — current branch metadata previously reported `protected:false`; branch-protection API read returned 403 |
-| Establish verified reviewer identities / CODEOWNERS decision | Repository administrator/owner decision | BLOCKED — no distinct verified workstream reviewer identities supplied |
-| Chat 00 final governance review | This acceptance record | PENDING external controls |
+| Current PR and exact-head CI | PR #43; run `49475050818` on `647a5e9caf1e71446f7b638c7444d1d346c0e127` | PASS — frontend-build and backend-tests |
+| Cloudflare Workers check | Current PR head check | FAILURE — recorded separately; no deployment claimed |
+| Main branch protection/ruleset | Fresh branch metadata and ruleset read | BLOCKED — `main.protected=false`; no rulesets found; branch-protection API read returns 403 |
+| Reviewer/CODEOWNERS policy | Chat 00 decision below | POLICY DECIDED; actual reviewer accounts/enforcement require administrator setup |
+| Chat 00 final governance review | This record | PENDING administrator enforcement evidence |
 
 ## Required administrator-side settings
 
@@ -32,6 +33,18 @@ On `main`, enable and verify:
 
 If using rulesets rather than classic branch protection, verify the effective ruleset applies to `main`. Record rule names and administrator-provided evidence here. Documentation alone is not enforcement.
 
+## Chat 00 reviewer/CODEOWNERS decision
+
+**Decision:** Do not add a speculative `CODEOWNERS` file or invent GitHub usernames for the seven logical workstream chats. Repository evidence does not establish distinct GitHub identities for those workstream owners.
+
+Until the administrator supplies and verifies reviewer accounts:
+- Require an independent human reviewer for each landing PR.
+- The PR author must not approve their own PR.
+- Chat 00 architecture/acceptance review is not a substitute for a distinct GitHub review identity.
+- Add `CODEOWNERS` only after real account/team identities and path ownership are verified.
+
+This closes the policy-design question; it does not claim GitHub review enforcement or reviewer identities are configured.
+
 ## Acceptance checklist
 
 - [x] Repository state and current landing PR/branch topology audited.
@@ -39,9 +52,20 @@ If using rulesets rather than classic branch protection, verify the effective ru
 - [x] File ownership and protected shared surfaces assigned.
 - [x] Existing reusable components registered; duplication constraints recorded.
 - [x] PR template extended for ownership, contract conformance and exact-head evidence.
-- [x] Exact-head Phase 3 push CI passed.
-- [ ] Administrator enables and verifies required branch protection/ruleset settings.
-- [ ] Reviewer identity and CODEOWNERS enforcement decision recorded.
-- [ ] Chat 00 performs final Phase 3 governance review after external controls are evidenced.
+- [x] Current PR head frontend and backend CI passed.
+- [x] Reviewer/CODEOWNERS policy decision recorded without inventing identities.
+- [ ] Administrator enables and verifies required main branch protection/ruleset settings.
+- [ ] Administrator supplies/verifies distinct reviewer identities and configures independent review enforcement.
+- [ ] Chat 00 performs final Phase 3 acceptance after external controls are evidenced.
 
-**Phase 3 is not accepted yet.** All repository-controlled deliverables and exact-head CI are complete. The remaining gates require repository-administrator authority/evidence that the current GitHub integration does not expose. No merge to `main` has been performed or authorized.
+## Current verification evidence
+
+- Governance PR: https://github.com/DHRITII-AS11/companion-os/pull/43
+- PR #43 is open, ready for review, and unmerged.
+- Current PR head: `647a5e9caf1e71446f7b638c7444d1d346c0e127`.
+- Exact-head GitHub Actions run `49475050818`: frontend-build SUCCESS; backend-tests SUCCESS.
+- Cloudflare Workers check failed separately; it is not represented as a successful deployment.
+- Fresh repository metadata reports `main.protected=false`; rulesets collection is empty. Branch-protection API read is forbidden to the connected integration.
+- No merge to `main` has been performed or authorized.
+
+**Phase 3 is not accepted yet.** All repository-controlled deliverables and current exact-head code CI are complete. Administrator-side enforcement and evidence remain required.
