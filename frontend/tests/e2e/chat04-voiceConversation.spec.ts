@@ -1,0 +1,151 @@
+import { expect, test } from "@playwright/test";
+import { VoiceConversationController, type SpeechOutputCallbacks } from "../../src/chat04/voiceConversation";
+
+class FakeRecognition {
+  lang = "";
+  continuous = false;
+  interimResults = false;
+  maxAlternatives = 0;
+  onstart: (() => void) | null = null;
+  onspeechstart: (() => void) | null = null;
+  onspeechend: (() => void) | null = null;
+  onresult: ((event: any) => void) | null = null;
+  onerror: ((event: any) => void) | null = null;
+  onend: (() => void) | null = null;
+  stopped = false;
+  aborted = false;
+  start() { this.onstart?.(); }
+  stop() { this.stopped = true; this.onend?.(); }
+  abort() { this.aborted = true; this.onend?.(); }
+  speechStart() { this.onspeechstart?.(); }
+  speechEnd() { this.onspeechend?.(); }
+  result(text: string) {
+    this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: text } }] });
+  }
+}
+function recognitionTarget(fake: FakeRecognition): Window {
+  return { SpeechRecognition: function () { return fake; } } as unknown as Window;
+}
+const wait = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test.describe("Chat 04 real-time voice conversation controller", () => {
+  test("confirms final speech, sends accepted text and speaks the response", async () => {
+    const recognition = new FakeRecognition();
+    const states: string[] = [];
+    const submitted: string[] = [];
+    let outputCallbacks: SpeechOutputCallbacks | undefined;
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 1,
+      submitUserText: async (text) => { submitted.push(text); return "Here is the answer."; },
+      speak: (_text, _locale, callbacks) => {
+        outputCallbacks = callbacks;
+        return { stop() {} };
+      },
+      callbacks: { onStateChange: (state) => states.push(state) },
+    });
+
+    expect(controller.start()).toBe(true);
+    expect(recognition.continuous).toBe(true);
+    recognition.speechStart();
+    recognition.result("Explain vector databases");
+    recognition.speechEnd();
+    await wait();
+
+    expect(controller.currentState).toBe("awaiting_confirmation");
+    expect(controller.pendingText).toBe("Explain vector databases");
+    expect(await controller.confirmTranscript("Explain vector databases simply")).toBe(true);
+    expect(submitted).toEqual(["Explain vector databases simply"]);
+    expect(controller.currentState).toBe("understanding");
+    outputCallbacks?.onStart?.();
+    expect(controller.currentState).toBe("speaking");
+    outputCallbacks?.onEnd?.();
+    expect(controller.currentState).toBe("listening");
+    expect(states).toContain("awaiting_confirmation");
+    expect(states).toContain("speaking");
+    controller.stop();
+  });
+
+  test("barge-in stops output and cancels an in-flight response turn", async () => {
+    const recognition = new FakeRecognition();
+    let outputStopped = false;
+    let signal: AbortSignal | undefined;
+    let interrupted = 0;
+    let outputCallbacks: SpeechOutputCallbacks | undefined;
+    const controller = new VoiceConversationController({
+      locale: "hi-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 1,
+      submitUserText: async (_text, requestSignal) => {
+        signal = requestSignal;
+        return "A spoken answer.";
+      },
+      speak: (_text, _locale, callbacks) => {
+        outputCallbacks = callbacks;
+        return { stop() { outputStopped = true; } };
+      },
+      callbacks: { onInterrupted: () => { interrupted += 1; } },
+    });
+
+    controller.start();
+    recognition.speechStart();
+    recognition.result("पहला सवाल");
+    recognition.speechEnd();
+    await wait();
+    await controller.confirmTranscript();
+    outputCallbacks?.onStart?.();
+    expect(controller.currentState).toBe("speaking");
+
+    recognition.speechStart();
+    expect(outputStopped).toBe(true);
+    expect(signal?.aborted).toBe(true);
+    expect(interrupted).toBe(1);
+    expect(controller.currentState).toBe("transcribing");
+    controller.stop();
+  });
+
+  test("pause and disconnect stop capture/output and can resume safely", () => {
+    const recognition = new FakeRecognition();
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      submitUserText: async () => "",
+      speak: () => ({ stop() {} }),
+    });
+    controller.start();
+    controller.pause();
+    expect(recognition.aborted).toBe(true);
+    expect(controller.currentState).toBe("paused");
+    expect(controller.resume()).toBe(true);
+    expect(controller.currentState).toBe("listening");
+    controller.disconnect();
+    expect(controller.currentState).toBe("disconnected");
+    expect(controller.reconnect()).toBe(true);
+    expect(controller.currentState).toBe("listening");
+    controller.dispose();
+    expect(controller.currentState).toBe("completed");
+  });
+
+  test("does not submit a transcript until the caller confirms it", async () => {
+    const recognition = new FakeRecognition();
+    let submissions = 0;
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 1,
+      submitUserText: async () => { submissions += 1; return ""; },
+      speak: () => null,
+    });
+    controller.start();
+    recognition.speechStart();
+    recognition.result("Do not submit this automatically");
+    recognition.speechEnd();
+    await wait();
+    expect(submissions).toBe(0);
+    controller.cancelPendingTranscript();
+    expect(controller.pendingText).toBe("");
+    expect(submissions).toBe(0);
+    controller.stop();
+  });
+});
