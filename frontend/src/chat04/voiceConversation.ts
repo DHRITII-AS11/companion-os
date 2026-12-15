@@ -227,7 +227,7 @@ export class VoiceConversationController {
           if (this.running && !this.disposed) this.scheduleRecognitionRestart();
         },
       },
-      this.options.recognitionTarget,
+      this.options.recognitionTarget ?? window,
       { continuous: true },
     );
     if (!session) {
