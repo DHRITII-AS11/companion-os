@@ -97,31 +97,58 @@ def build_rig():
     for name, (head, tail, parent) in bones.items():
         bone = arm_data.edit_bones.new(name); bone.head = head; bone.tail = tail
         if parent: bone.parent = arm_data.edit_bones[parent]; bone.use_connect = False
+
+    # Animator-facing IK controls are non-deforming bones and never enter skin weights.
+    for side, sign in (("L", -1), ("R", 1)):
+        controls = (
+            (f"CTRL_Hand_IK.{side}", (sign*.66, 0, .59), (sign*.66, -.12, .59)),
+            (f"CTRL_Foot_IK.{side}", (sign*.21, -.25, .08), (sign*.21, -.37, .08)),
+        )
+        for name, head, tail in controls:
+            control = arm_data.edit_bones.new(name)
+            control.head = head; control.tail = tail
+            control.use_deform = False
+
     bpy.ops.object.mode_set(mode="OBJECT")
     rig.show_in_front = True
     rig.data.display_type = "OCTAHEDRAL"
+    for side in ("L", "R"):
+        for driven_bone, control_bone in (
+            (f"hand.{side}", f"CTRL_Hand_IK.{side}"),
+            (f"foot.{side}", f"CTRL_Foot_IK.{side}"),
+        ):
+            constraint = rig.pose.bones[driven_bone].constraints.new("IK")
+            constraint.name = f"IK · {driven_bone}"
+            constraint.target = rig
+            constraint.subtarget = control_bone
+            constraint.chain_count = 3
+            constraint.iterations = 32
+            constraint.use_stretch = False
     return rig, bones
 
 
 def nearest_segment_weights(mesh_obj, rig, bone_segments):
-    groups = {name: mesh_obj.vertex_groups.new(name=name) for name in bone_segments}
-    segments = {name: (Vector(head), Vector(tail)) for name, (head, tail, _parent) in bone_segments.items()}
+    from rigging_weights import smooth_segment_weights
+
+    # Only deform bones participate; animator controls remain weight-free.
+    deform_segments = {
+        name: (head, tail)
+        for name, (head, tail, _parent) in bone_segments.items()
+    }
+    groups = {
+        name: mesh_obj.vertex_groups.new(name=name)
+        for name in deform_segments
+    }
     for vertex in mesh_obj.data.vertices:
-        point = vertex.co
-        distances = []
-        for name, (a, b) in segments.items():
-            line = b - a
-            t = max(0.0, min(1.0, (point - a).dot(line) / max(line.length_squared, 1e-8)))
-            closest = a + t * line
-            distances.append(((point - closest).length, name))
-        distances.sort(key=lambda item: item[0])
-        first = distances[0]
-        groups[first[1]].add([vertex.index], 1.0, "REPLACE")
-        if len(distances) > 1 and distances[1][0] - first[0] < 0.12:
-            second = distances[1]
-            groups[first[1]].add([vertex.index], 0.78, "REPLACE")
-            groups[second[1]].add([vertex.index], 0.22, "REPLACE")
-    modifier = mesh_obj.modifiers.new("Companion Armature", "ARMATURE")
+        influences = smooth_segment_weights(
+            tuple(vertex.co),
+            deform_segments,
+            max_influences=4,
+            falloff=0.18,
+        )
+        for name, weight in influences:
+            groups[name].add([vertex.index], weight, "REPLACE")
+    modifier = mesh_obj.modifiers.new("Companion Armature · smooth weights", "ARMATURE")
     modifier.object = rig
     mesh_obj.parent = rig
 
@@ -290,6 +317,42 @@ def make_body(rig, bone_segments, profile=None):
     return body, mouth
 
 
+def validate_rig(rig, body, bone_segments):
+    """Fail the asset build if the deform skeleton, IK controls or skin weights regress."""
+    required_bones = {
+        "root", "spine", "neck", "head",
+        "upper_arm.L", "lower_arm.L", "hand.L",
+        "upper_arm.R", "lower_arm.R", "hand.R",
+        "thigh.L", "shin.L", "foot.L",
+        "thigh.R", "shin.R", "foot.R",
+    }
+    missing = sorted(required_bones - set(rig.data.bones.keys()))
+    if missing:
+        raise RuntimeError("Rig is missing required deform bones: " + ", ".join(missing))
+
+    for side in ("L", "R"):
+        for control_name in (f"CTRL_Hand_IK.{side}", f"CTRL_Foot_IK.{side}"):
+            control = rig.data.bones.get(control_name)
+            if control is None or control.use_deform:
+                raise RuntimeError(f"IK control {control_name} must exist and be non-deforming")
+        for driven_name in (f"hand.{side}", f"foot.{side}"):
+            constraints = [item for item in rig.pose.bones[driven_name].constraints if item.type == "IK"]
+            if not constraints or constraints[0].target != rig:
+                raise RuntimeError(f"{driven_name} is missing its armature IK constraint")
+
+    group_names = {group.name for group in body.vertex_groups}
+    if set(bone_segments) - group_names:
+        raise RuntimeError("Skinned body is missing deform vertex groups")
+    for vertex in body.data.vertices:
+        weights = [item.weight for item in vertex.groups if item.weight > 0.0]
+        if not weights:
+            raise RuntimeError(f"Vertex {vertex.index} has no skin weights")
+        if len(weights) > 4:
+            raise RuntimeError(f"Vertex {vertex.index} exceeds four skin influences")
+        if abs(sum(weights) - 1.0) > 1e-4:
+            raise RuntimeError(f"Vertex {vertex.index} weights are not normalized")
+
+
 def animate_idle(rig, mouth):
     bpy.context.scene.frame_start = 1; bpy.context.scene.frame_end = 40
     rig.animation_data_create()
@@ -342,6 +405,7 @@ def main():
             profile = json.load(source)
     rig, bones = build_rig()
     body, mouth = make_body(rig, bones, profile)
+    validate_rig(rig, body, bones)
     animate_idle(rig, mouth)
     setup_scene()
     # Reusable gesture actions; downstream timeline adapters can select these named clips.
