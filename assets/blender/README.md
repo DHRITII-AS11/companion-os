@@ -110,3 +110,20 @@ The pure timeline contract is covered by Node unit tests and runs in CI before b
 acceptance. Forced-alignment, estimated-phoneme, estimated-grapheme and browser-boundary
 provenance continue to be supplied by the voice workstream; this renderer only consumes
 those cues and does not generate audio or claim forced alignment where it is absent.
+
+
+## Phase 7 — holographic rendering
+
+The existing Three.js renderer applies a lightweight holographic shader treatment to
+the procedural avatar and imported glTF standard materials. It adds cyan spectral tint,
+view-edge rim illumination and animated scanline modulation while preserving base
+material maps, skinning, morph targets and animation clips. A matching viewport overlay
+adds projection scanlines and a subtle sweep without introducing another renderer or
+post-processing pipeline.
+
+Projection intensity follows authoritative companion state: idle remains subtle,
+listening, planning, working and speaking increase emphasis, while degraded and error
+states reduce it. Shader uniforms update in the existing render loop, and shader/CSS
+motion respect reduced-motion preferences. WebGL unavailability retains the existing
+accessible fallback. Browser acceptance verifies material instrumentation and
+state-driven intensity; visual calibration remains part of final approval.
