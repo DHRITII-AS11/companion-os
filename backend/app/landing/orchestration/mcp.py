@@ -246,7 +246,7 @@ class MCPConnectionManager:
         self._connections: dict[tuple[str, str], _Connection] = {}
         self._lock = RLock()
 
-    def connect(self, *, server_id: str, actor_id: str, actor_kind: str = "principal") -> dict[str, Any]:
+    def connect(self, *, server_id: str, actor_id: str, actor_kind: str) -> dict[str, Any]:
         if actor_kind != "principal" or not isinstance(actor_id, str) or not actor_id:
             raise PermissionError("MCP is unavailable to guest or untrusted actors")
         config = self._servers.get(server_id)
