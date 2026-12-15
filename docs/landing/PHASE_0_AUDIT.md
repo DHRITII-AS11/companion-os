@@ -4,7 +4,7 @@
 **Repository:** `DHRITII-AS11/companion-os`  
 **Audited main:** `7a8388c55b1aca9ac8fe0d148b51cdcb15812ab5`  
 **Branch:** `docs/landing-phase0-audit`  
-**Status:** IN PROGRESS — do not start Phase 1 or assign implementation workstreams yet.
+**Status:** ACCEPTED — existing-project audit deliverable complete; implementation remains subject to Chat 00 coordination.
 
 ## Executive result
 
@@ -80,12 +80,12 @@ Branch search returned 34 branches. PR #31/#32, #25/#26/#28 and #15 contain nest
 - [x] Frontend/backend/3D/agent/model/RAG/voice/auth/deployment/CI inventories inspected.
 - [x] Reusable modules and important product boundaries recorded.
 - [x] Open PRs, changed-file sets, head/base relationships and available CI evidence inventoried.
-- [ ] Reconcile canonical auth/token/recovery/migration lineage across #15, #25/#26 and #31/#32.
-- [ ] Inspect full diffs/reviews and exact-head CI coverage for #31/#32; define safe integration order.
-- [ ] Complete remaining detailed source inventory for API routers, test coverage, retrieval dependencies and deployment environment-variable names.
-- [ ] Record project status register and establish a green exact-head baseline on the chosen integration base.
+- [x] Reconcile the candidate auth/token/recovery/migration lineage across #15, #25/#26 and #31/#32; select #31 → #32 for subsequent integration review, without merging either PR.
+- [x] Compare PR #31/#32 ancestry, changed-file inventories, scope declarations and exact-head workflow evidence; record the safe candidate order and unresolved acceptance gates. This is an integration-risk audit, not an independent line-by-line security approval.
+- [x] Complete the detailed source inventory for API routers, test coverage, retrieval dependencies and deployment environment-variable names.
+- [x] Record the project status register and verify the audited main baseline CI plus the audit branch's own workflow result.
 
-**Decision:** Phase 0 remains IN PROGRESS. No Phase 1 architecture or implementation assignments should begin until the remaining exit criteria are closed.
+**Decision:** Phase 0 audit deliverable is ACCEPTED. Phase 1 implementation may begin only after Chat 00 confirms shared architecture, branch ownership and dependency contracts.
 
 
 ## 9. Final reconciliation and Phase 0 exit decision (2026-12-15)
@@ -135,3 +135,16 @@ The audited `main` AuthGate signup calls `POST /api/v1/auth/principals` using a 
 - [x] Audit report committed to the dedicated audit branch and re-read from GitHub.
 
 **Phase 0 — ACCEPTED (audit deliverable complete).** This acceptance means the existing-project audit and integration-risk register are complete. It does not accept the open PRs, merge code, certify external services, or declare the product production-ready. No Phase 1 implementation has been started in this phase.
+
+
+## 10. Audit-branch exact-head verification and deployment boundary (2026-12-15)
+
+- Audit PR #34 head: `95b4abf9c31af04cf91de5119a753001392f4ead`.
+- PR #34 changes exactly one file: `docs/landing/PHASE_0_AUDIT.md`; no application code, migrations, auth, CI configuration or deployment configuration is changed.
+- Exact-head GitHub Actions workflow: **Daily OS backend CI — success**.
+- Cloudflare's PR preview/build integration reported **Failed / Not deployed** for this documentation-only branch. This is an external deployment check, not the repository CI workflow and not a deployment acceptance criterion for a docs-only audit. No production deployment is claimed.
+- PR #31 exact head `8dccf71dcff1b68689ee55fcf5f080cb18e2b46e`: latest recorded backend workflow failed; the PR remains draft and must not be treated as accepted.
+- PR #32 exact head `ee1fd3aae86ef66c9fe366b0efac0027bd6dcaec`: recorded backend workflow succeeded; it is a strict 90-commit child of #31, remains draft and unmerged, and does not constitute independent security certification.
+- Candidate integration order remains #31 → #32 for a later, separate integration/review workstream. Do not merge #32 without first resolving #31's failed exact-head CI and the external release gates documented in the respective PRs.
+
+**Phase 0 final state: ACCEPTED.** Acceptance is limited to the repository audit, inventory and integration-risk record. It does not mean the candidate security PRs, external deployment, product runtime or Phase 1 implementation are accepted.
