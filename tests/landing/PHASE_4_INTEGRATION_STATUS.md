@@ -31,7 +31,10 @@ Added and expanded `tests/landing/integration/test_ws00_composition.py`:
 - Creates a real principal token and exercises the mounted session/conversation endpoints.
 - Confirms a second principal cannot read the first principal's conversation (404 non-disclosure).
 - Confirms authenticated callers cannot request `execute_allowed` (409 fail-closed).
-- Exercises real informational task admission, same-key/same-body idempotent replay, owner task retrieval, cross-principal task 404, and authenticated SSE event replay with strictly increasing sequence IDs.
+- Confirms the composed capability endpoint exposes an empty catalogue while trusted registry wiring is absent.
+- Confirms approval attempts fail closed (409) while no approval issuer is configured.
+- Exercises real informational task admission, same-key/same-body idempotent replay, owner task retrieval, cross-principal task 404, task cancellation, and authenticated SSE replay with accepted/cancelled events and strictly increasing sequence IDs.
+- Stubs only the background model worker in this composition test to avoid provider/network dependencies; auth, route handlers, persistence, policy denials and SSE remain real. Worker lifecycle is separately exercised by the Phase 3 producer-boundary suite.
 - Cleans up the test-owned principal identities and Landing resources.
 
 Added `tests/landing/run_phase4_composition.sh` as a repeatable focused runner.
@@ -46,7 +49,7 @@ Added `tests/landing/run_phase4_composition.sh` as a repeatable focused runner.
 
 ## Verification
 
-- The Wave A test and runner are authored.
+- The Wave A test and runner are authored. The test stubs only the background model worker for deterministic HTTP composition coverage; security dependencies, API handlers, database persistence and event stream remain real.
 - **Not executed in a full checkout.** No passing test count or CI result is claimed.
 - The exact Chat 00 base commit has not supplied a passing WS-07 Phase 4 run; the new PR must be validated on its exact head.
 - Existing backend CI discovery for root `tests/landing/**` remains a known gap; the focused runner is provided pending Chat 00 shared CI integration.
@@ -120,3 +123,10 @@ The composed application test additionally asserts that:
 - an approval attempt against a real admitted task returns 409 while no approval issuer is configured.
 
 This covers the current fail-closed behavior at the real HTTP boundary; it does **not** count as implementation of a live capability registry or approval service.
+
+
+## Deterministic composition test refinement — 2026-12-15
+
+The Wave A test now replaces only the background model worker with a no-op, then explicitly cancels the admitted task before reading its SSE stream. This avoids external model/provider calls and prevents a non-terminal stream from waiting for its 55-second timeout. The test still traverses the real central FastAPI application, principal-token dependency, WS-03 route handlers, database persistence, policy denial paths, task cancellation, and SSE generator. No auth or authorization enforcement is mocked.
+
+The capability empty-catalogue and approval-issuer fail-closed assertions are included in the same real-composition test. These are conformance assertions for current safe behavior, not a claim that a live registry or approval issuer has been implemented.
