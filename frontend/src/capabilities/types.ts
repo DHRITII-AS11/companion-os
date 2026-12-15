@@ -4,7 +4,6 @@
  * These types describe a read-only card projection, not the canonical
  * capability registry or an executable capability definition.
  */
-
 export type CapabilityVisibility = "public" | "authenticated" | "internal";
 export type CapabilityAvailability = "available" | "limited" | "unavailable";
 export type CapabilityAccessRequirement =
@@ -13,6 +12,7 @@ export type CapabilityAccessRequirement =
   | "role"
   | "consent"
   | "unknown";
+export type CapabilityRiskTier = "A0" | "A1" | "A2" | "A3" | "A4";
 
 export type CapabilityMaturity = {
   implemented: boolean | "unknown";
@@ -30,6 +30,7 @@ export type CapabilityStatus = {
 
 export type CapabilityCardModel = {
   id: string;
+  version: string;
   title: string;
   summary: string;
   category: string;
@@ -37,6 +38,7 @@ export type CapabilityCardModel = {
   visibility: CapabilityVisibility;
   accessRequirement: CapabilityAccessRequirement;
   availability: CapabilityAvailability;
+  riskTier: CapabilityRiskTier | "unknown";
   maturity: CapabilityMaturity;
   destination: string | null;
   previewAvailable: boolean;
