@@ -73,3 +73,47 @@ def test_valid_output_returns_typed_result(monkeypatch):
     assert result.content == {"text": "hello", "citations": [], "limitations": []}
     assert result.provider_configured is True
     assert result.latency_ms >= 0
+
+
+@pytest.mark.parametrize(
+    ("purpose", "content"),
+    [
+        ("intent_classification", {"intent": "research", "confidence": 0.9, "entities": ["Companion OS"]}),
+        ("plan_proposal", {"summary": "Read-only research", "steps": [{
+            "capability_id": "resource.search", "capability_version": "1.2.3",
+            "label": "Search resources", "risk_tier": "A0", "public_arguments": {"query": "OS"},
+        }]}),
+        ("capability_argument_draft", {"arguments": {"query": "bounded"}}),
+    ],
+)
+def test_all_non_synthesis_purposes_accept_only_typed_output(monkeypatch, purpose, content):
+    monkeypatch.setattr(adapters, "model_is_configured", lambda: True)
+    monkeypatch.setattr(adapters, "complete_json", lambda *a, **k: content)
+    token_budget = adapters.ExistingLLMAdapter._PURPOSE_BUDGETS[purpose][0]
+    result = adapters.ExistingLLMAdapter().complete(
+        purpose=purpose, system_prompt="safe", payload={},
+        max_output_tokens=token_budget, deadline_ms=1000,
+    )
+    assert result.content == content
+
+
+@pytest.mark.parametrize(
+    ("purpose", "content"),
+    [
+        ("intent_classification", {"intent": "research", "confidence": 2, "entities": []}),
+        ("plan_proposal", {"summary": "Bad semver", "steps": [{
+            "capability_id": "resource.search", "capability_version": "v1",
+            "label": "Search", "risk_tier": "A0",
+        }]}),
+        ("capability_argument_draft", {"arguments": {"blob": "x" * 9000}}),
+    ],
+)
+def test_all_non_synthesis_purposes_reject_invalid_output(monkeypatch, purpose, content):
+    monkeypatch.setattr(adapters, "model_is_configured", lambda: True)
+    monkeypatch.setattr(adapters, "complete_json", lambda *a, **k: content)
+    with pytest.raises(ModelProviderError, match="invalid schema|exceeds"):
+        adapters.ExistingLLMAdapter().complete(
+            purpose=purpose, system_prompt="safe", payload={},
+            max_output_tokens=adapters.ExistingLLMAdapter._PURPOSE_BUDGETS[purpose][0],
+            deadline_ms=1000,
+        )
