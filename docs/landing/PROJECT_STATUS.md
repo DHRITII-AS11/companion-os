@@ -2,58 +2,52 @@
 
 **Master control:** Chat 00  
 **Shared contract baseline:** v1.0.0  
-**Integration policy:** Keep phase and workstream PRs unmerged until their required review, integration and release acceptance gates pass.
+**Execution policy:** Implement phases sequentially. Do not make owner approvals, independent review sign-offs or merge authorization prerequisites for implementation planning/execution; defer those to the final approval pass. Keep all phase/workstream PRs unmerged until final integration and release authorization.
 
-## Phase status
+## Master phase status
 
 | Phase | Scope | Status | Branch / PR | Notes |
 |---|---|---|---|---|
 | 0 | Existing project audit | ACCEPTED | `docs/landing-phase0-audit` / #34 | Audit only; no runtime changes. |
 | 1 | Master technical architecture | ACCEPTED | `docs/landing-phase1-architecture` / #36 | Logical architecture and reuse boundaries accepted. |
-| 2 | Shared technical contracts | ACCEPTED | `docs/landing-phase2-contracts` / #39 | v1.0.0 baseline frozen; downstream workstreams must conform. |
-| 3 | Repository/Git governance | ACCEPTED | `docs/landing-phase3-git-governance` / #43 | Active main ruleset, independent-review enforcement, required CI and governance artifacts verified. |
-| 4 | Workstream assignment and execution plans | NOT STARTED | — | Begins after Phase 3 acceptance. |
-| 5 | Dependency/critical-path management | NOT STARTED | — | Follows Phase 4 acceptance. |
-| 6 | Integration governance | NOT STARTED | — | Follows Phase 5 acceptance. |
-| 7 | Security and AI governance | NOT STARTED | — | Follows Phase 6 acceptance. |
-| 8 | QA and acceptance | NOT STARTED | — | Follows Phase 7 acceptance. |
-| 9 | Release/deployment governance | NOT STARTED | — | Follows Phase 8 acceptance. |
-| 10 | Documentation/project memory | NOT STARTED | — | Follows Phase 9 acceptance. |
+| 2 | Shared technical contracts | ACCEPTED | `docs/landing-phase2-contracts` / #39 | v1.0.0 baseline frozen; downstream workstreams conform. |
+| 3 | Repository/Git governance | ACCEPTED | `docs/landing-phase3-git-governance` / #43 | Main ruleset and independent-review controls documented; no merge authorization implied. |
+| 4 | Workstream assignment and execution plans | ACCEPTED | `docs/landing-phase4-workstream-plans` / #46 | Seven charters, ownership boundaries, current PR/branch mapping and Chat 00 integration decisions recorded. Owner approvals/reviews deferred to final approval pass. |
+| 5 | Dependency/critical-path management | IN PROGRESS | `docs/landing-phase4-workstream-plans` (Phase 5 planning increment) | Build dependency graph from actual PR ancestry, changed-file overlap and runtime prerequisites; sequence implementation slices without merging. |
+| 6 | Integration governance | NOT STARTED | — | Begins after Phase 5 dependency plan is complete. |
+| 7 | Security and AI governance | NOT STARTED | — | Begins after Phase 6 integration boundaries are defined. |
+| 8 | QA and acceptance | NOT STARTED | — | Begins after Phase 7 security requirements and implementation slices are testable. |
+| 9 | Release/deployment governance | NOT STARTED | — | Begins after Phase 8 evidence and acceptance matrix. |
+| 10 | Documentation/project memory | NOT STARTED | — | Final consolidation after release governance. |
 
 ## Workstream register
 
-| ID | Owner chat | Scope | Status | Conformance requirement |
+| ID | Owner chat | Scope | Repository activity | Implementation status |
 |---|---|---|---|---|
-| WS-01 | Chat 01 | 3D Companion | IN PROGRESS | Phase 2 v1.0.0 + WS-01 ownership map |
-| WS-02 | Chat 02 | Landing UI | IN PROGRESS | Phase 2 v1.0.0 + WS-02 ownership map |
-| WS-03 | Chat 03 | AI Intelligence | IN PROGRESS | Phase 2 v1.0.0 + WS-03 ownership map |
-| WS-04 | Chat 04 | Voice | IN PROGRESS | Phase 2 v1.0.0 + WS-04 ownership map |
-| WS-05 | Chat 05 | Dynamic Capability Cards | NOT STARTED | Phase 2 v1.0.0 + WS-05 ownership map |
-| WS-06 | Chat 06 | Guest/Auth | NOT STARTED | Phase 2 v1.0.0 + WS-06 ownership map |
-| WS-07 | Chat 07 | Integration/QA | NOT STARTED | Phase 2 v1.0.0 + WS-07 ownership map |
+| WS-01 | Chat 01 | 3D Companion | PRs #37, #49 | IN PROGRESS — Phase 1 architecture and Phase 2 character-model slices; integration/acceptance pending. |
+| WS-02 | Chat 02 | Landing UI | PRs #38, #40, #42, #48 | IN PROGRESS — design system, route/shell and hero slices; integration/acceptance pending. |
+| WS-03 | Chat 03 | AI Intelligence | PRs #41, #44 | IN PROGRESS — gateway/orchestration slice; actor integration, durability and capability execution remain gated. |
+| WS-04 | Chat 04 | Voice | PR #47 | IN PROGRESS — isolated recognition runtime adapter; current-head CI, UI wiring and device acceptance pending. |
+| WS-05 | Chat 05 | Dynamic Capability Cards | No dedicated implementation PR identified | NOT STARTED — implementation slice to be sequenced in Phase 5. |
+| WS-06 | Chat 06 | Guest/Auth | PRs #50, #52 | IN PROGRESS — audit and identity architecture; guest runtime implementation not yet evidenced. |
+| WS-07 | Chat 07 | Integration/QA | PR #51 | IN PROGRESS — QA architecture and schema fixture mapping; runtime conformance suite pending. |
 
-Workstream statuses describe visible repository/branch activity, not runtime acceptance. Each workstream must maintain its own detailed acceptance evidence.
+Workstream activity is not implementation acceptance. CI success is not security certification, device acceptance, deployment success or merge authorization.
 
-## Active governance links
+## Active governance and implementation links
 
-- Phase 0 audit: PR #34
-- Phase 1 architecture: PR #36
-- Phase 2 shared contracts: PR #39
-- Phase 3 repository/Git governance: PR #43
-- Landing design system: PR #38
-- Public landing application architecture: PR #40
-- WS-01 asset audit: PR #35
-- WS-01 technology architecture: PR #37
-- WS-03 intelligence audit: PR #41
-- Chat 04 Phase 0 formal acceptance: issue #45
+- Phase 0 audit: #34
+- Phase 1 architecture: #36
+- Phase 2 shared contracts: #39
+- Phase 3 repository/Git governance: #43
+- Phase 4 workstream charters/register: #46
+- WS-01: #37, #49
+- WS-02: #38, #40, #42, #48
+- WS-03: #41, #44
+- WS-04: #47
+- WS-06: #50, #52
+- WS-07: #51
 
-## Phase 3 verification — 2026-12-15
+## Approval sequencing
 
-- Ruleset `Companion OS`, ID `29555913`, is active and targets `refs/heads/main`.
-- Ruleset readback confirms one required approval, stale-review dismissal, latest-push approval, review-thread resolution, strict required checks (`frontend-build`, `backend-tests`), deletion restriction, non-fast-forward restriction and an empty bypass list.
-- PR #43 head `2e570b79a80693d92459403f053febd0606d5e90` has successful exact-head frontend and backend CI in run `49476249912`.
-- No speculative CODEOWNERS identities were added; repository-level independent-review enforcement is active.
-- PR #43 remains open and unmerged pending its own independent review and merge requirements.
-- Phase 3 acceptance does not authorize merging landing implementation PRs to `main`.
-
-**Phase 3 is ACCEPTED.**
+Approvals, independent reviews, owner sign-offs and merge authorization are intentionally deferred until implementation phases, integration, security, QA and release evidence are complete. This deferral does not waive technical safeguards: protected-file ownership, server-side authorization, frozen contract conformance and fail-closed behavior remain mandatory during implementation.
