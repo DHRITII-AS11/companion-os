@@ -61,7 +61,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   }
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
     version: 1, event_id: "ws01-state-acceptance-1", occurred_at: new Date().toISOString(),
-    source: "intelligence", state: "planning", emotion: "thinking", gesture: "think"
+    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 1, status_version: 1, state: "planning", emotion: "thinking", gesture: "think"
   } })));
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await expect(viewer).toHaveAttribute("data-last-animation", "think");
@@ -77,7 +77,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     correlation_id: "ws01-speech-correlation", reason: "acceptance-test"
   } })));
   await expect(viewer).toHaveAttribute("data-last-interrupt-event-id", "ws01-interrupt-acceptance-1");
-  await expect(viewer).toHaveAttribute("data-companion-state", "idle");
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   // Invalid versions and duplicate event IDs are ignored at the renderer boundary.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
     version: 2, event_id: "ws01-invalid-version", occurred_at: new Date().toISOString(),
@@ -85,10 +85,10 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   } })));
   await expect(viewer).toHaveAttribute("data-companion-state", "idle");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
-    version: 1, event_id: "ws01-state-acceptance-1", occurred_at: new Date().toISOString(),
-    source: "intelligence", state: "error"
+    version: 1, event_id: "ws01-state-stale-acceptance", occurred_at: new Date().toISOString(),
+    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 1, status_version: 1, state: "error"
   } })));
-  await expect(viewer).toHaveAttribute("data-companion-state", "idle");
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(viewer).toHaveAttribute("data-reduced-motion", "true");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion-speak", { detail: { text: "Hello", gesture: "wave" } })));
