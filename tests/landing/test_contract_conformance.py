@@ -257,9 +257,11 @@ def test_unknown_top_level_property_is_rejected(name, schemas):
 def test_identity_contract_enforces_principal_guest_separation(schemas):
     schema = schemas["identity.schema.json"]
     principal = _example(schema)
+    principal["access_tier"] = "authenticated"
     assert principal["kind"] == "principal"
     assert "principal_id" in principal
     assert "guest_session_id" not in principal
+    assert _matches(principal, schema)
     guest = {"kind": "guest", "access_tier": "guest", "guest_session_id": "12345678-1234-4234-8234-123456789abc"}
     assert _matches(guest, schema)
     forged_guest = {**guest, "principal_id": "principal-1"}
@@ -303,7 +305,7 @@ def test_api_contract_requires_idempotency_and_safe_timeout_reconciliation():
     api = API_CONTRACT.read_text(encoding="utf-8")
     assert "Idempotency-Key" in api
     assert "same key + different body returns 409" in api
-    assert "reconcile before retry" in api.lower()
+    assert "snapshot/reconciliation before resubmission" in api.lower()
     assert "never accept the master provisioning credential" in api.lower()
 
 
