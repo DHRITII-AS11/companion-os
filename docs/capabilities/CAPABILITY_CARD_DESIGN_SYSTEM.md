@@ -1,7 +1,7 @@
 # Chat 05 — Capability Card Design System
 
 **Phase:** 4 — Card design system  
-**Status:** Component and stylesheet implementation added; exact-head CI verification pending.  
+**Status:** Component and stylesheet implemented; browser-rendered component coverage added in Phase 14. Final shell visual review remains deferred to cross-workstream integration.  
 **Workstream:** WS-05 / Chat 05  
 **Design dependency:** WS-02 / Chat 02 design-system foundation (PR #38, implementation commit `26a40226e9f77d83af520871d406b8fc769069b0`).
 
@@ -101,9 +101,14 @@ Exact-head CI is required to validate the TypeScript production build, the new r
 - [x] Token-consuming, namespaced stylesheet implemented.
 - [x] Availability, access, risk, confirmation, maturity and status presentation rules defined.
 - [x] No fabricated state, execution, preview, route or authorization behavior.
-- [x] Automated rendering tests added.
+- [x] Browser-rendered component tests added in Phase 14 using the test-only Vite harness.
 - [x] Ownership and composition-root integration seam documented.
 - [ ] Exact-head CI success.
 - [ ] Rendered visual review in Sakura Night/Day and responsive breakpoints (dependent on shared landing shell integration).
 
 **Phase 4 code implementation is complete. Phase verification remains pending exact-head CI and rendered visual review during integration.**
+
+
+## Phase 14 rendering-test restoration
+
+The original server-rendered component tests were removed after a Playwright SSR element-serialization incompatibility. Phase 14 restores coverage using a real Chromium page and a test-only Vite harness. The browser suite verifies semantic rendering, action gating, details keyboard behavior, focus restoration and narrow-viewport overflow. This does not replace the pending Sakura Night/Day landing-shell visual review.
