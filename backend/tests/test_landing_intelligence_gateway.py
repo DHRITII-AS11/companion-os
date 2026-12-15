@@ -170,6 +170,8 @@ def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
         assert events.status_code == 200
         assert "task.accepted" in events.text
         assert "task.completed" in events.text
+        assert "\ndata: " in events.text
+        assert "\\ndata: " not in events.text
 
         conversation = client.get(f"/api/v1/landing/conversations/{conversation_id}")
         assert conversation.status_code == 200
