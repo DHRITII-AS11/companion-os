@@ -3,16 +3,6 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
-def test_landing_router_requires_authentication_in_production(monkeypatch):
-    from app.config import settings
-    monkeypatch.setattr(settings, "environment", "production")
-    monkeypatch.setattr(settings, "api_token", "M" * 40)
-    monkeypatch.setattr(settings, "principal_token_secret", "S" * 48)
-    with TestClient(app) as client:
-        response = client.post("/api/v1/landing/conversations", json={"title": "Private"})
-        assert response.status_code == 401
-
-
 def test_landing_router_is_not_registered_until_central_composition_approval():
     # Chat 00 owns the FastAPI composition root; router inclusion is an integration gate.
     with TestClient(app) as client:
@@ -20,8 +10,27 @@ def test_landing_router_is_not_registered_until_central_composition_approval():
         assert response.status_code == 404
 
 
+def test_landing_route_definitions_require_the_existing_principal_guard():
+    from app.landing.orchestration.router import router
+    from app.security import require_local_access
+    assert any(route.path == "/api/v1/landing/conversations/{conversation_id}/tasks"
+               for route in router.routes)
+    task_route = next(route for route in router.routes
+                      if route.path == "/api/v1/landing/conversations/{conversation_id}/tasks")
+    dependencies = [dependency.call for dependency in task_route.dependencies]
+    assert require_local_access in dependencies
+
+
+def test_principal_resolution_fails_closed_for_missing_actor():
+    import pytest
+    from fastapi import HTTPException
+    from app.landing.orchestration.router import _principal
+    with pytest.raises(HTTPException) as error:
+        _principal({})
+    assert error.value.status_code == 401
+
+
 def test_landing_context_retrieval_filters_owner_before_ranking():
-    from datetime import datetime, timezone
     from app.db import SessionLocal
     from app.models import Resource, UserIdentity
     from app.landing.intelligence.context import retrieve_knowledge_context
