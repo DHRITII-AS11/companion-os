@@ -56,6 +56,8 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_fv");
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_mbp");
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_rest");
+  await expect(viewer).toHaveAttribute("data-active-viseme", "rest");
+  await expect(viewer).toHaveAttribute("data-viseme-cue-count", "0");
   for (const expression of ["smile", "happy", "sad", "angry", "surprised", "thinking", "blink"]) {
     await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain(expression);
   }
@@ -117,7 +119,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
     version: 1, event_id: "ws01-state-gap-acceptance", occurred_at: new Date().toISOString(),
-    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 3, status_version: 2, state: "working"
+    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 9, status_version: 8, state: "working"
   } })));
   await expect(viewer).toHaveAttribute("data-state-projection", "stale-gap");
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
