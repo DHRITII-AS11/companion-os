@@ -62,3 +62,18 @@ and per-vertex normalization checks before saving or exporting the asset.
 The solver has standalone unit coverage in `test_rigging_weights.py`; the existing
 CI test discovery runs these tests before Blender scene generation. IK control
 bones are explicitly non-deforming and therefore do not pollute the skin weights.
+
+
+## Phase 4 — facial expression system
+
+The face now exports expression morph targets on the eye whites and eyebrow meshes,
+alongside the existing mouth expression and viseme targets. The expression set includes
+happy, sad, angry, surprised, thinking and smile; blink remains independently available
+on each eye. Brow offsets are authored in local mesh space so the expressions remain
+correctly oriented on both left and right sides.
+
+The Blender generator validates the expression target contract before export. The
+standalone GLB validator also checks that every required expression target survives
+glTF export, preventing a visually incomplete face from passing CI. The existing
+Companion3D expression dispatcher consumes these morph names without adding a second
+facial animation runtime or changing the voice/lip-sync ownership boundary.
