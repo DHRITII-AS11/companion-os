@@ -15,7 +15,7 @@ The supplied HAT 04 roadmap numbers Phases 6–14 differently from the earlier C
 | 7 | Landing-page voice interface integration | Chat 04 controller is reusable; Chat 02 UI integration remains blocked |
 | 8 | Guest/authenticated voice sessions | Existing central authenticated transport is reused; Chat 06 server-side guest policy integration remains blocked |
 | 9 | Personalisation and accessibility | Requirements documented; UI-owned controls and end-to-end accessibility validation remain with Chat 02 |
-| 10 | Audio performance and reliability | Bounded numeric metrics collector implemented and tested; runtime instrumentation/export and device baselines remain |
+| 10 | Audio performance and reliability | Bounded numeric metrics collector wired to controller/audio lifecycle and tested; telemetry export and device baselines remain |
 | 11 | Voice security and privacy | Existing fail-closed and local-audio lifecycle controls retained; deployment/privacy policy and cross-tenant acceptance remain |
 | 12 | Testing and QA | Automated adapter/controller/metrics tests exist; cross-workstream and physical-device matrix remains |
 | 13 | Acceptance criteria | Evidence matrix prepared; acceptance/approval deliberately deferred |
@@ -61,7 +61,7 @@ The voice controller preserves a text-first path: speech output is optional, tra
 
 ## Phase 10 — Audio performance and reliability
 
-Added `frontend/src/chat04/voiceMetrics.ts`.
+Added `frontend/src/chat04/voiceMetrics.ts` and connected it to `VoiceConversationController` and the local audio playback adapter.
 
 The collector:
 - Records numeric-only latency and reliability measurements.
@@ -71,12 +71,13 @@ The collector:
 - Bounds retained samples per metric (default 100; hard maximum 1,000).
 - Rejects negative and non-finite samples.
 - Retains no transcript, raw audio, user identifier, session token or provider credential.
-- Exposes aggregate snapshots for a host's already-approved telemetry path.
+- Exposes aggregate snapshots through `controller.metricsSnapshot` and optional `onMetricsSnapshot` callback.
+- Records time to first transcription, end-of-speech debounce/detection delay, time to first audio playback, local audio buffering delay, interruption stop latency, recognition/output failures and explicit disconnects.
 - Keeps data in memory; it does not create a new analytics endpoint or telemetry destination.
 
 Added `frontend/tests/e2e/chat04-voiceMetrics.spec.ts` covering bounded samples, percentile calculation, invalid values, counters, timer stability and clearing.
 
-**Remaining work:** Connect measurement points to the runtime and approved telemetry pipeline after the host integration contract is available; measure actual device/network baselines. Metrics are not claimed as live production telemetry yet.
+**Remaining work:** Export only through an already-approved host telemetry path, if authorized, and measure actual device/network baselines. The controller does not export metrics or persist them beyond its in-memory collector.
 
 ## Phase 11 — Voice security and privacy
 
@@ -95,7 +96,7 @@ Existing implementation controls retained:
 
 ## Phase 12 — Testing and quality assurance
 
-Existing automated tests cover STT adapter behavior, locale handling, speech output, chunked playback/cancellation, conversation lifecycle, neural VAD injection/barge-in and backend audio authorization regressions. This increment adds deterministic performance collector tests.
+Existing automated tests cover STT adapter behavior, locale handling, speech output, chunked playback/cancellation, conversation lifecycle, neural VAD injection/barge-in and backend audio authorization regressions. This increment adds deterministic performance collector tests, controller lifecycle instrumentation tests and a speech-output buffering callback test.
 
 The repository CI is the verification mechanism for the branch. These tests do not replace:
 - Chat 01 avatar/lip-sync integration tests.
@@ -111,12 +112,12 @@ Acceptance is intentionally not performed during the implementation-only stage. 
 
 | Requirement group | Evidence required | Status |
 |---|---|---|
-| STT/TTS/VAD/controller | Chat 04 automated tests and CI | Implemented; CI pending on this branch |
+| STT/TTS/VAD/controller | Chat 04 automated tests and CI | Implemented; exact-head CI pending |
 | Chunked speech and cancellation | Playwright tests | Implemented; prior Phase 6 CI passed |
 | Avatar timing/lip-sync | Chat 01 consumer confirmation + integrated test | Pending |
 | Landing voice UI/accessibility | Chat 02 integration + accessibility test | Pending |
 | Guest/auth policy | Chat 06 server-side test evidence | Pending |
-| Performance | Runtime instrumentation + device/network measurements | Partial |
+| Performance | Runtime instrumentation implemented; device/network measurements pending | Partial |
 | Privacy/security | Deployment CSP, retention, provider and tenant review | Partial |
 | Cross-workstream E2E | Chat 07 integrated test report | Pending |
 | Final acceptance | Chat 00 decision | Deferred |
