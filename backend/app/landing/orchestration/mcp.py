@@ -37,7 +37,7 @@ class MCPTransport(Protocol):
 
 
 class MCPAuthProvider(Protocol):
-    def bearer_token(self, *, server_id: str, actor_id: str) -> str: ...
+    def bearer_token(self, *, server_id: str, actor_id: str, scope: str) -> str: ...
 
 
 class MCPReadPolicy(Protocol):
@@ -258,7 +258,9 @@ class MCPConnectionManager:
             if existing:
                 return {"server_id": server_id, "status": "connected",
                         "server_info": existing.server_info}
-            token = self._auth.bearer_token(server_id=server_id, actor_id=actor_id)
+            token = self._auth.bearer_token(
+                server_id=server_id, actor_id=actor_id, scope=config.auth_scope,
+            )
             transport = self._transport_factory(
                 endpoint=config.endpoint, bearer_token=token,
                 timeout_seconds=config.timeout_seconds,
