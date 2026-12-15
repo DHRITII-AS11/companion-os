@@ -213,13 +213,22 @@ class MCPConnectionManager:
                     or not isinstance(server.endpoint, str)
                     or not isinstance(server.allowed_tools, tuple)
                     or len(server.allowed_tools) > MAX_DISCOVERY_ITEMS
+                    or not isinstance(server.allowed_resource_prefixes, tuple)
+                    or len(server.allowed_resource_prefixes) > MAX_DISCOVERY_ITEMS
+                    or any(not isinstance(x, str) or not x or len(x) > 500 for x in server.allowed_resource_prefixes)
+                    or not isinstance(server.allowed_prompts, tuple)
+                    or len(server.allowed_prompts) > MAX_DISCOVERY_ITEMS
+                    or any(not isinstance(x, str) or not _ID.fullmatch(x) for x in server.allowed_prompts)
+                    or not isinstance(server.enabled, bool)
+                    or not isinstance(server.auth_scope, str) or not server.auth_scope
                     or server.guest_access is not False
                     or isinstance(server.timeout_seconds, bool)
                     or not isinstance(server.timeout_seconds, int)
                     or not 1 <= server.timeout_seconds <= 120):
                 raise ValueError("MCP server allowlist entry is invalid")
             parsed = urlparse(server.endpoint)
-            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                    or parsed.query or parsed.fragment):
                 raise ValueError("MCP server endpoints must be trusted HTTPS URLs")
             if any(not isinstance(binding, MCPToolBinding) for binding in server.allowed_tools):
                 raise ValueError("MCP tool bindings are invalid")
@@ -267,6 +276,7 @@ class MCPConnectionManager:
                     raise MCPError("MCP initialization response is invalid")
                 transport.notify("notifications/initialized", {})
                 tool_response = transport.request("tools/list", {})
+                _bounded_payload(tool_response)
                 tools = tool_response.get("tools", [])
                 if not isinstance(tools, list) or len(tools) > MAX_DISCOVERY_ITEMS:
                     raise MCPError("MCP tool discovery response is invalid or oversized")
@@ -305,6 +315,7 @@ class MCPConnectionManager:
         if not connection.capabilities.get("resources"):
             return []
         result = connection.transport.request("resources/list", {})
+        _bounded_payload(result)
         items = result.get("resources", [])
         if not isinstance(items, list) or len(items) > MAX_DISCOVERY_ITEMS:
             raise MCPError("MCP resource discovery response is invalid or oversized")
@@ -331,6 +342,7 @@ class MCPConnectionManager:
         if not connection.capabilities.get("prompts"):
             return []
         result = connection.transport.request("prompts/list", {})
+        _bounded_payload(result)
         items = result.get("prompts", [])
         if not isinstance(items, list) or len(items) > MAX_DISCOVERY_ITEMS:
             raise MCPError("MCP prompt discovery response is invalid or oversized")
@@ -345,6 +357,7 @@ class MCPConnectionManager:
                 or not policy.may_get_prompt(actor_id=actor_id, server_id=server_id, prompt_name=name)
                 or not isinstance(arguments, dict) or len(arguments) > 30):
             raise PermissionError("MCP prompt access denied")
+        _bounded_payload(arguments)
         result = connection.transport.request("prompts/get", {"name": name, "arguments": arguments})
         _bounded_payload(result)
         return result
