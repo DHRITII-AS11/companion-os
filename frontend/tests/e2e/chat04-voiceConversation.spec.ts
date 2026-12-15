@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { VoiceConversationController, type SpeechOutputCallbacks } from "../../src/chat04/voiceConversation";
 import type { VoiceActivityCallbacks } from "../../src/chat04/sileroVad";
+import { VoiceMetricsCollector } from "../../src/chat04/voiceMetrics";
 
 class FakeRecognition {
   lang = "";
@@ -345,6 +346,45 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     expect(controller.currentState).toBe("transcribing");
     controller.stop();
     expect(vadStops).toBe(2);
+  });
+
+  test("records voice lifecycle latency and failure metrics without transcript data", async () => {
+    const recognition = new FakeRecognition();
+    const metrics = new VoiceMetricsCollector({ now: () => Date.now() });
+    let outputCallbacks: SpeechOutputCallbacks | undefined;
+    const snapshots: unknown[] = [];
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      enableNeuralVAD: false,
+      metrics,
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 2,
+      submitUserText: async () => "Measured response",
+      speak: (_text, _locale, callbacks) => {
+        outputCallbacks = callbacks;
+        return { stop() {} };
+      },
+      callbacks: { onMetricsSnapshot: (snapshot) => snapshots.push(snapshot) },
+    });
+
+    controller.start();
+    recognition.result("private transcript must not enter metrics");
+    recognition.speechEnd();
+    await wait(8);
+    expect(controller.metricsSnapshot.time_to_first_transcription_ms?.count).toBe(1);
+    expect(controller.metricsSnapshot.end_of_speech_detection_delay_ms?.count).toBe(1);
+    expect(await controller.confirmTranscript()).toBe(true);
+    outputCallbacks?.onStart?.();
+    expect(controller.metricsSnapshot.time_to_first_audio_ms?.count).toBe(1);
+    outputCallbacks?.onError?.(new Error("playback failed"));
+    expect(controller.metricsSnapshot.speech_output_failures?.count).toBe(1);
+    recognition.onerror?.({ error: "network" });
+    expect(controller.metricsSnapshot.recognition_failures?.count).toBe(1);
+    controller.disconnect();
+    expect(controller.metricsSnapshot.session_disconnects?.count).toBe(1);
+    expect(snapshots.length).toBeGreaterThan(0);
+    expect(JSON.stringify(controller.metricsSnapshot)).not.toContain("private transcript");
+    controller.dispose();
   });
 
 });
