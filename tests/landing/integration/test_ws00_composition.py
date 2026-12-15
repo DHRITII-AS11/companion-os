@@ -68,11 +68,8 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
     monkeypatch.setattr(landing_router, "_process_task", lambda *_args: None)
 
     try:
-        route_paths = {route.path for route in app.routes if hasattr(route, "path")}
-        assert "/api/v1/landing/session" in route_paths
-        assert "/api/v1/landing/conversations" in route_paths
-        assert "/api/v1/landing/tasks/{task_id}" in route_paths
-
+        # Assert the actual HTTP contract instead of introspecting FastAPI's
+        # internal route table, which is not a reliable proxy for dispatch.
         with TestClient(app) as client:
             unauthenticated = client.get("/api/v1/landing/session")
             assert unauthenticated.status_code == 401

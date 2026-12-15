@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.0",
+  "project": "Companion OS Landing",
+  "candidate": {
+    "branch": "replace-with-integrated-release-candidate-branch",
+    "commit_sha": "0000000000000000000000000000000000000000"
+  },
+  "generated_at": "2026-12-15T00:00:00Z",
+  "workflow_runs": [],
+  "gates": [
+    {
+      "id": "integrated_backend_frontend_e2e",
+      "category": "integration",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    },
+    {
+      "id": "guest_actor_boundary",
+      "category": "security",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    },
+    {
+      "id": "trusted_capability_policy",
+      "category": "security",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    },
+    {
+      "id": "task_stream_reconnect",
+      "category": "resilience",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    },
+    {
+      "id": "companion_voice_lifecycle",
+      "category": "integration",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    },
+    {
+      "id": "security_negative_matrix",
+      "category": "security",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    },
+    {
+      "id": "privacy_and_retention",
+      "category": "privacy",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    },
+    {
+      "id": "accessibility_and_resilience",
+      "category": "accessibility",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    },
+    {
+      "id": "durability_and_concurrency",
+      "category": "durability",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    },
+    {
+      "id": "supported_device_matrix",
+      "category": "device",
+      "required": true,
+      "status": "blocked",
+      "evidence": [],
+      "notes": "Replace with exact-head automated or documented manual evidence; do not mark pass without a candidate-SHA reference."
+    }
+  ]
+}
