@@ -69,9 +69,13 @@ test("keeps task cursors independent and clears a pending gap when deltas catch 
   const gap = projection.acceptDelta(event({ event_id: "state-event-3", sequence: 3, status_version: 3 }));
   assert.equal(gap.status, "gap");
   assert.equal(projection.acceptDelta(event({ event_id: "task-b-event-1", task_id: "task-b", sequence: 1, status_version: 1 })).status, "accepted");
-  assert.equal(projection.acceptDelta(event({ event_id: "state-event-2", sequence: 2, status_version: 2 })).status, "accepted");
+  const recoveredDelta = projection.acceptDelta(event({ event_id: "state-event-2", sequence: 2, status_version: 2 }));
+  assert.equal(recoveredDelta.status, "accepted");
+  assert.equal(recoveredDelta.reconciling, true);
   assert.equal(projection.getPendingRequest("task-a").requestId, gap.requestId);
-  assert.equal(projection.acceptDelta(event({ event_id: "state-event-3-replayed", sequence: 3, status_version: 3 })).status, "accepted");
+  const caughtUpDelta = projection.acceptDelta(event({ event_id: "state-event-3-replayed", sequence: 3, status_version: 3 }));
+  assert.equal(caughtUpDelta.status, "accepted");
+  assert.equal(caughtUpDelta.reconciling, false);
   assert.equal(projection.getPendingRequest("task-a"), null);
 });
 
