@@ -93,16 +93,18 @@ export default function Companion3D() {
       });
     };
     const applyGesture = (gesture: string) => {
-      const action = animationActions.get(gesture.toLowerCase());
+      const normalizedGesture = gesture.toLowerCase();
+      const action = animationActions.get(normalizedGesture);
       if (!action) return;
+      element.dataset.activeAnimation = normalizedGesture;
       animationActions.forEach(item => item.fadeOut(.12));
-      if (gesture.toLowerCase() === "idle") { action.reset().fadeIn(.12).play(); return; }
+      if (normalizedGesture === "idle") { action.reset().fadeIn(.12).play(); return; }
       action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true; action.reset().fadeIn(.12).play();
       const onFinished = (event: any) => {
         if (event.action !== action) return;
         mixer?.removeEventListener("finished", onFinished);
         const idle = animationActions.get("idle");
-        if (idle) { idle.reset().fadeIn(.18).play(); }
+        if (idle) { element.dataset.activeAnimation = "idle"; idle.reset().fadeIn(.18).play(); }
       };
       mixer?.addEventListener("finished", onFinished);
     };
@@ -193,6 +195,7 @@ export default function Companion3D() {
           if (/present/.test(name)) animationActions.set("presenting", action);
           if (/point/.test(name)) animationActions.set("point", action);
           if (/think/.test(name)) { animationActions.set("think", action); animationActions.set("thinking", action); }
+          if (/talk/.test(name)) animationActions.set("talk", action);
         });
         const idleClip = gltf.animations.find(clip => /idle/i.test(clip.name)) || gltf.animations[0];
         if (idleClip) mixer.clipAction(idleClip).reset().play();
