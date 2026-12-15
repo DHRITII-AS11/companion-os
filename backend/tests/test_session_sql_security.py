@@ -158,3 +158,13 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
         Visitor(path, text_aliases, sqlalchemy_module_aliases).visit(tree)
 
     assert not violations, "Unreviewed database escape hatch(s): " + "; ".join(violations)
+
+
+def test_principal_session_rejects_public_connection_escape_hatch_but_orm_still_works():
+    _seed_two_tenants()
+    with SessionLocal() as db:
+        db.info["principal_id"] = "sql-alpha"
+        rows = db.scalars(select(Resource).where(Resource.resource_type == "private_note")).all()
+        assert [row.title for row in rows] == ["alpha row"]
+        with pytest.raises(PermissionError, match="Direct Connection access"):
+            db.connection()
