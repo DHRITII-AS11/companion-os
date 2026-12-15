@@ -188,7 +188,7 @@ export default function Companion3D() {
         ["aa", "ee", "oh", "fv", "mbp", "rest"].includes(cue.viseme) &&
         (cue.durationMs === undefined || (Number.isFinite(cue.durationMs) && cue.durationMs > 0)))
         .sort((a, b) => a.atMs - b.atMs).slice(0, 4000);
-      if (detail.audioUrl && cues.length) {
+      if (detail.audioUrl) {
         try {
           const audioUrl = new URL(detail.audioUrl, window.location.href);
           if (!["https:", "http:", "blob:"].includes(audioUrl.protocol)) throw new Error("Unsupported audio URL protocol");
