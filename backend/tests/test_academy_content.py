@@ -578,8 +578,11 @@ def test_academy_performance_endpoint_compares_repeated_attempts(monkeypatch):
 def test_instructor_queue_includes_written_lesson_assessment_submissions(monkeypatch):
     from app.config import settings
     monkeypatch.setattr(settings, "academy_reviewer_ids", "local")
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
     with TestClient(app) as client:
-        client.post("/api/v1/academy/courses/catalog/seed", json={})
+        seeded = client.post("/api/v1/academy/courses/catalog/seed",
+                             headers={"Authorization": f"Bearer {'M' * 48}"}, json={})
+        assert seeded.status_code == 200, seeded.text
         course = next(item for item in client.get("/api/v1/academy/courses").json()
                       if item["title"] == "Backend Engineering & API Development")
         lesson = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"][0]
