@@ -44,7 +44,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
         outputCallbacks = callbacks;
         return { stop() {} };
       },
-      callbacks: { onStateChange: (state) => states.push(state), onTranscriptReady: (text) => readyTranscripts.push(text) },
+      callbacks: { onStateChange: (state) => states.push(state), onTranscriptReady: (text) => readyTranscripts.push(text), onSpeechMetadata: (metadata) => speechEngines.push(metadata.engine) },
     });
 
     expect(controller.start()).toBe(true);
