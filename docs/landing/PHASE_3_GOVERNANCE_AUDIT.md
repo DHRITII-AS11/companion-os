@@ -20,7 +20,7 @@
 | Allow update branch | Disabled | Resolve base drift explicitly and rerun CI rather than relying on automatic branch mutation. |
 | PR template | Present | Existing template lacked mandatory workstream/ownership/contract/base-branch declarations. |
 | `.github/CODEOWNERS` | Not present on audited base | Path-level GitHub review routing is not configured in the repository. |
-| Main branch protection/ruleset | Not verified | GitHub API returned 403 for the protection endpoint. This is an access limitation, not evidence that protection is absent. |
+| Main branch protection | `protected:false` on the GitHub branch object | Main is currently not protected. The dedicated protection endpoint returned 403, so detailed ruleset configuration cannot be inspected. This is a confirmed governance gap. |
 
 ## 2. Current landing branch and PR topology
 
@@ -41,7 +41,7 @@ Other open platform PRs include security/auth, Android, hosting and legacy auth 
 
 1. The repository has an existing PR template, but no landing-specific workstream ownership and contract-conformance fields.
 2. No CODEOWNERS file was found on the audited base. A valid reviewer identity/team for each ChatGPT workstream is not available; do not invent GitHub usernames or assign a chat label as a GitHub reviewer.
-3. Branch-protection/ruleset state cannot be confirmed with the current GitHub integration. Enforcement must be checked in repository Settings by an administrator.
+3. The GitHub branch object reports `main.protected=false`. Main has no active classic branch protection indicator. The integration cannot administer branch rules or inspect the detailed protection endpoint; an administrator must enable a ruleset/classic protection and provide verification.
 4. Existing landing branches use more than one naming/base-branch pattern. These are recorded as legacy exceptions; do not mass-retarget or rewrite open PRs during this phase.
 5. Landing workstreams have overlapping touchpoints in routing, API transport, auth, 3D state and CI. Shared files need explicit single-PR ownership and integration coordination.
 6. The owner requested that phase/workstream PRs remain unmerged until the full landing implementation is complete. This is the governing integration constraint.
