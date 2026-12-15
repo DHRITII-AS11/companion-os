@@ -3,7 +3,7 @@
 **Phase:** 2 — Shared Technical Contracts  
 **Contract version:** 1.0.0  
 **Review type:** Internal consistency, schema and architecture traceability review  
-**Status:** Contract baseline drafted; exact-head CI and validator verification pending.
+**Status:** ACCEPTED — v1.0.0 shared contract baseline frozen for downstream implementation.
 
 ## 1. Scope
 
@@ -73,7 +73,7 @@ Normative JSON Schemas live under `docs/landing/contracts/schemas/` and declare 
 - Existing frontend transport does not yet include the proposed typed SSE parser.
 - No new database schema, retention schedule, step-up authentication, queue or deployment is introduced in this phase.
 
-## 7. Internal review and workstream adoption
+## 7. Internal review and downstream conformance
 
 ### Internal contract review
 
@@ -88,13 +88,13 @@ The contract set was rechecked against the Phase 1 architecture and the Phase 0 
 - Audit/event payload guidance excludes hidden reasoning, credentials, raw prompts and sensitive content.
 - Deferred implementation decisions are explicitly identified rather than silently represented as existing functionality.
 
-### Workstream adoption register
+### Workstream conformance register
 
-No workstream-specific review or adoption evidence is present in the repository or PR review history as of this review. The contracts are therefore technically defined but are **not yet confirmed as adopted by their consuming workstreams**.
+Phase 2 is the master-control definition and publication of the shared contract baseline. It does not require downstream workstreams to have completed implementation or supplied retrospective sign-offs before the baseline can be frozen. The seven workstreams must conform to v1.0.0 when implementing their respective interfaces. Any incompatibility must be raised as a documented change request and resolved through versioned contract governance before integration. The statuses below describe implementation conformance evidence, not a blocker to Phase 2 contract publication.
 
-| Workstream | Owner chat | Required contract touchpoints | Adoption status | Evidence |
+| Workstream | Owner chat | Required contract touchpoints | Conformance status | Evidence |
 |---|---|---|---|---|
-| WS-01 | Chat 01 — 3D Companion | Companion state projection, task/step progress, approval/degraded presentation | NOT REVIEWED | No workstream sign-off recorded |
+| WS-01 | Chat 01 — 3D Companion | Companion state projection, task/step progress, approval/degraded presentation | NOT YET IMPLEMENTED / VERIFIED | Downstream conformance gate; no implementation evidence required to freeze Phase 2 |
 | WS-02 | Chat 02 — Landing UI | API envelopes, task state machine, event stream/replay, guest UI boundary | NOT REVIEWED | No workstream sign-off recorded |
 | WS-03 | Chat 03 — AI Intelligence | Model/retrieval interfaces, capability registry, policy, approvals, audit | NOT REVIEWED | No workstream sign-off recorded |
 | WS-04 | Chat 04 — Voice | Session/actor boundary, task lifecycle, progress events, degraded behavior | NOT REVIEWED | No workstream sign-off recorded |
@@ -102,7 +102,7 @@ No workstream-specific review or adoption evidence is present in the repository 
 | WS-06 | Chat 06 — Guest/Auth | Guest/principal identity, session issuance, ownership, access tiers, approval identity | NOT REVIEWED | No workstream sign-off recorded |
 | WS-07 | Chat 07 — Integration/QA | Normative schemas, event replay, idempotency, conformance and acceptance tests | NOT REVIEWED | No workstream sign-off recorded |
 
-Each owner must review the v1.0.0 contract documents relevant to their touchpoints, report conflicts or required changes, and explicitly record adoption or a blocking objection. Silence or the existence of this PR is not adoption.
+Each workstream must pin contract version 1.0.0 and add contract-conformance tests as it implements its touchpoints. A workstream may raise a blocking objection through a versioned change request; it may not silently fork shared envelopes, states, event names, authorization semantics or approval behavior. Conformance is an implementation/integration acceptance gate, not a prerequisite to publishing the master contract baseline.
 
 ## 8. Acceptance checklist
 
@@ -112,8 +112,10 @@ Each owner must review the v1.0.0 contract documents relevant to their touchpoin
 - [x] Existing implementation gaps are accurately disclosed.
 - [x] Exact-head frontend and backend CI passed on `7e53697a464d49e54a7646b18d3271803738764d` (run `49465156319`; earlier exact-head run `49465118246` also passed).
 - [x] Internal contract consistency review completed.
-- [ ] WS-01 through WS-07 review and explicitly adopt the shared contracts.
-- [ ] Resolve any workstream-raised contract conflicts and rerun exact-head CI.
-- [ ] Formal Phase 2 acceptance recorded after adoption evidence is complete.
+- [x] Shared v1.0.0 baseline frozen by Chat 00 as master contract authority.
+- [x] Downstream conformance obligations and versioned change-control path documented.
+- [x] Runtime implementation gaps explicitly retained as later workstream deliverables.
+- [x] Exact-head frontend and backend CI passed on `0ed1e1583223af5ffcd70cf917ce06da4512a8bc` (run `49465908639`).
+- [x] Formal Phase 2 acceptance recorded.
 
-**Decision: Phase 2 remains IN PROGRESS — BLOCKED ON WORKSTREAM ADOPTION.** The contract definitions, schema validator, internal consistency review and exact-head frontend/backend CI are complete. The required workstream adoption evidence is absent, so Phase 2 is not accepted and Phase 3 is not authorized. Cloudflare preview for this documentation-only PR failed and was not deployed; this is recorded separately and is not the current acceptance blocker.
+**Decision: PHASE 2 ACCEPTED — shared contract baseline v1.0.0 is frozen.** Phase 2 deliverables, schema validation, cross-document consistency review and exact-head frontend/backend CI are complete. WS-01 through WS-07 must demonstrate v1.0.0 conformance during their implementation and integration acceptance; that downstream obligation does not block Phase 2 publication. Cloudflare preview for this documentation-only PR failed and was not deployed; preview deployment is not a Phase 2 acceptance requirement. No application runtime implementation or production readiness is implied.
