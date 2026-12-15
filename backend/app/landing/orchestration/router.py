@@ -182,7 +182,7 @@ def _process_task(actor_id: str, task_id: str) -> None:
                 Resource.resource_type == CONVERSATION_TYPE,
                 Resource.payload["conversation_id"].as_string() == payload["conversation_id"],
                 Resource.owner_id == actor_id,
-            ).with_for_update())
+            ))
             if conversation is None:
                 raise RuntimeError("Conversation unavailable")
             user_message = next((item for item in conversation.payload.get("messages", [])
@@ -223,7 +223,7 @@ def _process_task(actor_id: str, task_id: str) -> None:
                 Resource.resource_type == CONVERSATION_TYPE,
                 Resource.payload["conversation_id"].as_string() == payload["conversation_id"],
                 Resource.owner_id == actor_id,
-            ))
+            ).with_for_update())
             if conversation is not None:
                 conversation_payload = dict(conversation.payload)
                 messages = list(conversation_payload.get("messages", []))
