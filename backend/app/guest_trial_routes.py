@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -123,6 +123,18 @@ def revoke_guest_trial(context=Depends(require_guest_access), db: Session = Depe
     ).update({"revoked_at": now}, synchronize_session=False)
     db.commit()
     return {"revoked": True}
+
+
+def purge_expired_guest_trials(db: Session, now: datetime | None = None) -> dict:
+    """Remove expired session credentials and guest records after the retention window."""
+    current = now or datetime.now(timezone.utc)
+    expired_sessions = db.execute(
+        delete(GuestSession).where(GuestSession.expires_at <= current)
+    ).rowcount or 0
+    expired_trials = db.execute(
+        delete(GuestTrial).where(GuestTrial.retention_until <= current)
+    ).rowcount or 0
+    return {"sessions_deleted": int(expired_sessions), "trials_deleted": int(expired_trials)}
 
 
 def consume_guest_interaction(db: Session, guest_id: str, units: int = 1) -> bool:
