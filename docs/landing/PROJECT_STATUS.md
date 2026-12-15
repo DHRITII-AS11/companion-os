@@ -112,3 +112,22 @@ Chat 00's composition-root implementation remains in draft PR #61: router regist
 - PR #69 head: `c61e87b832c79e5fd54131fb871b58bba4a3557e`; exact-head `pull_request` workflow has not yet appeared. PR #61 was closed unmerged as superseded.
 - The router-registration stale 404 test remains in WS-03-owned tests. WS-03 must correct it without weakening principal/auth checks. Guest access remains fail-closed; capability invocation remains disabled.
 - Phase 6 remains **BLOCKED** pending exact-head CI, producer fixes, trusted WS-06 actor/quota integration, WS-07 conformance/E2E against the integrated candidate, and a complete candidate manifest. No PRs were merged and approvals remain deferred.
+
+
+## Phase 6 live execution refresh — 2026-12-15
+
+Fresh exact-head GitHub evidence supersedes older status notes above:
+
+- #37 / WS-01 head `43389d7712d6e6d07060bd12caad2aef5f003251`, run 49485172881: FAILURE. GLB/backend pass; generated-GLB frontend acceptance fails on the untrusted cue-provenance assertion. WS-01 owns the fix.
+- #44 / WS-03 head `50ab4d969f1a87be3a923c4117a6a2592fb57ce9`, run 49493180109: FAILURE. Frontend passes; backend test step fails. The known stale test still expects the route to be unregistered (404) after Chat 00's approved composition registration. WS-03 owns updating the assertion while retaining auth checks.
+- #47 / WS-04 head `4b06e8282a889cc51aa3b706748ea1934b28b361`, run 49492868350: SUCCESS. Transcript/UI handshake and physical-device evidence remain outstanding.
+- #49 / WS-01 model head `f36491d503d386037a6e8277ee67593decdfd111`, run 49490720844: SUCCESS, but remains stacked on failing #37.
+- #54 / WS-05 head `8e8bd6268fbf708d65e29e64bbfd480f44ce12ce`, run 49491109808: SUCCESS; integrated policy/metadata projection is still unverified.
+- #55 / WS-06 guest runtime head advanced to `6ad079a1335086b55ecc5b54057dc04a616e792b`; exact-head run 49494059299: SUCCESS. The previous quota failure is cleared on this newer head. Trusted actor resolver integration with WS-03 and guest-denial evidence remain open.
+- #57 / WS-07 head `43e2e7a6fed8db13029980acd193bdec280a6638`: no exact-head pull_request workflow run returned.
+- #69 / Chat 00 composition head `c61e87b832c79e5fd54131fb871b58bba4a3557e`, run 49494324988: FAILURE. Frontend passes; backend test step fails on the same known WS-03 stale 404 expectation. Chat 00's only source change remains `backend/app/main.py`.
+- #56 / Chat 00 governance head `b9e222ba4895e63ff2f4ec5fe3130a93e9e20048`, run 49494394805: in progress at refresh; governance CI does not establish runtime acceptance.
+
+Active composition PR: #69 (draft/open/unmerged). Superseded #61 is closed unmerged. Guest access remains fail-closed; capability invocation remains disabled. No producer-owned files were modified; no PRs merged, rebased or retargeted.
+
+**Phase 6 remains BLOCKED.** There is no exact integrated candidate manifest or independent WS-07 conformance/security/E2E pass. Phase 7 remains NOT STARTED. Owner approvals and merge authorization remain deferred to the final pass.
