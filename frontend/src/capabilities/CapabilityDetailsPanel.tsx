@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { CapabilityCardModel } from "./types";
 import { buildCapabilityDetails } from "./capabilityDetails";
 
@@ -9,17 +10,28 @@ export function CapabilityDetailsPanel({
   onClose: () => void;
 }) {
   const details = buildCapabilityDetails(capability);
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButton.current?.focus();
+    return () => {
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [capability.id]);
 
   return (
-    <section className="cos-capability-details" aria-labelledby="cos-capability-details-title" data-testid="capability-details">
+    <section className="cos-capability-details" aria-labelledby="cos-capability-details-title"
+      data-testid="capability-details" aria-describedby="cos-capability-details-summary">
       <div className="cos-capability-details__header">
         <div>
           <p className="cos-capability-details__eyebrow">Capability details</p>
           <h2 id="cos-capability-details-title">{details.title}</h2>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close capability details">Close</button>
+        <button ref={closeButton} type="button" onClick={onClose}
+          aria-label="Close capability details" aria-keyshortcuts="Escape">Close</button>
       </div>
-      <p>{details.summary}</p>
+      <p id="cos-capability-details-summary">{details.summary}</p>
       <dl className="cos-capability-details__metadata">
         <div><dt>Availability</dt><dd>{details.availability}</dd></div>
         <div><dt>Access</dt><dd>{details.accessLabel}</dd></div>

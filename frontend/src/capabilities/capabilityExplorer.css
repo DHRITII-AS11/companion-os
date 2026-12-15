@@ -30,3 +30,29 @@
   color: var(--cos-text-primary, inherit); background: var(--cos-surface, transparent); font: inherit;
 }
 .cos-capability-explorer__search input:focus-visible { outline: 2px solid var(--cos-focus-ring, currentColor); outline-offset: 2px; }
+
+.cos-capability-explorer__search { display: grid; gap: .35rem; max-width: 38rem; }
+.cos-capability-explorer__search label { font-size: .875rem; font-weight: 650; }
+.cos-capability-explorer__search input {
+  width: 100%; min-height: 2.75rem; box-sizing: border-box; padding: .65rem .85rem;
+  border: 1px solid var(--cos-border-subtle, rgba(148,163,184,.3)); border-radius: .75rem;
+  color: var(--cos-text-primary, inherit); background: var(--cos-surface, transparent); font: inherit;
+}
+.cos-capability-explorer__search input:focus-visible { outline: 2px solid var(--cos-focus-ring, currentColor); outline-offset: 2px; }
+.cos-capability-explorer__results { min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .cos-capability-explorer *, .cos-capability-explorer *::before, .cos-capability-explorer *::after {
+    scroll-behavior: auto !important; animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important; transition-duration: .01ms !important;
+  }
+}
+@media (forced-colors: active) {
+  .cos-capability-explorer button, .cos-capability-explorer input,
+  .cos-capability-details button, .cos-capability-details a {
+    border: 1px solid ButtonText;
+  }
+  .cos-capability-explorer button:focus-visible, .cos-capability-explorer input:focus-visible,
+  .cos-capability-details button:focus-visible, .cos-capability-details a:focus-visible {
+    outline: 2px solid Highlight; outline-offset: 3px;
+  }
+}

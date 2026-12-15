@@ -22,3 +22,12 @@
   .cos-capability-details__header { align-items: center; }
   .cos-capability-details__metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .cos-capability-details *, .cos-capability-details *::before, .cos-capability-details *::after {
+    animation-duration: .01ms !important; transition-duration: .01ms !important;
+  }
+}
+@media (forced-colors: active) {
+  .cos-capability-details { border: 1px solid CanvasText; }
+}
