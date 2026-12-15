@@ -13,7 +13,7 @@ Move from isolated producer-interface integration (Phase 3) to cross-workstream 
 
 | Wave | Scope | Required producer dependency | Status |
 |---|---|---|---|
-| A | Real application composition: central router registration, principal authentication, guest fail-closed behavior, cross-principal isolation, task admission/idempotency, execution denial and event replay | Chat 00 composition PR #61 + Chat 03 router | **Expanded — test authored; execution pending** |
+| A | Real application composition: central router registration, principal authentication, guest fail-closed behavior, cross-principal isolation, task admission/idempotency, execution denial, event replay, empty capability projection and approval fail-closed behavior | Chat 00 composition PR #61 + Chat 03 router | **Expanded — test authored; execution pending** |
 | B | Guest-to-Landing actor/session boundary and guest A0 restrictions | Chat 06 trusted actor resolver integrated by Chat 00; current PR #61 explicitly keeps Landing principal-only | Blocked on producer integration; continue other waves |
 | C | Real Landing browser flow: shell, task state, stream/reconnect, responsive/accessibility and existing workspace regression | Chat 02 stable public route and Chat 00 central route composition | Pending stable combined frontend candidate |
 | D | Capability discovery through trusted server metadata, with UI visibility never treated as execution permission | Chat 05 projection + Chat 03 canonical registry/policy endpoint | Pending shared endpoint/registry binding |
@@ -110,3 +110,13 @@ These assertions are authored against the actual `app.main:app` and real persist
 ### Phase 4 disposition
 
 Wave A implementation coverage is now materially broader, but Phase 4's defined cross-workstream E2E exit criteria are not met. Waves B–E require producer-owned integration work; WS-07 must not fabricate a guest actor bridge, registry endpoint, public application composition, or renderer/voice pipeline inside test code. **Phase 4 remains IN PROGRESS.** No merge, approval, or release was performed.
+
+
+### Wave A security-surface extension
+
+The composed application test additionally asserts that:
+
+- `GET /api/v1/landing/capabilities` returns an empty `items` list while no trusted capability registry is wired;
+- an approval attempt against a real admitted task returns 409 while no approval issuer is configured.
+
+This covers the current fail-closed behavior at the real HTTP boundary; it does **not** count as implementation of a live capability registry or approval service.
