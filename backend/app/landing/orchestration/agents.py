@@ -249,7 +249,9 @@ class AgentOrchestrator:
                         or result.status not in {"succeeded", "failed"}
                         or not isinstance(result.output, dict)
                         or not isinstance(result.verified, bool)
-                        or not isinstance(result.retryable, bool)):
+                        or not isinstance(result.retryable, bool)
+                        or not isinstance(result.evidence, tuple)
+                        or len(result.evidence) > 100):
                     return step_id, "failed", None, attempt, "INVALID_AGENT_RESULT"
                 try:
                     _bounded_json(result.output, MAX_AGENT_OUTPUT_CHARS, "Agent output")
