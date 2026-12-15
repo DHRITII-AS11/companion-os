@@ -28,7 +28,7 @@
 
 ## Latest Phase 1 implementation checkpoint
 
-- Latest implementation head: `e0d7eb127d87fb265ecd1b2c22c1b520f362b159`.
+- Latest implementation head: `6a1d906c807ec35f4eba104225c7c810f2de61b5`.
 - Added a purpose-bound adapter over the existing LLM client with strict synthesis schema checks, bounded JSON validation, correlation IDs and metadata-only telemetry. The existing shared LLM transport still has a fixed 45-second timeout; shorter per-purpose deadlines are validated but are not enforced by that transport.
 - Hardened actor-owned retrieval with bounded candidate count, bounded serialized context, safe page/score normalization, stable opaque UUIDv5 source references and owner checks before ranking.
 - Added adapter tests for purpose budgets, provider-not-configured behavior, invalid/oversized output, schema validation and telemetry redaction; added retrieval-boundary tests.
