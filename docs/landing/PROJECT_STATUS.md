@@ -88,3 +88,19 @@ Owner approvals, independent reviews and merge authorization are intentionally d
 - #56 head `65dd2dfcd04838a8946f7938e374e4c1fe1484bc`, run 49491897744: CANCELLED.
 
 All tracked PRs #37/#44/#47/#49/#54/#55/#57/#61/#56 remain open and unmerged; mergeable=true at refresh. Phase 6 remains **BLOCKED**: no integrated candidate manifest or exact-SHA independent conformance/E2E evidence exists. Owner approvals and merge authorization remain deferred. Do not advance to Phase 7.
+
+
+## Phase 6 implementation refresh — 2026-12-15
+
+The live refresh supersedes older snapshots above where the same PR is listed:
+- #37 head `43389d7712d6e6d07060bd12caad2aef5f003251`, run 49485172881: FAILURE; provenance assertion still conflicts with safe downgrade of untrusted client provenance.
+- #44 head `50ab4d969f1a87be3a923c4117a6a2592fb57ce9`, run 49493180109: PENDING; this is newer than the previously recorded green #44 head.
+- #47 head `4b06e8282a889cc51aa3b706748ea1934b28b361`, run 49492868350: IN PROGRESS; transcript/UI and device evidence remain open.
+- #49 head `f36491d503d386037a6e8277ee67593decdfd111`, run 49490720844: SUCCESS; still stacked on #37.
+- #54 head `8e8bd6268fbf708d65e29e64bbfd480f44ce12ce`, run 49491109808: SUCCESS; isolated CI only.
+- #55 head `fba080eb21318a6b51552baf8bf17bc82b28ca3c`, run 49490258003: FAILURE; quota over-consumption remains unresolved.
+- #57 head `43e2e7a6fed8db13029980acd193bdec280a6638`: no exact-head PR workflow returned.
+- #61 head `4b757d06061aed68bbc1f5774cc6392a102da14c`, run 49491791806: FAILURE; backend has the stale pre-composition 404 assertion. #61 remains based on older #44 head and must be ancestry-audited before reconciliation.
+- #56 governance head `77527df7f473e2b5499a2460f665233a586d58c8`, run 49492669960: SUCCESS (docs only).
+
+Chat 00's composition-root implementation remains in draft PR #61: router registration and informational-task startup recovery, with guest access fail-closed and capability invocation disabled. No cross-workstream source files were changed. Phase 6 remains BLOCKED pending producer fixes, safe ancestry reconciliation, and exact-SHA integrated conformance/E2E evidence. No merges or approvals were performed.
