@@ -43,4 +43,5 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Idle");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Talk_Demo");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Wave");
+  await page.screenshot({ path: "test-results/ws01-companion-glb.png", fullPage: true });
 });
