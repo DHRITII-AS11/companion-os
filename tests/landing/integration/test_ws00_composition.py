@@ -9,6 +9,9 @@ import uuid
 import threading
 
 import app.main as composition_root
+from alembic import command as alembic_command
+from alembic.config import Config as AlembicConfig
+from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
@@ -19,6 +22,12 @@ from app.security import issue_principal_token
 
 
 def _seed_identity(identity_id: str) -> None:
+    # The test seeds principals before entering TestClient for its request
+    # assertions, so initialize the same versioned schema explicitly first.
+    backend_root = Path(composition_root.__file__).resolve().parents[1]
+    alembic_config = AlembicConfig(str(backend_root / "alembic.ini"))
+    alembic_config.set_main_option("script_location", str(backend_root / "migrations"))
+    alembic_command.upgrade(alembic_config, "head")
     with SessionLocal() as db:
         if db.get(UserIdentity, identity_id) is None:
             db.add(UserIdentity(
