@@ -15,6 +15,7 @@
 | 4 | Workstream assignment and execution plans | ACCEPTED | `docs/landing-phase4-workstream-plans` / #46 | Seven charters, ownership boundaries, PR/branch mapping and integration decisions recorded. Owner approvals/reviews deferred to final pass. |
 | 5 | Dependency/critical-path management | ACCEPTED | `docs/landing-phase4-workstream-plans` / #46 | Exact current PR heads/bases, ancestry, changed-file overlaps, stale/diverged branches, blockers and implementation order recorded in `PHASE_5_DEPENDENCY_AND_CRITICAL_PATH_PLAN.md`. |
 | 6 | Integration governance | BLOCKED | `docs/landing-phase6-integration-governance` / #56 | Producer failure diagnosed and assigned; WS-01/03/04/05/06/07 runtime gates and exact-SHA integrated candidate remain open. |
+| 7 | Security and AI governance | IN PROGRESS | `docs/landing-phase7-security-ai-governance` / pending | Threat model, security control matrix, AI safety boundaries, evidence owners and exit criteria established. Phase 6 remains BLOCKED as an explicit carry-forward dependency; Phase 7 progression is by user direction, not Phase 6 acceptance. |
 | 7 | Security and AI governance | NOT STARTED | — | Follows Phase 6. |
 | 8 | QA and acceptance | NOT STARTED | — | Follows Phase 7. |
 | 9 | Release/deployment governance | NOT STARTED | — | Follows Phase 8. |
@@ -24,13 +25,13 @@
 
 | ID | Owner chat | Scope | Repository activity | Implementation status |
 |---|---|---|---|---|
-| WS-01 | Chat 01 | 3D Companion | PRs #37, #49 | BLOCKED — #37 exact-head CI fails on untrusted provenance assertion; #49 exact-head workflow pending at last check. |
-| WS-02 | Chat 02 | Landing UI | PRs #38, #40, #42, #48 | IN PROGRESS — design system, route/shell and hero slices; stacked integration remains. |
-| WS-03 | Chat 03 | AI Intelligence | PRs #41, #44 | IN PROGRESS — #44 is now mergeable and exact-head CI is running; Chat 00 composition-root integration is in draft PR #61; guest actor context and capability execution remain gated. |
-| WS-04 | Chat 04 | Voice | PR #47 | IN PROGRESS — exact-head CI passed; UI transcript handshake and physical-device acceptance pending. |
+| WS-01 | Chat 01 | 3D Companion | PRs #37, #49 | BLOCKED — #37 head `43389d7712d6e6d07060bd12caad2aef5f003251`, run `49485172881` fails generated-GLB viewer acceptance on provenance expectation; renderer's trust downgrade must not be weakened. |
+| WS-02 | Chat 02 | Landing UI | PRs #38, #40, #42, #48 | IN PROGRESS — design system, route/shell and hero slices; stacked integration/ancestry reconciliation remains. |
+| WS-03 | Chat 03 | AI Intelligence | PRs #41, #44 | BLOCKED — #44 head `cb21ef33621bc1582b9552c8c943ce0e4e11c0c7`, run `49498923264` fails backend tests; frontend passes. Landing security remediation/evidence requested in comment `7728861380`. |
+| WS-04 | Chat 04 | Voice | PR #47 | IN PROGRESS — head `4b06e8282a889cc51aa3b706748ea1934b28b361`, run `49492868350` backend/frontend CI passed; transcript handshake and physical-device acceptance pending. Phase 7 provenance evidence requested in comment `7728863170`. |
 | WS-05 | Chat 05 | Dynamic Capability Cards | PR #54 | IN PROGRESS — capability discovery implementation exists; exact-head CI still running at last check. |
-| WS-06 | Chat 06 | Guest/Auth | PRs #50, #52, #55 | BLOCKED — guest runtime PR #55 exists; exact-head backend CI fails quota exhaustion test (second consume succeeds after limit). |
-| WS-07 | Chat 07 | Integration/QA | PRs #51, #57 | IN PROGRESS — Phase 2 contract conformance implementation exists; no exact-head PR workflow run returned for #57. |
+| WS-06 | Chat 06 | Guest/Auth | PRs #50, #52, #55 | IN PROGRESS — #55 head `6ad079a1335086b55ecc5b54057dc04a616e792b`, run `49494059299` backend/frontend CI passed; guest A0 deny, concurrent quota and trusted actor resolver evidence remain pending (request `7728862382`). |
+| WS-07 | Chat 07 | Integration/QA | PRs #51, #57 | IN PROGRESS — #57 head `43e2e7a6fed8db13029980acd193bdec280a6638` has no exact-head PR workflow run; request `7728864009` asks for CI and integrated security suite. |
 
 Workstream activity is not implementation acceptance. CI success is not security certification, device acceptance, deployment success or merge authorization.
 
@@ -131,3 +132,84 @@ Fresh exact-head GitHub evidence supersedes older status notes above:
 Active composition PR: #69 (draft/open/unmerged). Superseded #61 is closed unmerged. Guest access remains fail-closed; capability invocation remains disabled. No producer-owned files were modified; no PRs merged, rebased or retargeted.
 
 **Phase 6 remains BLOCKED.** There is no exact integrated candidate manifest or independent WS-07 conformance/security/E2E pass. Phase 7 remains NOT STARTED. Owner approvals and merge authorization remain deferred to the final pass.
+
+
+## Phase 6 and Phase 7 live completion checkpoint — 2026-12-15
+
+### Phase 6 — BLOCKED
+- Added `docs/landing/PHASE_6_LIVE_COMPLETION_BLOCKER_LEDGER.md` on the Phase 6 governance branch. It records refreshed PR heads, exact-head CI evidence, ownership boundaries and remaining exit gates.
+- Current WS-03 PR #44 head is `718a5d3f0306bb7ffe4ba0f67b260b545d262924`; exact-head run `49496258254` was IN PROGRESS at checkpoint. No pass/fail conclusion is claimed.
+- Chat 00 composition PR #69 remains at `c61e87b832c79e5fd54131fb871b58bba4a3557e`; run `49494324988` failed in backend tests while frontend passed. It must be rebuilt after WS-03 fixes its owned stale route assertion and ancestry is rechecked.
+- WS-01 #37 remains failed on provenance-test expectation; WS-07 #57 still has no exact-head workflow run. WS-04 device/UI evidence, WS-05 integrated projection and WS-06 trusted actor consumer integration remain open.
+- Phase 6 governance ledger commit `e403a4dd36fffdf477a19c3a110bfc9891abc7db`; exact-head PR workflow run `49496555099` was QUEUED at checkpoint.
+
+### Phase 7 — IN PROGRESS / NOT ACCEPTED
+- Added `docs/landing/PHASE_7_LIVE_SECURITY_AUDIT.md` on the Phase 7 branch, recording verified source observations, open findings and evidence gaps.
+- Inspected principal token verification/production configuration in `backend/app/security.py`, tenant-aware ORM filters and owner assignment in `backend/app/db.py`, and Chat 00 composition in `backend/app/main.py`.
+- Open finding SEC-FIND-001: process-local `SlidingWindowRateLimiter` is not a distributed enforcement primitive. Production callsite impact remains unverified; WS-06/platform owners must prove atomic shared-store use across production-facing admission paths and multi-process concurrency.
+- Open finding SEC-FIND-002: #69 integrated backend CI failure blocks security validation on a composed candidate.
+- Open finding SEC-FIND-003: no exact-head WS-07 workflow or independent integrated-candidate security/conformance/E2E evidence.
+- Capability execution remains disabled; guest access remains fail-closed pending trusted actor integration.
+- Phase 7 audit commit: `e692ee330fad99aeddc7309b6d6bd4d2c8d559e3`. No exact-head pull_request run was returned at checkpoint.
+
+Owner coordination comments were posted to #37, #44 and #57 (IDs `7728402607`, `7728403393`, `7728404163`). These request fixes/evidence only. No owner approvals, formal reviews or merges were performed.
+
+## Phase 6/7 remediation execution — 2026-12-15
+
+### Phase 6 composition candidate v4
+- Freshly compared superseded Chat 00 PR #69 (`c61e87b832c79e5fd54131fb871b58bba4a3557e`) against current WS-03 head `4a41b9cb5f54316c7ee21cd0b3ad015d2e867f3b`. GitHub reports divergence with merge base `50ab4d969f1a87be3a923c4117a6a2592fb57ce9`; WS-03 has five commits after the merge base, and its changed-file list does not include `backend/app/main.py`.
+- Reconstructed the Chat 00 composition change on a fresh branch from the exact current WS-03 head, preserving its current `main.py` and adding only router registration plus startup informational-task recovery.
+- New draft PR #75: `feat/chat00-phase6-ws03-composition-integration-v4` → WS-03 branch; head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; exactly one changed file, `backend/app/main.py` (16 additions, 0 deletions). Guest access remains principal-only/fail-closed; capability execution remains disabled.
+- Exact-head PR workflow run `49497126997` was IN PROGRESS at checkpoint. No CI pass claimed.
+- PR #44 current head `4a41b9cb5f54316c7ee21cd0b3ad015d2e867f3b`; exact-head run `49496537564` completed FAILURE (frontend success; backend tests failed). The obsolete WS-03 test `test_landing_router_is_not_registered_until_central_composition_approval` still asserts 404 for the route now intentionally registered. WS-03 was asked to replace it with positive registration plus missing/invalid-credential denial tests, preserving principal guard checks (comment `7728517652`).
+- WS-01 was asked to correct the client-supplied cue provenance expectation without weakening provenance trust (comment `7728516777`).
+- WS-07 was asked to trigger exact-head CI and independently verify candidate #75 (comment `7728518469`).
+
+### Phase 7 security audit refinement
+- Inspected production middleware and shared limiter implementation. Production explicitly uses database-backed `consume_shared_rate_limit`; process-local `SlidingWindowRateLimiter` is used only in development/test. Shared limiter exceptions fail closed with 503; its fixed-window counter uses atomic SQL increment and handles first-insert races. SEC-FIND-001 is therefore downgraded from a potential production bypass to a Low assurance gap pending concurrent PostgreSQL tests and guest-path verification.
+- Added Landing router source observations: principal dependency on session/conversation/task/SSE endpoints, rejection of implicit legacy-local actor, owner predicates, owner-bound conditional task transitions, preauthorized event stream and DB shared quota call. WS-03 tests exist for cross-principal denial and retrieval ownership/citation allow-list, but its latest exact-head backend CI failed, so these are not treated as passing evidence.
+- Updated `docs/landing/PHASE_7_LIVE_SECURITY_AUDIT.md`; audit refinement commit `3a90c01069d97f5c0f6a3838f8915553eedf9cdf`.
+- Phase 7 still requires exhaustive route/raw SQL/background-worker inventory, secret-canary and concurrent quota evidence, and independent WS-07 verification.
+
+### Current disposition
+- Phase 6: **BLOCKED** — WS-01 failing test, WS-03 backend CI failure/owner correction, WS-06 guest resolver consumer evidence, WS-04 device/UI evidence, WS-05 integrated policy projection and WS-07 integrated conformance are unresolved.
+- Phase 7: **IN PROGRESS / NOT ACCEPTED** — existing controls are documented and one false-positive concern was narrowed, but full coverage and independent tests are not complete.
+- Phase 6 governance PR #56 exact-head run `49496555099`: SUCCESS (docs/governance CI only).
+- No PR merged, no owner approval requested, no deployment or release acceptance claimed.
+
+### Phase 7 implementation pass — 2026-12-15
+
+- Added `docs/landing/PHASE_7_ROUTE_AND_PERSISTENCE_INVENTORY.md` (commit `c85f3d1278d0cda4281fbb74fd8d2a197f5ba429`): source-declared route inventory for the inspected composition root and Landing router, plus observed scheduler/startup/SSE/task-worker/ORM/Core callsites. Scope is explicitly partial; it is not the full mounted-app route matrix or repository-wide SQL inventory.
+- Updated the live audit to correct workflow `49499827885`: latest previously recorded Phase 7 governance head completed **CANCELLED**, not SUCCESS.
+- PR #77 exact-head test workflow `49499029268` is **SUCCESS** on `e2aa4d3c14810ca5deab5cfee9a598728c5e93c4`.
+- Latest governance documentation changes are committed on `docs/landing-phase7-security-ai-governance`; exact-head CI must be refreshed after these commits.
+- Phase 7 remains **IN PROGRESS / NOT ACCEPTED**. Outstanding producer-owned evidence: WS-03 current green CI and prompt/retrieval/capability denial tests; WS-04 transcript/provenance/device evidence; WS-05 trusted projection evidence; WS-06 guest A0/token/quota evidence; WS-07 independent integrated security/conformance/E2E. Chat 00 still needs full route/SQL inventory, PostgreSQL multi-connection quota tests and secret-canary scanning.
+- Phase 6 remains **BLOCKED**. No approval, merge, security certification or release disposition is claimed.
+
+
+### Phase 7 follow-through — latest refresh
+
+- Phase 7 governance PR #71 exact-head run `49500791380` passed on head `b105215833e306d633b7257c9d91064456cb1345`. New audit/plan commits follow that head and need their own exact-head CI refresh.
+- Chat 00 updated `.github/workflows/daily-os-ci.yml` on PR #75 (workflow commit `ac14d149f5cea2dd7a652064968c3f8e610de87d`) to include root `tests/landing/**` path filters and a conditional WS-07 composition integration job.
+- WS-03 PR #44 advanced to `c1ba46aaeb70ca16ea0a5439385f65accb54ac33`; exact-head run `49501619410` failed (16 failed / 419 passed / 4 skipped; frontend passed). Log evidence includes Landing presentation test signature mismatch and task recovery count mismatch. Owner remediation comment `7729292325`.
+- WS-07 PR #78 Wave A composition E2E head `a6d47132666de964d1e3e6293aa479624b9fdac2` has no exact-head run. It still targets old PR #75 base `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; owner asked to sync to the new shared CI base (comment `7729293278`).
+- WS-07 PR #79 Wave C frontend browser conformance head `123d0d03792e86dc6eeb37767f56e390d3fa6deb`, run `49502041367` was IN PROGRESS at last refresh; frontend-only result does not establish integrated E2E.
+- Phase 6 remains BLOCKED. Phase 7 remains IN PROGRESS / NOT ACCEPTED. No approval, merge, deployment, or release action was taken.
+
+
+### Phase 7 shared quota hardening — 2026-12-15
+
+- Chat 00 PR #77 now changes the shared database limiter to use atomic `UPDATE ... RETURNING request_count`, avoiding a racy follow-up read that could over-deny requests under concurrency.
+- Added a PostgreSQL-only 80-concurrent-call regression with a limit of 13, checking both exact successful consumes and persisted bucket count.
+- Added a dedicated CI step to migrate the PostgreSQL service DB and execute the regression.
+- PR #77 current head: `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`; exact-head workflow `49502942253` queued/in progress at checkpoint. Finding SEC-FIND-001 remains open until this passes; WS-06 guest quota remains a separate owner dependency.
+- Phase 7 remains IN PROGRESS / NOT ACCEPTED.
+
+
+### Latest verification refresh
+
+- WS-07 PR #79 exact-head run `49502041367` passed backend and frontend jobs for its frontend-only browser conformance contribution. This is not combined application E2E.
+- Chat 00 PR #77 current head `ee7eb9cf78a18f01dfbf6ac028c15794423d24b8`, run `49502942253`: in progress, including new PostgreSQL quota concurrency test.
+- Phase 7 PR #71 current head `b4a23893b27dd6a56539455608729a989c52b126`, run `49503077516`: in progress after latest audit updates.
+- WS-07 PR #78 Wave A still has no exact-head run; it must synchronize to workflow-enabled Chat 00 PR #75 base.
+- Phase 7 remains IN PROGRESS / NOT ACCEPTED. Phase 6 remains BLOCKED.
