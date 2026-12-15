@@ -6,7 +6,8 @@ test("public landing renders without mounting the authenticated workspace", asyn
   await expect(page.getByRole("heading", { name: /One companion\. Every possibility\./i })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Skip to content/ })).toHaveAttribute("href", "#cos-main");
-  await expect(page.locator(".app-shell")).toHaveCount(0);\n  await expect(page.getByRole("region", { name: "Companion visual preview" })).toBeVisible();
+  await expect(page.locator(".app-shell")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Companion visual preview" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Explore Companion OS/ })).toHaveAttribute("href", "/app#/overview");
 });
 
