@@ -46,6 +46,7 @@ function disposeObjectResources(root: THREE.Object3D): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
+  const bitmaps = new Set<ImageBitmap>();
   root.traverse(object => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -53,11 +54,16 @@ function disposeObjectResources(root: THREE.Object3D): void {
     (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(material => {
       materials.add(material);
       Object.values(material).forEach(value => {
-        if (value && typeof value === "object" && (value as THREE.Texture).isTexture) textures.add(value as THREE.Texture);
+        if (value && typeof value === "object" && (value as THREE.Texture).isTexture) {
+          const texture = value as THREE.Texture;
+          textures.add(texture);
+          if (typeof ImageBitmap !== "undefined" && texture.image instanceof ImageBitmap) bitmaps.add(texture.image);
+        }
       });
     });
   });
   textures.forEach(texture => texture.dispose());
+  bitmaps.forEach(bitmap => bitmap.close());
   materials.forEach(material => material.dispose());
   geometries.forEach(geometry => geometry.dispose());
 }
@@ -166,6 +172,7 @@ export default function Companion3D() {
     let speakingUntil = 0;
     let latestModelRequest = 0;
     let disposed = false;
+    const pendingModelUrls = new Map<number, string>();
     const animationClock = new THREE.Clock();
     let activeAudio: HTMLAudioElement | null = null;
     let activeAudioRequest = 0;
@@ -470,10 +477,13 @@ export default function Companion3D() {
       if (!file) return;
       const requestId = ++latestModelRequest;
       const url = URL.createObjectURL(file);
+      pendingModelUrls.set(requestId, url);
+      element.dataset.modelRequestId = String(requestId);
       element.dataset.modelLoaded = "false";
       element.dataset.modelAnimations = "";
       new GLTFLoader().load(url, gltf => {
         URL.revokeObjectURL(url);
+        pendingModelUrls.delete(requestId);
         const loadedModel = gltf.scene as THREE.Object3D;
         if (disposed || requestId !== latestModelRequest) { disposeObjectResources(loadedModel); return; }
         if (model) {
@@ -525,6 +535,7 @@ export default function Companion3D() {
         if (idleClip) mixer.clipAction(idleClip).reset().play();
       }, undefined, error => {
         URL.revokeObjectURL(url);
+        pendingModelUrls.delete(requestId);
         if (requestId === latestModelRequest) {
           element.dataset.modelLoaded = "false";
           element.dataset.modelError = error instanceof Error ? error.message : String(error);
@@ -572,7 +583,11 @@ export default function Companion3D() {
         }
       } else if (now > speakingUntil && mouthTarget !== .08) setViseme("rest");
       mouth.scale.y = THREE.MathUtils.damp(mouth.scale.y, .18 + mouthTarget * .85, 15, 1 / 60);
-      if (renderer) renderer.render(scene, camera);
+      if (renderer) {
+        renderer.render(scene, camera);
+        element.dataset.rendererGeometries = String(renderer.info.memory.geometries);
+        element.dataset.rendererTextures = String(renderer.info.memory.textures);
+      }
       raf = requestAnimationFrame(animate);
     };
     animate();
@@ -589,6 +604,8 @@ export default function Companion3D() {
       disposed = true;
       latestModelRequest += 1;
       activeAudioRequest += 1;
+      pendingModelUrls.forEach(url => URL.revokeObjectURL(url));
+      pendingModelUrls.clear();
       cancelAnimationFrame(raf);
       window.speechSynthesis?.cancel();
       activeAudio?.pause();
