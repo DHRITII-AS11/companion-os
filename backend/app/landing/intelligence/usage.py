@@ -89,7 +89,7 @@ def assert_usage_budget(
     if reserved_output_tokens > limits.output_tokens_per_request:
         raise UsageLimitExceeded("Output token reservation exceeds policy")
     totals = store.totals_for_session(actor.principal_id, session_id)
-    if totals.request_count >= limits.requests_per_hour:
+    if totals.request_count >= limits.requests_per_session:
         raise UsageLimitExceeded("Session request budget exhausted")
 
 
