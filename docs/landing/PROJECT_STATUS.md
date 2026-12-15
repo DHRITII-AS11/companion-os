@@ -14,7 +14,7 @@
 | 3 | Repository/Git governance | ACCEPTED | `docs/landing-phase3-git-governance` / #43 | Governance controls documented; no merge authorization implied. |
 | 4 | Workstream assignment and execution plans | ACCEPTED | `docs/landing-phase4-workstream-plans` / #46 | Seven charters, ownership boundaries, PR/branch mapping and integration decisions recorded. Owner approvals/reviews deferred to final pass. |
 | 5 | Dependency/critical-path management | ACCEPTED | `docs/landing-phase4-workstream-plans` / #46 | Exact current PR heads/bases, ancestry, changed-file overlaps, stale/diverged branches, blockers and implementation order recorded in `PHASE_5_DEPENDENCY_AND_CRITICAL_PATH_PLAN.md`. |
-| 6 | Integration governance | NOT STARTED | — | Next phase; begins only when explicitly started. |
+| 6 | Integration governance | IN PROGRESS | `docs/landing-phase6-integration-governance` | Initial integration charter, ownership rules, integration waves, manifest, defect protocol and exit gates committed. Runtime integration and exact-SHA evidence remain pending. |
 | 7 | Security and AI governance | NOT STARTED | — | Follows Phase 6. |
 | 8 | QA and acceptance | NOT STARTED | — | Follows Phase 7. |
 | 9 | Release/deployment governance | NOT STARTED | — | Follows Phase 8. |
