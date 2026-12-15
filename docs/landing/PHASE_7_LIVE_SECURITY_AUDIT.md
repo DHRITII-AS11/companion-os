@@ -175,3 +175,34 @@ The previously pending Phase 7 governance workflow run `49499827885` for head `6
 ### Current disposition
 
 The new inventory is a Chat 00-owned implementation deliverable, not a complete authorization matrix. The outstanding work depends on producer-owned implementation/evidence (WS-03, WS-04, WS-05, WS-06 and WS-07), plus distributed PostgreSQL quota tests and secret-canary scanning. Phase 6 remains BLOCKED. Phase 7 remains IN PROGRESS / NOT ACCEPTED; no merge, security certification or release is authorized.
+
+
+## 9. Latest implementation and CI refresh — 2026-12-15
+
+### Governance branch exact-head result
+
+- PR #71 head `b105215833e306d633b7257c9d91064456cb1345`.
+- Exact-head `pull_request` workflow run `49500791380`: **SUCCESS** (backend and frontend jobs).
+- The earlier run `49499827885` for a prior head remains cancelled; it is superseded by the successful run above.
+- Cloudflare's separate preview bot reported a failed/not-deployed preview for the docs-only PR head. This is not a GitHub Actions failure and no deployment is claimed or required for this documentation-only security branch.
+
+### Chat 00 CI integration change for WS-07
+
+Updated `.github/workflows/daily-os-ci.yml` on Chat 00 composition PR #75 to:
+- include `tests/landing/**` in push and pull-request path filters;
+- add a separate `landing-integration` job that installs the locked backend dependencies and runs `tests/landing/run_phase4_composition.sh`;
+- conditionally run that job only when the focused runner exists in the candidate checkout, so the composition-only PR does not report a false green for tests that are not present.
+
+Workflow commit: `ac14d149f5cea2dd7a652064968c3f8e610de87d`. This is Chat 00-owned shared CI integration. PR #78 remains based on the previous #75 head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; its branch must synchronize with the updated base before an exact-head run can include the new job. No WS-07-owned files were modified.
+
+### Fresh WS-03 producer evidence
+
+WS-03 PR #44 advanced to head `c1ba46aaeb70ca16ea0a5439385f65accb54ac33`. Exact-head workflow `49501619410`: **FAILURE**; frontend job succeeded, backend test step failed with **16 failed, 419 passed, 4 skipped**. The log confirms the WS-03 task-recovery expectation still differs (`skipped: 0` vs expected `1`); it also includes repeated Landing presentation test failures because `derive_companion_state` is invoked with a positional task although the imported function accepts no positional arguments. The three agent approval/step-up failures are still part of the owner remediation scope unless corrected in a newer head. This is a producer CI blocker, not a Chat 00 fix; no WS-03-owned test or implementation was edited.
+
+### WS-07 current Phase 4 evidence
+
+- PR #78 (real composition E2E Wave A) head `a6d47132666de964d1e3e6293aa479624b9fdac2`, based on old #75 head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; no exact-head PR workflow run returned. Test suite is authored but not yet verified.
+- PR #79 (public Landing browser conformance Wave C) head `123d0d03792e86dc6eeb37767f56e390d3fa6deb`; exact-head run `49502041367` was still in progress at this refresh. Its scope is frontend-only and does not prove integrated backend+frontend E2E.
+- PR #78 records Waves B–E dependencies: guest-to-Landing actor resolver, combined frontend/backend candidate, trusted capability registry/policy binding, and composed renderer/voice path. These remain integration dependencies, not approval tasks.
+
+**Disposition:** Phase 7 remains IN PROGRESS / NOT ACCEPTED. Chat 00 CI integration work is implemented, but WS-03 producer CI remains failing and WS-07 Wave A has no exact-head execution yet. Phase 6 remains BLOCKED. Capability execution remains disabled; guest access remains principal-only/fail-closed. No approvals, merges, deployment, security certification or release acceptance are claimed.
