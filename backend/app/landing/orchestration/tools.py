@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Protocol
+import copy
 import json
 import re
 import time
@@ -121,6 +122,20 @@ class ToolRegistry:
             if canonical_id != descriptor.tool_id or canonical_version != descriptor.version:
                 raise ValueError("Tool metadata does not match canonical capability identity")
             self._validate_descriptor(descriptor)
+            descriptor = ToolDescriptor(
+                tool_id=descriptor.tool_id, version=descriptor.version,
+                description=descriptor.description,
+                input_schema=copy.deepcopy(descriptor.input_schema),
+                output_schema=copy.deepcopy(descriptor.output_schema),
+                permission_requirements=tuple(descriptor.permission_requirements),
+                execution_environment=descriptor.execution_environment,
+                timeout_seconds=descriptor.timeout_seconds,
+                rate_limit_count=descriptor.rate_limit_count,
+                rate_limit_window_seconds=descriptor.rate_limit_window_seconds,
+                available=descriptor.available,
+                risk_classification=descriptor.risk_classification,
+                module_owner=descriptor.module_owner,
+            )
             key = (descriptor.tool_id, descriptor.version)
             if key in seen:
                 raise ValueError("Canonical tool catalogue contains duplicate identities")
