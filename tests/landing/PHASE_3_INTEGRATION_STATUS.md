@@ -35,7 +35,7 @@ PR #64 (`feat/chat07-phase3-ws06-guest-integration`), based on Chat 06 PR #59:
 
 ### WS-04 — Voice conversation and speech output adapter
 
-PR #65 (`feat/chat07-phase3-ws04-voice-integration`), based on Chat 04 PR #47:
+PR #66 (`feat/chat07-phase3-ws04-voice-integration-v2`), based on Chat 04 PR #47:
 - Connects the actual `VoiceConversationController` to the actual `createCharacterSpeechOutput` adapter in a browser-level test.
 - Verifies final speech is not submitted before explicit confirmation.
 - Verifies edited Hindi transcript and locale flow through the existing response and speech-output adapters.
