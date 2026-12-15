@@ -194,3 +194,24 @@ The composition test now also sends three guest-shaped authorization values (inc
 - These assertions exercise the actual Chat 02 LandingCompanionStage adapter on the existing public Landing branch. They do not alter producer code or duplicate the WS-01 renderer.
 - The follow-up commit requires a new exact-head CI run; the earlier successful run is not evidence for the new head.
 - Wave C therefore remains partial: the public Landing browser slice has passed once, but the full integrated browser flow, task state/stream reconnect, and combined backend/frontend candidate remain outstanding.
+
+
+## Final dependency and exact-head refresh — 2026-12-15
+
+### Wave C browser run correction
+
+- The first CI run after adding the IntersectionObserver fallback test (run 49500702676) executed 41 browser tests successfully and failed only the new fallback test. Root cause: the test defined `window.IntersectionObserver` with value `undefined`, which leaves the property present; the producer adapter checks property presence and then attempts construction. This did not simulate an unavailable browser API.
+- Corrected the test to remove the property with `Reflect.deleteProperty(window, "IntersectionObserver")` on WS-07's test branch. Follow-up exact-head run 49502041367 is in progress on commit 123d0d03792e86dc6eeb37767f56e390d3fa6deb. No result is claimed until it completes.
+
+### Producer integration refresh
+
+- Chat 03 PR #44 has advanced to head `c1ba46aaeb70ca16ea0a5439385f65accb54ac33`, adding Phase 4 agent orchestration, Phase 5 tool/MCP adapter boundaries and Phase 6 presentation/public-event projection. These remain injected/fail-closed interfaces pending canonical runtime/registry/policy/approval bindings.
+- Chat 00 PR #75 still composes the older Chat 03 head `4a41b9cb5f54316c7ee21cd0b3ad015d2e867f3b`; its base is behind current Chat 03 PR #44. Its exact-head backend run 49497126997 remains failed (5 producer-owned failures, 393 passes, 4 skips). WS-07 cannot advance the composed backend tests to the newer producer implementation until Chat 00 publishes an updated composition candidate.
+- Chat 06 PR #73 is public principal registration/authentication only. PR #59 remains guest-trial data isolation. Neither changed-file set contains a trusted guest-to-Landing actor resolver or composition wiring; Wave B remains blocked.
+- Chat 05 PR #54 remains frontend capability projection/normalization and design work. It does not supply the trusted server registry/policy endpoint needed to exercise live capability discovery through Landing; Wave D remains blocked.
+- Chat 04 PR #47 supplies speech recognition/output/conversation adapters. Chat 01 PR #76 supplies authoritative renderer state projection; PR #70 supplies viseme timeline; PR #72 supplies renderer updates. These are separate producer branches and are not wired through Chat 02's Landing stage in one application candidate; Wave E remains blocked at the cross-workstream composition boundary.
+- Chat 02 PR #42 remains the separate public Landing + Companion hero frontend branch. PR #79 validates that frontend candidate; it is not a combined Chat 00 backend + Chat 02 frontend branch.
+
+### Phase 4 disposition
+
+WS-07 has implemented the independently testable composition and browser conformance slices within its owned test paths. Phase 4 cannot truthfully be marked complete: Wave A is based on a stale Chat 00 composition candidate with producer CI failures; Wave B requires the guest actor bridge; Wave C lacks a combined backend/frontend candidate and is awaiting corrected exact-head CI; Wave D lacks trusted live registry/policy wiring; Wave E lacks the composed renderer/voice state path. These are implementation dependencies, not approval tasks. No producer code, shared CI workflow, or other workstream-owned paths are modified by WS-07.
