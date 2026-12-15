@@ -5,53 +5,47 @@
 **Policy:** Maintain a source-of-truth documentation set during implementation. Final approvals and merge/release records are added collectively at the end.
 
 ## 1. Documentation source of truth
-
-docs/landing/ is the authoritative home for the landing initiative. Maintain:
-- PROJECT_STATUS.md — current phase state, exact branch/commit/CI and blockers.
-- PHASE_7_SECURITY_AND_AI_GOVERNANCE_PLAN.md and PHASE_7_LIVE_SECURITY_AUDIT.md — security controls and findings.
-- PHASE_7_ROUTE_AND_PERSISTENCE_INVENTORY.md — source inventory with explicit coverage limits.
-- PHASE_8_QA_AND_ACCEPTANCE_IMPLEMENTATION.md — test strategy and evidence gates.
-- PHASE_9_RELEASE_AND_DEPLOYMENT_IMPLEMENTATION.md — release controls and external dependencies.
-- PHASE_10_DOCUMENTATION_AND_PROJECT_MEMORY.md — documentation policy and index.
-- SECURITY_FINDINGS_REGISTER.md — finding lifecycle and residual risks.
-- RELEASE_EVIDENCE_TEMPLATE.md — immutable release evidence format.
-- workstreams/ — one charter/status page per WS-01 through WS-07.
-- architecture/ and decisions/ — architecture records, interfaces and ADRs.
+`docs/landing/` is authoritative for the Landing initiative:
+- `PROJECT_STATUS.md`: phase state, exact branch/commit/CI and blockers.
+- Phase 7 security plan/audit/inventory and `SECURITY_FINDINGS_REGISTER.md`.
+- Phase 8 QA strategy, journeys and acceptance evidence.
+- Phase 9 release controls and release evidence.
+- `README.md`: documentation index and evidence vocabulary.
+- `workstreams/README.md`: live workstream backfill protocol and refresh disposition.
+- `workstreams/WORKSTREAM_STATUS_TEMPLATE.md`: producer-owned record schema.
+- `decisions/ADR-*.md`: append-only architecture decisions; template at `decisions/ADR_TEMPLATE.md`.
 
 ## 2. Update protocol
-
 1. Update the relevant workstream and phase record in the same implementation change as code or tests.
 2. Include exact source SHA, changed paths, test command, workflow run and result.
-3. Distinguish IMPLEMENTED, TESTED, VERIFIED, ACCEPTED and DEPLOYED; never use them interchangeably.
+3. Distinguish IMPLEMENTED, TESTED, VERIFIED, ACCEPTED and DEPLOYED.
 4. Record skipped, cancelled, missing or stale CI as unverified.
 5. Keep unresolved issues with owner, severity, reproduction and next implementation action.
-6. Preserve historical decisions; append superseding evidence rather than silently rewriting past status.
-7. Do not store credentials, private personal data, raw user prompts or production data in project documentation.
-8. ADRs capture context, decision, alternatives, consequences and status. A later change creates a superseding ADR; it does not erase original rationale.
+6. Preserve historical decisions; append superseding evidence rather than silently rewriting history.
+7. Never store credentials, private personal data, raw user prompts or production data.
+8. An ADR records context, decision, alternatives, consequences and evidence; it does not replace tests or approval.
 
-## 3. Workstream register structure
+## 3. Implemented documentation controls
+- Documentation index, workstream status template, ADR template, acceptance and release evidence templates.
+- `scripts/landing_docs_gate.py` checks required documentation artifacts and phase references.
+- `scripts/landing_release_evidence_gate.py` validates machine-readable release evidence structure.
+- `workstreams/README.md` explicitly records WS-01–WS-07 backfill as REFRESH REQUIRED rather than fabricating current heads or CI status.
+- `decisions/ADR-001-trust-boundaries-and-release-evidence.md` records the proposed trust-boundary and immutable-release-evidence baseline.
+- Governance CI checks documentation integrity and release-evidence negative-path behavior.
 
-Each workstream page should contain charter and exclusive ownership; implementation branch and current PR; exact head SHA; completed slices; test commands and exact-head CI; dependencies and blockers; changed files and protected-file boundaries; remaining implementation actions; approval status kept separate from implementation status.
+## 4. Workstream memory/backfill
+The previous workstream table is retained as a dated historical snapshot, not live truth. Each owner record must be refreshed from current PR metadata and exact-head workflow/job evidence. The backfill checklist is in `workstreams/README.md`. Chat 00 must not overwrite producer-owned status or infer completion from PR descriptions.
 
-## 4. Implemented documentation integrity tooling
-
-scripts/landing_docs_gate.py verifies that the core Phase 7–10, status, security register and release evidence artifacts exist and are non-empty, and that project status references all four phases. The dedicated Landing governance gates workflow executes this check on documentation and tooling changes.
-
-## 5. Current directory contract
-
-docs/landing/ must contain PROJECT_STATUS.md, the Phase 7 security plan/audit/source inventory, Phase 8 QA implementation, Phase 9 release implementation, Phase 10 documentation policy, SECURITY_FINDINGS_REGISTER.md, RELEASE_EVIDENCE_TEMPLATE.md, workstreams/, architecture/ and decisions/.
-
-## 6. Implementation checklist
-
+## 5. Implementation checklist
 - [x] Define documentation source of truth and update protocol.
-- [x] Define workstream record schema and status vocabulary.
-- [x] Add documentation index, workstream status template, ADR template, acceptance evidence template and release evidence template.
-- [x] Add documentation integrity script and CI gate.
-- [ ] Backfill current WS-01–WS-07 workstream records from each active implementation branch.
-- [ ] Add ADRs for approved architecture decisions with links to original decisions.
-- [ ] Reconcile every old status statement against current exact-head GitHub evidence.
-- [ ] Complete final consolidated implementation, approval and release history after all workstreams finish.
+- [x] Define workstream record schema and evidence vocabulary.
+- [x] Add documentation index and workstream/ADR/acceptance/release templates.
+- [x] Add documentation integrity gate and CI execution.
+- [x] Add append-only ADR-001 baseline.
+- [x] Add WS-01–WS-07 backfill register with explicit refresh-required state.
+- [ ] Fetch and reconcile every active producer PR/head/base and exact-head workflow/job result.
+- [ ] Add approved architecture decisions with links to original decision evidence; ADR-001 remains PROPOSED.
+- [ ] Complete final historical reconciliation after all workstreams finish.
 
-## 7. Disposition
-
-The documentation system and automated integrity gate are implemented in this branch. Historical workstream status is not silently upgraded; stale records remain marked for refresh until current producer evidence is fetched.
+## 6. Disposition
+Documentation system and backfill protocol are implemented. The live producer evidence refresh and collective historical reconciliation remain outstanding. Phase 10 is not formally complete until those owner records are refreshed and the final collective pass occurs.
