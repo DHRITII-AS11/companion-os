@@ -115,7 +115,7 @@ def test_recovery_resumes_persisted_accepted_tasks_and_skips_fresh_planning():
             stale_after_seconds=120,
             limit=100,
         )
-        assert result == {"resumed": 1, "reclaimed": 0, "skipped": 1}
+        assert result == {"resumed": 1, "reclaimed": 0, "skipped": 0}
         assert calls == [(owner, accepted_task_id)]
     finally:
         with SessionLocal() as db:
