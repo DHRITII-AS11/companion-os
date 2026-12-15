@@ -253,6 +253,9 @@ export default function Companion3D() {
       });
     };
 
+    setViseme("rest");
+    element.dataset.visemeCueCount = "0";
+
     const applyExpression = (emotion: string) => {
       element.dataset.activeExpression = emotion;
       const names: Record<string, string[]> = {
