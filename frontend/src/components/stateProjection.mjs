@@ -95,8 +95,9 @@ export function createCompanionStateProjector({ maxTasks = 256, maxEvents = 512 
     rememberCursor(detail.task_id, nextCursor);
     const request = pending.get(detail.task_id);
     if (request && detail.sequence >= request.requestedSequence) pending.delete(detail.task_id);
+    const reconciling = pending.has(detail.task_id);
     rememberEvent(detail.event_id);
-    return { status: "accepted", detail, cursor: nextCursor };
+    return { status: "accepted", detail, cursor: nextCursor, reconciling };
   }
 
   function acceptSnapshot(detail) {
