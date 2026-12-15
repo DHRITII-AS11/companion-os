@@ -17,8 +17,8 @@
 | 6 | Integration governance | BLOCKED | `docs/landing-phase6-integration-governance` / #56 | Producer failure diagnosed and assigned; WS-01/03/04/05/06/07 runtime gates and exact-SHA integrated candidate remain open. |
 | 7 | Security and AI governance | IN PROGRESS | `docs/landing-phase7-security-ai-governance` / #71; implementation #88; concurrency fix #89 | Threat model, security controls, regression tooling and secret scanning implemented in Chat 00; guest, raw SQL/Core, prompt/retrieval and producer-owned evidence remain open. Phase 6 remains BLOCKED. |
 | 8 | QA and acceptance | IN PROGRESS | `feat/chat00-phases7-10-implementation` / #88 | 12-journey model, exact-SHA evidence rules, manifest validator, regression tests and dedicated CI implemented. Producer-integrated E2E, device, performance and final evidence remain blocked/open. |
-| 9 | Release/deployment governance | IN PROGRESS | `feat/chat00-phases7-10-implementation` / #88 | Exact-SHA and production configuration preflight implemented; protected deployment, restore/rollback and production smoke evidence remain open. |
-| 10 | Documentation/project memory | IN PROGRESS | `feat/chat00-phases7-10-implementation` / #88 | Documentation index, status policy, ADR/workstream templates and integrity gate implemented; live workstream backfill and historical reconciliation remain open. |
+| 9 | Release/deployment governance | IN PROGRESS | `feat/chat00-phases7-10-implementation` / #88 | Added exact-SHA + production config preflight, candidate-bound SHA-256 release-evidence manifest validator, negative-path CI and tests. Real artifact, protected deployment, restore/rollback, monitoring and production smoke evidence remain absent. |
+| 10 | Documentation/project memory | IN PROGRESS | `feat/chat00-phases7-10-implementation` / #88 | Added append-only ADR-001, WS-01–WS-07 backfill register, expanded docs integrity gate and CI. Producer-owned live exact-head backfill and historical reconciliation remain open. |
 
 ## Workstream register
 
@@ -208,3 +208,25 @@ Owner coordination comments were posted to #37, #44 and #57 (IDs `7728402607`, `
 - Phase 7 PR #71 current head `b4a23893b27dd6a56539455608729a989c52b126`, run `49503077516`: in progress after latest audit updates.
 - WS-07 PR #78 Wave A still has no exact-head run; it must synchronize to workflow-enabled Chat 00 PR #75 base.
 - Phase 7 remains IN PROGRESS / NOT ACCEPTED. Phase 6 remains BLOCKED.
+
+
+## Phase 9–10 implementation refresh — 2026-12-15
+
+**Implementation branch:** `feat/chat00-phases7-10-implementation`  
+**Latest recorded head:** `0e7875f151cc23f4e29881c3d04e4ab853c461ed`  
+**Disposition:** Implementation additions committed to draft PR #88; no approvals, merge or deployment performed.
+
+### Phase 9 additions
+- Added `scripts/landing_release_evidence_gate.py` for fail-closed validation of candidate SHA, SHA-256 artifact digest, four successful exact-SHA workflow runs and six operational evidence gates.
+- Added `backend/tests/test_landing_release_evidence_gate.py` covering valid structure, mismatched SHA, missing restore/rollback evidence, malformed digest, failed run and explicit approval/deployment state.
+- Added a blocked starter manifest; governance CI verifies it is rejected.
+- Protected deployment, real artifact provenance, backup/restore, rollback, monitoring and production smoke remain external/authorization-dependent.
+
+### Phase 10 additions
+- Added `workstreams/README.md` with explicit WS-01–WS-07 REFRESH REQUIRED dispositions and a repeatable PR/head/workflow/job backfill protocol. This avoids inventing current owner status from stale snapshots.
+- Added proposed append-only `decisions/ADR-001-trust-boundaries-and-release-evidence.md`.
+- Expanded documentation integrity validation to require the new register, manifest and ADR and all seven workstream identifiers.
+- Added all new governance tests to the dedicated CI workflow.
+
+### Verification boundary
+These additions are implementation only until the workflow runs on this exact head and all jobs pass. The example release manifest is intentionally invalid. Phase 9 and Phase 10 remain IN PROGRESS; Phase 6 remains BLOCKED and Phase 8 integrated acceptance remains incomplete.
