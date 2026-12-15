@@ -134,6 +134,13 @@ def test_landing_api_task_lifecycle_and_cross_principal_isolation(monkeypatch):
         assert created.status_code == 200
         conversation_id = created.json()["data"]["conversation_id"]
 
+        execution_denied = client.post(
+            f"/api/v1/landing/conversations/{conversation_id}/tasks",
+            json={"message": "Run a capability.", "execution_preference": "execute_allowed"},
+        )
+        assert execution_denied.status_code == 409
+        assert "not enabled" in execution_denied.json()["detail"]
+
         headers = {"Idempotency-Key": "landing-test-idempotency-001"}
         submitted = client.post(
             f"/api/v1/landing/conversations/{conversation_id}/tasks",
