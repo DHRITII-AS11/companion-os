@@ -233,7 +233,7 @@ def _process_task(actor_id: str, task_id: str) -> None:
                     "evidence": response["evidence"], "limitations": response["limitations"],
                     "actions_performed": [],
                 })
-                conversation.payload = {**conversation_payload, "messages": messages[-200:],
+                conversation.payload = {**conversation_payload, "messages": messages,
                                         "updated_at": stamp, "last_task_id": task_id}
             db.commit()
         except Exception:
@@ -319,7 +319,7 @@ def create_task(conversation_id: str, body: TaskCreate, request: Request, backgr
     conversation_payload = dict(conversation.payload)
     messages = list(conversation_payload.get("messages", []))
     messages.append({"message_id": user_message_id, "role": "user", "content": message, "created_at": stamp})
-    conversation_payload.update({"messages": messages[-200:], "last_task_id": task_id, "updated_at": stamp})
+    conversation_payload.update({"messages": messages, "last_task_id": task_id, "updated_at": stamp})
     conversation.payload = conversation_payload
     db.commit()
     # Persist admission before handing off work. The in-process background runner is
