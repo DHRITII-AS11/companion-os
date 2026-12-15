@@ -275,3 +275,33 @@ PR #55 run 49490258003: frontend passed. Backend failed only `tests/test_guest_t
 - Phase 6 governance PR #56 exact head `77d913cfb410b253892fe4cef00c4826f64633f7`: run 49491897744 was **QUEUED** at the latest refresh.
 
 The WS-05 CI gate is now green. The remaining blockers prevent integrated candidate acceptance; Phase 6 remains **BLOCKED**.
+
+
+## 14. Exact-head verification refresh — 2026-12-15 (latest)
+
+| PR | Exact head | Latest PR workflow | Current finding |
+|---|---|---|---|
+| #37 | `43389d7712d6e6d07060bd12caad2aef5f003251` | 49485172881 — FAILURE | GLB and backend jobs pass; generated-GLB Playwright test fails on all five projects at `ws01-companion-glb.spec.ts:132` because the test expects untrusted client provenance to become `forced_alignment`. Owner notified in #37 comment 7727840336. |
+| #44 | `40f3d75168b138ea20020382e552c5000d2bbf27` | 49491676366 — SUCCESS | Producer branch CI is green; composition integration is represented separately by #61. |
+| #47 | `6bead2fa85c889d5c0a1ab532fdaf4e8cc449967` | 49490765731 — SUCCESS | Current PR head differs from the prior snapshot; UI transcript handshake and physical-device evidence remain outstanding. |
+| #49 | `f36491d503d386037a6e8277ee67593decdfd111` | 49490720844 — SUCCESS | Stacked model branch CI is green; dependent renderer acceptance and physical/model evidence remain open. |
+| #54 | `8e8bd6268fbf708d65e29e64bbfd480f44ce12ce` | 49491109808 — SUCCESS | Isolated capability discovery CI green; integrated metadata-only projection/policy conformance remains to be tested. |
+| #55 | `fba080eb21318a6b51552baf8bf17bc82b28ca3c` | 49490258003 — FAILURE | Backend quota test still fails at `tests/test_guest_trials.py:53`: over-limit consume returns True; 335 passed, 4 skipped, 1 failed. Owner notified in #55 comment 7727840998. |
+| #57 | `43e2e7a6fed8db13029980acd193bdec280a6638` | No PR workflow run | Exact-head CI and integrated-candidate conformance still missing. Owner notified in #57 comment 7727842472. |
+| #61 | `4b757d06061aed68bbc1f5774cc6392a102da14c` | 49491791806 — FAILURE | Frontend passes; backend fails stale WS-03 test `test_landing_router_is_not_registered_until_central_composition_approval` because the now-registered route returns 200 instead of the obsolete expected 404. WS-03 owner notified in #44 comment 7727841803. |
+| #56 | `65dd2dfcd04838a8946f7938e374e4c1fe1484bc` | 49491897744 — CANCELLED | Governance docs PR remains open/draft; runtime integration evidence is tracked independently. |
+
+All nine PRs remain open and unmerged; all report mergeable=true at this refresh. Exact-head run results supersede earlier pending/queued snapshots above. No owner-owned source files were modified by Chat 00, and no approvals or merges were performed.
+
+### Current disposition
+
+**Phase 6 remains BLOCKED.** The Chat 00 composition-root slice exists but its exact-head backend test is red until the WS-03-owned obsolete 404 expectation is corrected while preserving auth checks. WS-01 provenance test and WS-06 quota enforcement are also red; WS-07 exact-head CI is absent. Green isolated CI on #44/#47/#49/#54 is not an integrated candidate acceptance. No exact integrated candidate manifest or successful independent conformance/E2E run exists yet.
+
+### Next execution gates
+
+- [ ] WS-01 corrects provenance assertion without weakening renderer trust boundary; new #37 exact-head CI green.
+- [ ] WS-03 updates obsolete router-registration test and reruns #61 exact-head CI green.
+- [ ] WS-06 fixes atomic quota exhaustion and obtains green #55 exact-head CI before guest resolver integration.
+- [ ] WS-07 runs exact-head CI and conformance/security/E2E against a pinned integrated candidate SHA.
+- [ ] Verify WS-02 stack ancestry/overlap and WS-04 transcript/device handshake evidence.
+- [ ] Produce candidate manifest, exact included source SHAs and exact-SHA test evidence; only then accept Phase 6.
