@@ -123,3 +123,74 @@ def test_shared_catalogue_resources_are_read_only_for_principal_sessions():
         row.title = "tampered"
         with pytest.raises(PermissionError, match="read-only"):
             db.flush()
+
+
+def test_structured_model_adapter_uses_https_and_bounded_json_response(monkeypatch):
+    from app.config import settings
+    from app.llm import complete_json
+
+    captured = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": '{"ok": true}'}}]}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr(settings, "ai_api_key", "test-provider-key")
+    monkeypatch.setattr(settings, "ai_model", "test-model")
+    monkeypatch.setattr(settings, "ai_base_url", "https://provider.example/v1")
+    monkeypatch.setattr("app.llm.httpx.post", fake_post)
+
+    assert complete_json("system", "untrusted user input") == {"ok": True}
+    assert captured["url"] == "https://provider.example/v1/chat/completions"
+    assert captured["follow_redirects"] is False
+    assert captured["timeout"].connect == 8.0
+    assert captured["json"]["max_tokens"] == 900
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "[]",
+        '"string"',
+        "not-json",
+        "x" * 16_001,
+    ],
+)
+def test_structured_model_adapter_rejects_nonobject_invalid_and_oversized_output(monkeypatch, content):
+    from app.config import settings
+    from app.llm import ModelProviderError, complete_json
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": content}}]}
+
+    monkeypatch.setattr(settings, "ai_api_key", "test-provider-key")
+    monkeypatch.setattr(settings, "ai_model", "test-model")
+    monkeypatch.setattr(settings, "ai_base_url", "https://provider.example/v1")
+    monkeypatch.setattr("app.llm.httpx.post", lambda *args, **kwargs: Response())
+
+    with pytest.raises(ModelProviderError):
+        complete_json("system", "untrusted user input")
+
+
+def test_structured_model_adapter_rejects_non_tls_remote_provider(monkeypatch):
+    from app.config import settings
+    from app.llm import ModelProviderError, complete_json
+
+    monkeypatch.setattr(settings, "ai_api_key", "test-provider-key")
+    monkeypatch.setattr(settings, "ai_model", "test-model")
+    monkeypatch.setattr(settings, "ai_base_url", "http://provider.example/v1")
+
+    with pytest.raises(ModelProviderError, match="HTTPS"):
+        complete_json("system", "input")
