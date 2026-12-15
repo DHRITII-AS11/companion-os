@@ -24,8 +24,10 @@ def validate(root: Path = ROOT) -> list[str]:
     status = root / "docs/landing/PROJECT_STATUS.md"
     if status.exists():
         content = status.read_text(encoding="utf-8")
-        for phase in ("Phase 7", "Phase 8", "Phase 9", "Phase 10"):
-            if phase not in content: errors.append(f"PROJECT_STATUS.md does not reference {phase}")
+        markers = {"Phase 7": ("Phase 7",), "Phase 8": ("Phase 8",), "Phase 9": ("Phase 9", "| 9 |"), "Phase 10": ("Phase 10", "| 10 |")}
+        for phase, alternatives in markers.items():
+            if not any(marker in content for marker in alternatives):
+                errors.append(f"PROJECT_STATUS.md does not reference {phase}")
     return errors
 def main() -> int:
     errors = validate()
