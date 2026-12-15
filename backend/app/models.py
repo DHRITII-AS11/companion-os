@@ -52,7 +52,11 @@ class Memory(Base):
     content: Mapped[str] = mapped_column(Text)
     importance: Mapped[int] = mapped_column(Integer, default=3)
     tags: Mapped[list] = mapped_column(JSON, default=list)
+    source_type: Mapped[str] = mapped_column(String(32), default="user_explicit", server_default="user_explicit")
+    source_ref: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    confidence: Mapped[float] = mapped_column(Float, default=1.0, server_default="1.0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
 class Workflow(Base):
     __tablename__ = "workflows"
