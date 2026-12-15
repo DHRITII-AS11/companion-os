@@ -15,7 +15,7 @@ export type CompanionStateDetailV1 = {
 };
 export type CompanionStateSnapshotV1 = CompanionStateDetailV1 & { task_id: string; sequence: number; status_version: number; request_id: string };
 export type StateProjectionResult =
-  | { status: "accepted"; detail: CompanionStateDetailV1; cursor: { sequence: number; statusVersion: number } | null; reconciled?: boolean }
+  | { status: "accepted"; detail: CompanionStateDetailV1; cursor: { sequence: number; statusVersion: number } | null; reconciled?: boolean; reconciling?: boolean }
   | { status: "gap"; taskId: string; afterSequence: number; requestedSequence: number; requestId: string }
   | { status: "stale" | "stale-snapshot"; cursor: { sequence: number; statusVersion: number } }
   | { status: "duplicate" | "invalid" | "unsolicited-snapshot" };
