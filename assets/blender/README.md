@@ -127,3 +127,18 @@ states reduce it. Shader uniforms update in the existing render loop, and shader
 motion respect reduced-motion preferences. WebGL unavailability retains the existing
 accessible fallback. Browser acceptance verifies material instrumentation and
 state-driven intensity; visual calibration remains part of final approval.
+
+
+## Phase 9 — dynamic capability-card interaction
+
+The existing Three.js Companion renderer now observes the semantic capability-card
+surface owned by Chat 05 through delegated pointer, focus and activation listeners.
+Selectable cards can trigger a transient point/curious reaction on hover or keyboard
+focus and a present/friendly reaction on activation. Leaving the card restores the
+idle presentation. Unavailable cards and cards without an Explore action are ignored.
+
+The renderer does not duplicate or modify the capability catalogue, card components,
+card styles, routing or execution policy. Authoritative task state, voice activity and
+reduced-motion preferences take priority over these transient presentation reactions.
+Card interactions never create or mutate task state. Pure contract tests and generated
+GLB browser acceptance cover validation, interaction, reset and state-priority behavior.
