@@ -14,6 +14,9 @@ REQUIRED_VISEMES = {
     "viseme_aa", "viseme_ee", "viseme_oh",
     "viseme_fv", "viseme_mbp", "viseme_rest",
 }
+REQUIRED_EXPRESSIONS = {
+    "smile", "happy", "sad", "angry", "surprised", "thinking", "blink",
+}
 REQUIRED_CLIPS = {
     "Companion_Idle", "Companion_Wave", "Companion_Present",
     "Companion_Point", "Companion_Think", "Companion_Talk_Demo",
@@ -93,6 +96,9 @@ def validate(document: dict, require_full: bool = True) -> list[str]:
         missing = sorted(REQUIRED_VISEMES - target_names)
         if missing:
             errors.append("missing facial viseme morph targets: " + ", ".join(missing))
+        missing_expressions = sorted(REQUIRED_EXPRESSIONS - target_names)
+        if missing_expressions:
+            errors.append("missing facial expression morph targets: " + ", ".join(missing_expressions))
         clip_names = {str(item.get("name", "")) for item in animations}
         missing_clips = sorted(REQUIRED_CLIPS - clip_names)
         if missing_clips:

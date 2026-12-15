@@ -53,6 +53,9 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_fv");
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_mbp");
   await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain("viseme_rest");
+  for (const expression of ["smile", "happy", "sad", "angry", "surprised", "thinking", "blink"]) {
+    await expect.poll(() => viewer.getAttribute("data-model-morph-targets")).toContain(expression);
+  }
   // The browser-side SkinnedMesh count is the runtime proof; node metadata is validated in the GLB build job.
   await expect.poll(async () => Number(await viewer.getAttribute("data-model-skinned-meshes"))).toBeGreaterThan(0);
   for (const gesture of ["wave", "presenting", "point", "thinking", "talk"]) {
@@ -69,6 +72,15 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect(viewer).toHaveAttribute("data-companion-task-sequence", "1");
   await expect(viewer).toHaveAttribute("data-companion-task-status-version", "1");
   await expect(viewer).toHaveAttribute("data-last-animation", "think");
+  await expect(viewer).toHaveAttribute("data-active-expression", "thinking");
+  for (const [index, emotion] of ["happy", "sad", "angry", "surprised", "thinking", "friendly"].entries()) {
+    await page.evaluate(({ sequence, emotion }) => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+      version: 1, event_id: `ws01-expression-${emotion}`, occurred_at: new Date().toISOString(),
+      source: "intelligence", task_id: "task-ws01-acceptance", sequence, status_version: sequence,
+      state: "planning", emotion
+    } })), { sequence: index + 2, emotion });
+    await expect(viewer).toHaveAttribute("data-active-expression", emotion);
+  }
   // Intelligence cannot publish unscoped state that overwrites an active task projection.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
     version: 1, event_id: "ws01-state-unscoped-intelligence", occurred_at: new Date().toISOString(),

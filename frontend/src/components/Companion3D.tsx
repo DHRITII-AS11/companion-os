@@ -252,6 +252,7 @@ export default function Companion3D() {
     };
 
     const applyExpression = (emotion: string) => {
+      element.dataset.activeExpression = emotion;
       const names: Record<string, string[]> = {
         neutral: [], happy: ["smile", "happy"], excited: ["smile", "excited"], confident: ["smile", "happy"],
         sad: ["sad"], concerned: ["sad"], angry: ["angry"], surprised: ["surprised"], curious: ["surprised"],
@@ -454,7 +455,7 @@ export default function Companion3D() {
     const onStateV1 = (event: Event) => {
       const detail = (event as CustomEvent<CompanionStateEventV1>).detail;
       if (!isV1Envelope(detail) || !V1_SOURCES.has(detail.source) || !V1_STATES.has(detail.state) ||
-        (detail.emotion !== undefined && !["neutral", "friendly", "happy", "curious", "confident", "concerned", "surprised", "thinking"].includes(detail.emotion)) ||
+        (detail.emotion !== undefined && !["neutral", "friendly", "happy", "sad", "angry", "curious", "confident", "concerned", "surprised", "thinking"].includes(detail.emotion)) ||
         (detail.gesture !== undefined && !V1_GESTURES.has(detail.gesture)) || seenStateEventIds.has(detail.event_id)) return;
       if (detail.source === "intelligence" && !detail.task_id) return;
       if (!detail.task_id && ["planning", "working", "awaiting_approval", "degraded", "error"].includes(detail.state)) return;
