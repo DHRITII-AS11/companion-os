@@ -111,7 +111,7 @@ export function createCharacterSpeechOutput(
       const fail = (error: unknown) => {
         if (completed || stopped) return;
         completed = true;
-        active?.stop();
+        try { active?.stop(); } catch { /* Cleanup must not suppress the output error. */ }
         active = null;
         revoke();
         callbacks.onError?.(error);
@@ -119,20 +119,24 @@ export function createCharacterSpeechOutput(
 
       const useBrowserFallback = (reason: string) => {
         if (stopped || completed) return;
-        active?.stop();
+        try { active?.stop(); } catch { /* Continue with the browser fallback. */ }
         active = null;
         revoke();
         callbacks.onFallback?.(reason);
-        const browser = runtime.speakBrowser(text, locale, {
-          onStart: () => { if (!stopped && !completed) callbacks.onStart?.(); },
-          onEnd: finish,
-          onError: fail,
-        });
-        if (!browser) {
-          fail(new Error("Neither local audio playback nor browser speech synthesis is available."));
-          return;
+        try {
+          const browser = runtime.speakBrowser(text, locale, {
+            onStart: () => { if (!stopped && !completed) callbacks.onStart?.(); },
+            onEnd: finish,
+            onError: fail,
+          });
+          if (!browser) {
+            fail(new Error("Neither local audio playback nor browser speech synthesis is available."));
+            return;
+          }
+          active = browser;
+        } catch (error) {
+          fail(error);
         }
-        active = browser;
       };
 
       const playLocalAudio = (blob: Blob) => {
@@ -223,7 +227,7 @@ export function createCharacterSpeechOutput(
           if (stopped || completed) return;
           stopped = true;
           request.abort();
-          active?.stop();
+          try { active?.stop(); } catch { /* Continue releasing owned resources. */ }
           active = null;
           revoke();
         },
