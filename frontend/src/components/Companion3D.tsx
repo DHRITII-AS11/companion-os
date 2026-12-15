@@ -2,9 +2,29 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-type VisemeCue = { atMs: number; durationMs?: number; viseme: "aa" | "ee" | "oh" | "fv" | "mbp" | "rest" };
+type VisemeName = "aa" | "ee" | "oh" | "fv" | "mbp" | "rest";
+type VisemeCue = { atMs: number; durationMs?: number; viseme: VisemeName };
 type SpeechCue = { at_ms?: number; char_index?: number; line_numbers?: number[]; step_index?: number | null };
-type SpeakDetail = { text: string; lang?: string; audioUrl?: string; visemes?: VisemeCue[]; speechCues?: SpeechCue[]; emotion?: string; gesture?: string };
+type SpeakDetail = { text: string; lang?: string; audioUrl?: string; visemes?: VisemeCue[]; speechCues?: SpeechCue[]; emotion?: string; gesture?: string; cueSource?: string; correlationId?: string };
+type CompanionStateV1 = "idle" | "listening" | "planning" | "working" | "awaiting_approval" | "speaking" | "degraded" | "error";
+type CompanionGestureV1 = "idle" | "wave" | "listen" | "think" | "explain" | "present" | "point" | "acknowledge" | "success";
+type CueSourceV1 = "forced_alignment" | "estimated_phoneme" | "estimated_grapheme" | "browser_boundary";
+type V1Envelope = { version: 1; event_id: string; occurred_at: string; correlation_id?: string };
+type CompanionStateEventV1 = V1Envelope & { source: "intelligence" | "voice" | "ui" | "system"; state: CompanionStateV1; emotion?: string; gesture?: CompanionGestureV1 };
+type CompanionSpeechEventV1 = V1Envelope & { text?: string; language?: string; audio_url?: string; cue_source: CueSourceV1; visemes: Array<{ at_ms: number; duration_ms: number; viseme: VisemeName }> };
+type CompanionInterruptEventV1 = V1Envelope & { reason?: string };
+const V1_STATES = new Set<CompanionStateV1>(["idle", "listening", "planning", "working", "awaiting_approval", "speaking", "degraded", "error"]);
+const V1_SOURCES = new Set(["intelligence", "voice", "ui", "system"]);
+const V1_CUE_SOURCES = new Set<CueSourceV1>(["forced_alignment", "estimated_phoneme", "estimated_grapheme", "browser_boundary"]);
+const V1_GESTURES = new Set<CompanionGestureV1>(["idle", "wave", "listen", "think", "explain", "present", "point", "acknowledge", "success"]);
+const V1_VISEMES = new Set<VisemeName>(["aa", "ee", "oh", "fv", "mbp", "rest"]);
+function isV1Envelope(value: unknown): value is V1Envelope {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return item.version === 1 && typeof item.event_id === "string" && item.event_id.length > 0 && item.event_id.length <= 128 &&
+    typeof item.occurred_at === "string" && Number.isFinite(Date.parse(item.occurred_at)) &&
+    (item.correlation_id === undefined || (typeof item.correlation_id === "string" && item.correlation_id.length <= 128));
+}
 const VISEMES: Record<string, string[]> = {
   aa: ["a", "ah", "are", "ar"], ee: ["e", "i", "ee", "y"], oh: ["o", "oh", "u", "w"],
   fv: ["f", "v"], mbp: ["m", "b", "p"], rest: ["s", "t", "k", "d", "g", "n", "l", "r"]
@@ -93,7 +113,11 @@ export default function Companion3D() {
       });
     };
     const applyExpression = (emotion: string) => {
-      const expressionNames: Record<string, string[]> = { happy: ["smile", "happy"], excited: ["smile", "excited"], sad: ["sad"], angry: ["angry"], surprised: ["surprised"], thinking: ["thinking"], friendly: ["smile"] };
+      const expressionNames: Record<string, string[]> = {
+        neutral: [], happy: ["smile", "happy"], excited: ["smile", "excited"], confident: ["smile", "happy"],
+        sad: ["sad"], concerned: ["sad"], angry: ["angry"], surprised: ["surprised"], curious: ["surprised"],
+        thinking: ["thinking"], friendly: ["smile"]
+      };
       morphMeshes.forEach(mesh => {
         const dict = mesh.morphTargetDictionary, influences = mesh.morphTargetInfluences;
         if (!dict || !influences) return;
@@ -104,9 +128,17 @@ export default function Companion3D() {
       });
     };
     const applyGesture = (gesture: string) => {
-      const normalizedGesture = gesture.toLowerCase();
+      const requestedGesture = gesture.toLowerCase();
+      const aliases: Record<string, string> = { listen: "idle", explain: "talk", present: "presenting", acknowledge: "wave", success: "wave" };
+      const normalizedGesture = aliases[requestedGesture] || requestedGesture;
       const action = animationActions.get(normalizedGesture);
-      if (!action) return;
+      if (!action) {
+        element.dataset.animationFallback = requestedGesture;
+        const idle = animationActions.get("idle");
+        if (idle) { lastGestureAction = idle; element.dataset.activeAnimation = "idle"; idle.reset().fadeIn(.12).play(); }
+        return;
+      }
+      delete element.dataset.animationFallback;
       if (reduceMotion && normalizedGesture !== "idle") { animationActions.forEach(item => item.stop()); lastGestureAction = animationActions.get("idle") ?? null; element.dataset.lastAnimation = "idle"; element.dataset.activeAnimation = "idle"; return; }
       lastGestureAction = action;
       // Preserve the last requested gesture for diagnostics after the one-shot clip
@@ -169,6 +201,50 @@ export default function Companion3D() {
       utterance.onend = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
       utterance.onerror = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
       window.speechSynthesis.speak(utterance);
+    };
+    const seenV1EventIds = new Set<string>();
+    const acceptV1Event = (detail: unknown): detail is V1Envelope => {
+      if (!isV1Envelope(detail) || seenV1EventIds.has(detail.event_id)) return false;
+      seenV1EventIds.add(detail.event_id);
+      if (seenV1EventIds.size > 256) seenV1EventIds.delete(seenV1EventIds.values().next().value as string);
+      element.dataset.lastV1EventId = detail.event_id;
+      if (detail.correlation_id) element.dataset.companionCorrelationId = detail.correlation_id;
+      return true;
+    };
+    const stateGesture: Record<CompanionStateV1, string> = {
+      idle: "idle", listening: "listen", planning: "think", working: "think",
+      awaiting_approval: "idle", speaking: "talk", degraded: "idle", error: "idle"
+    };
+    const onStateV1 = (event: Event) => {
+      const detail = (event as CustomEvent<CompanionStateEventV1>).detail;
+      if (!isV1Envelope(detail) || !V1_SOURCES.has(detail.source) || !V1_STATES.has(detail.state) ||
+          (detail.emotion !== undefined && !["neutral", "friendly", "happy", "curious", "confident", "concerned", "surprised", "thinking"].includes(detail.emotion)) ||
+          (detail.gesture !== undefined && !V1_GESTURES.has(detail.gesture)) || !acceptV1Event(detail)) return;
+      element.dataset.companionState = detail.state;
+      applyExpression(detail.emotion || (detail.state === "error" || detail.state === "degraded" ? "concerned" : "neutral"));
+      applyGesture(detail.gesture || stateGesture[detail.state]);
+    };
+    const onSpeechV1 = (event: Event) => {
+      const detail = (event as CustomEvent<CompanionSpeechEventV1>).detail;
+      if (!isV1Envelope(detail) || !V1_CUE_SOURCES.has(detail.cue_source) || !Array.isArray(detail.visemes) ||
+          detail.visemes.length > 4000 || detail.visemes.some(cue => !cue || !Number.isFinite(cue.at_ms) || cue.at_ms < 0 ||
+            !Number.isFinite(cue.duration_ms) || cue.duration_ms <= 0 || !V1_VISEMES.has(cue.viseme)) ||
+          (detail.text !== undefined && typeof detail.text !== "string") ||
+          (detail.language !== undefined && typeof detail.language !== "string") ||
+          (detail.audio_url !== undefined && typeof detail.audio_url !== "string") || !acceptV1Event(detail)) return;
+      element.dataset.lastSpeechCueSource = detail.cue_source;
+      speech(new CustomEvent<SpeakDetail>("companion-speak", { detail: {
+        text: detail.text || "", lang: detail.language, audioUrl: detail.audio_url,
+        visemes: detail.visemes.map(cue => ({ atMs: cue.at_ms, durationMs: cue.duration_ms, viseme: cue.viseme })),
+        cueSource: detail.cue_source, correlationId: detail.correlation_id
+      } }) as Event);
+    };
+    const onInterruptV1 = (event: Event) => {
+      const detail = (event as CustomEvent<CompanionInterruptEventV1>).detail;
+      if (!isV1Envelope(detail) || (detail.reason !== undefined && typeof detail.reason !== "string") || !acceptV1Event(detail)) return;
+      element.dataset.lastInterruptEventId = detail.event_id;
+      element.dataset.companionState = "idle";
+      interruptSpeech();
     };
     const onModel = (event: Event) => {
       const file = (event as CustomEvent<File>).detail; if (!file) return;
@@ -256,9 +332,11 @@ export default function Companion3D() {
       if (renderer) renderer.render(scene, camera); raf = requestAnimationFrame(animate);
     }; animate();
     window.addEventListener("companion-load-model", onModel); window.addEventListener("companion-speak", speech); window.addEventListener("companion-interrupt", interruptSpeech); window.addEventListener("companion-voice-activity", voiceActivity);
+    window.addEventListener("companion:state.v1", onStateV1); window.addEventListener("companion:speech.v1", onSpeechV1); window.addEventListener("companion:interrupt.v1", onInterruptV1);
     return () => {
       cancelAnimationFrame(raf); window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; mixer?.stopAllAction(); mixer = null; observer.disconnect();
       window.removeEventListener("companion-load-model", onModel); window.removeEventListener("companion-speak", speech); window.removeEventListener("companion-interrupt", interruptSpeech); window.removeEventListener("companion-voice-activity", voiceActivity);
+      window.removeEventListener("companion:state.v1", onStateV1); window.removeEventListener("companion:speech.v1", onSpeechV1); window.removeEventListener("companion:interrupt.v1", onInterruptV1);
       motionPreference.removeEventListener("change", onMotionPreferenceChange);
       renderer?.dispose(); renderer?.domElement.remove(); scene.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach(m => m.dispose()); } });
     };
