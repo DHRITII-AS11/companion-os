@@ -17,7 +17,7 @@ def test_landing_route_definitions_require_the_existing_principal_guard():
                for route in router.routes)
     task_route = next(route for route in router.routes
                       if route.path == "/api/v1/landing/conversations/{conversation_id}/tasks")
-    dependencies = [dependency.call for dependency in task_route.dependencies]
+    dependencies = [dependency.call for dependency in task_route.dependant.dependencies]
     assert require_local_access in dependencies
 
 
