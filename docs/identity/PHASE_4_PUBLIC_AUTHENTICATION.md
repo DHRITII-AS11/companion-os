@@ -56,7 +56,7 @@ Staging/production must set `SMTP_HOST`, `SMTP_FROM_EMAIL`, `SMTP_PORT`, and val
 - [x] Email verification gates password login.
 - [x] Password reset revokes existing principal sessions.
 - [x] Shared database-backed rate limits and generic recovery response.
-- [x] Migration `0014_public_principal_credentials`.
+- [x] Migration `0014_principal_auth`.
 - [x] Backend tests for registration, verification, login, reset, replay and enumeration response.
 - [ ] Exact-head backend tests and SQLite migration suite.
 - [ ] PostgreSQL migration integration.

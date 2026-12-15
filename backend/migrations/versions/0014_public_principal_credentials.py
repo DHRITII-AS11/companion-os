@@ -1,12 +1,12 @@
 """Add public principal credentials and one-time email action tokens.
 
-Revision ID: 0014_public_principal_credentials
+Revision ID: 0014_principal_auth
 Revises: 0013_guest_trial_data
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0014_public_principal_credentials"
+revision = "0014_principal_auth"
 down_revision = "0013_guest_trial_data"
 branch_labels = None
 depends_on = None
