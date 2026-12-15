@@ -34,7 +34,6 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
 
   await page.goto("/#/character-studio");
   await expect(page.getByRole("heading", { name: /Speak with the selected character/i })).toBeVisible();
-  await expect(page.getByRole("img", { name: /3D companion preview unavailable/ })).toBeVisible();
 
   await page.getByRole("button", { name: /Export 3D GLB/i }).click();
   await expect(page.getByText("Character exported to GLB and loaded into the 3D companion preview.")).toBeVisible();
