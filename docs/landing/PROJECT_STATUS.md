@@ -22,6 +22,8 @@
 
 ## Workstream register
 
+> Historical snapshot from the 2026-12-15 Phase 7 audit. These producer heads/statuses are not a live refresh; Phase 10 backfill remains open. Do not use this table as current exact-head CI evidence.
+
 | ID | Owner chat | Scope | Repository activity | Implementation status |
 |---|---|---|---|---|
 | WS-01 | Chat 01 | 3D Companion | PRs #37, #49 | BLOCKED — #37 head `43389d7712d6e6d07060bd12caad2aef5f003251`, run `49485172881` fails generated-GLB viewer acceptance on provenance expectation; renderer's trust downgrade must not be weakened. |
