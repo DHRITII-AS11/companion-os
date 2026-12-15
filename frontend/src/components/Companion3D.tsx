@@ -222,6 +222,8 @@ export default function Companion3D() {
       frame += .012; const now = performance.now();
       const delta = animationClock.getDelta();
       if (!reduceMotion) mixer?.update(delta);
+      const activeAction = element.dataset.activeAnimation ? animationActions.get(element.dataset.activeAnimation) : undefined;
+      element.dataset.animationTime = String(activeAction?.time ?? 0);
       if (!reduceMotion && now >= nextBlinkAt) { blinkUntil = now + 120; nextBlinkAt = now + 2200 + Math.random() * 2600; }
       const blinkAmount = !reduceMotion && now < blinkUntil ? 1 : 0;
       if (!reduceMotion) proceduralEyes.forEach(eye => { eye.scale.y = THREE.MathUtils.damp(eye.scale.y, blinkAmount ? .12 : 1, 35, 1 / 60); });
