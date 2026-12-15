@@ -61,20 +61,35 @@ function disposeObjectResources(root: THREE.Object3D): void {
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
   const bitmaps = new Set<ImageBitmap>();
+  const inspected = new WeakSet<object>();
+  const collectTextures = (value: unknown, depth = 0): void => {
+    if (!value || typeof value !== "object" || depth > 5) return;
+    const candidate = value as THREE.Texture;
+    if (candidate.isTexture) {
+      textures.add(candidate);
+      if (typeof ImageBitmap !== "undefined" && candidate.image instanceof ImageBitmap) bitmaps.add(candidate.image);
+      return;
+    }
+    if (inspected.has(value)) return;
+    inspected.add(value);
+    if (Array.isArray(value)) {
+      value.forEach(item => collectTextures(item, depth + 1));
+      return;
+    }
+    // Shader/uniform-backed materials can nest texture references more deeply
+    // than the standard MeshStandardMaterial map properties.
+    Object.values(value).forEach(item => collectTextures(item, depth + 1));
+  };
   root.traverse(object => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh) return;
-    geometries.add(mesh.geometry);
-    (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(material => {
+    if (mesh.geometry) geometries.add(mesh.geometry);
+    (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).filter(Boolean).forEach(material => {
       materials.add(material);
-      Object.values(material).forEach(value => {
-        if (value && typeof value === "object" && (value as THREE.Texture).isTexture) {
-          const texture = value as THREE.Texture;
-          textures.add(texture);
-          if (typeof ImageBitmap !== "undefined" && texture.image instanceof ImageBitmap) bitmaps.add(texture.image);
-        }
-      });
+      collectTextures(material);
     });
+    const skinned = object as THREE.SkinnedMesh;
+    if (skinned.isSkinnedMesh && skinned.skeleton?.boneTexture) textures.add(skinned.skeleton.boneTexture);
   });
   textures.forEach(texture => texture.dispose());
   bitmaps.forEach(bitmap => bitmap.close());
