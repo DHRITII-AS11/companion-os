@@ -585,21 +585,23 @@ def test_instructor_queue_includes_written_lesson_assessment_submissions(monkeyp
     monkeypatch.setattr(settings, "academy_reviewer_ids", "local")
     monkeypatch.setattr(settings, "api_token", "M" * 48)
     monkeypatch.setattr(settings, "principal_token_secret", "P" * 48)
+    from app.security import issue_principal_token
+    user_headers = {"Authorization": f"Bearer {issue_principal_token('local')}"}
     with TestClient(app) as client:
         seeded = client.post("/api/v1/academy/courses/catalog/seed",
                              headers={"Authorization": f"Bearer {'M' * 48}"}, json={})
         assert seeded.status_code == 200, seeded.text
-        course = next(item for item in client.get("/api/v1/academy/courses").json()
+        course = next(item for item in client.get("/api/v1/academy/courses", headers=user_headers).json()
                       if item["title"] == "Backend Engineering & API Development")
-        lesson = client.get(f"/api/v1/academy/courses/{course['id']}").json()["lessons"][0]
+        lesson = client.get(f"/api/v1/academy/courses/{course['id']}", headers=user_headers).json()["lessons"][0]
         from app.academy_practice import build_practice_sheet
         sheet = build_practice_sheet(lesson, course["title"])
         answers = {item["id"]: item["correct_option"] for item in sheet["mcqs"]}
         written = {item["id"]: "I explain the mechanism, assumptions, constraints and expected behaviour with a concrete example." for item in sheet["written_questions"]}
         response = client.post(f"/api/v1/academy/courses/{course['id']}/lessons/{lesson['id']}/assessments",
-            json={"mcq_answers": answers, "written_answers": written})
+            headers=user_headers, json={"mcq_answers": answers, "written_answers": written})
         assert response.status_code == 200, response.text
-        queue = client.get("/api/v1/academy/evidence/review-queue")
+        queue = client.get("/api/v1/academy/evidence/review-queue", headers=user_headers)
         assert queue.status_code == 200
         item = next(row for row in queue.json() if row["id"] == response.json()["submission_id"])
         assert item["submission_type"] == "academy_assessment_submission"
