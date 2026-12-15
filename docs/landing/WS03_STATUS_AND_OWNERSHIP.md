@@ -28,7 +28,7 @@
 
 ## Latest Phase 1 implementation checkpoint
 
-- Latest implementation head: `1bfddf588337183055ff70aec3c16a87f86ab0d5`.
+- Latest implementation head: `e0d7eb127d87fb265ecd1b2c22c1b520f362b159`.
 - Added a purpose-bound adapter over the existing LLM client with strict synthesis schema checks, bounded JSON validation, correlation IDs and metadata-only telemetry. The existing shared LLM transport still has a fixed 45-second timeout; shorter per-purpose deadlines are validated but are not enforced by that transport.
 - Hardened actor-owned retrieval with bounded candidate count, bounded serialized context, safe page/score normalization, stable opaque UUIDv5 source references and owner checks before ranking.
 - Added adapter tests for purpose budgets, provider-not-configured behavior, invalid/oversized output, schema validation and telemetry redaction; added retrieval-boundary tests.
@@ -43,10 +43,10 @@
 - Chat 00 has not yet replied to coordination request #41 comment `7725053566`; central router registration, migration seam and capability-runtime service seam remain unapproved.
 - Chat 06 actor resolver/guest-session contract is not yet integrated.
 - Landing router is not registered in `backend/app/main.py`; routes are not reachable from the application.
-- Task admission idempotency is not database-atomic for simultaneous duplicate requests.
-- In-process background task execution is not a durable queue and has no crash recovery.
-- Plan/step generation and registered capability execution are not implemented; approval endpoint deliberately rejects requests.
-- Conversation list/history pagination, durable audit projection, full schema conformance, end-to-end worker/cancellation/race tests and adversarial prompt-injection coverage remain incomplete.
+- Principal-row locking plus owner/key lookup now serializes task idempotency admission on databases with row-level `FOR UPDATE`; exact-head PostgreSQL concurrent-request tests are still required, and SQLite does not provide equivalent row-level locking.
+- In-process background task execution is not a durable queue and has no crash recovery; worker-interruption and uncertain-side-effect recovery tests remain outstanding.
+- Plan/step generation and registered capability execution are not implemented because the canonical `agent_runtime.py` service seam/global policy owner has not supplied the approved callable seam; the approval endpoint deliberately rejects requests.
+- Conversation message pagination is implemented over the retained history, but the payload still caps stored history at 200 messages; durable audit projection, complete contract conformance, worker/cancellation race tests and adversarial prompt-injection coverage remain incomplete.
 - Cloudflare preview for the earlier head `8795f22` failed and was not deployed; deployment for the latest head is unverified.
 
 ## Chat 03 ownership
