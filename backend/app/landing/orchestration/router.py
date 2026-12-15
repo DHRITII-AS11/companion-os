@@ -21,7 +21,7 @@ from app.config import settings
 from app.landing.intelligence.gateway import synthesize_response
 from app.landing.orchestration.store import (
     CONVERSATION_TYPE, TASK_TYPE, append_event, canonical_digest,
-    get_owned_task, now, task_snapshot,
+    get_owned_task, now, task_snapshot, public_task_event,
 )
 
 router = APIRouter(prefix="/api/v1/landing", tags=["Living Intelligence Landing"])
@@ -387,7 +387,10 @@ def stream_task_events(task_id: str, request: Request, after: int = 0,
                 terminal = row.status in {"completed", "partially_completed", "failed", "cancelled", "rejected"}
             for event in events:
                 cursor = event["sequence"]
-                yield f"id: {cursor}\nevent: {event['type']}\ndata: {json.dumps(event, separators=(',', ':'))}\n\n"
+                public_event = public_task_event(event)
+                if public_event is None:
+                    continue
+                yield f"id: {cursor}\\nevent: {public_event['type']}\\ndata: {json.dumps(public_event, separators=(',', ':'))}\\n\\n"
             if terminal and not events:
                 break
             if not events:
