@@ -74,6 +74,15 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
             session = client.get("/api/v1/landing/session", headers=owner_headers)
             assert session.status_code == 200, session.text
 
+            # The capability catalogue remains fail-closed until the trusted
+            # server registry and policy adapter are composed into this app.
+            capabilities = client.get(
+                "/api/v1/landing/capabilities",
+                headers=owner_headers,
+            )
+            assert capabilities.status_code == 200, capabilities.text
+            assert capabilities.json()["data"]["items"] == []
+
             created = client.post(
                 "/api/v1/landing/conversations",
                 headers=owner_headers,
@@ -135,6 +144,13 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
                 headers=owner_headers,
             )
             assert owner_task.status_code == 200, owner_task.text
+
+            approval_attempt = client.post(
+                f"/api/v1/landing/tasks/{task_id}/approvals/not-issued",
+                headers=owner_headers,
+                json={"decision": "approve", "plan_revision": 1},
+            )
+            assert approval_attempt.status_code == 409
 
             cross_principal_task = client.get(
                 f"/api/v1/landing/tasks/{task_id}",
