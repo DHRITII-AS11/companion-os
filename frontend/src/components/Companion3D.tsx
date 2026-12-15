@@ -56,6 +56,17 @@ function legacyCueSource(value?: string): CueSourceV1 | undefined {
   return map[value.toLowerCase()];
 }
 
+/** Best-effort mouth pose from a browser speech boundary; not forced alignment. */
+function visemeFor(spoken: string): VisemeName {
+  const token = spoken.trim().toLowerCase();
+  if (!token) return "rest";
+  if (/^[bmp]/.test(token)) return "mbp";
+  if (/^[fv]/.test(token)) return "fv";
+  if (/[oou]/.test(token)) return "oh";
+  if (/[eiy]/.test(token)) return "ee";
+  return "aa";
+}
+
 function disposeObjectResources(root: THREE.Object3D): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
