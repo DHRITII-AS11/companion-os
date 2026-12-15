@@ -1,0 +1,46 @@
+import { test, expect } from "@playwright/test";
+
+test("generated Blender GLB loads in the existing Three.js Character Studio viewer", async ({ page }) => {
+  const character = {
+    id: 71,
+    title: "Mira",
+    name: "Mira",
+    description: "A friendly AI tutor.",
+    style: "anime",
+    personality: "friendly_tutor",
+    language: "en-IN",
+    voice: { engine: "auto", voice_id: "", speed: 1, pitch: 1 },
+    version: 1,
+    outfit: "futuristic professional outfit",
+    hair: "midnight blue",
+    eyes: "blue",
+    reference_assets: [],
+    portrait_url: "/api/v1/character-studio/characters/71/portrait.svg",
+  };
+
+  await page.route("**/api/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    let body: any = [];
+    if (path === "/api/v1/character-studio/characters" && request.method() === "GET") body = [character];
+    else if (path === "/api/v1/character-studio/projects") body = [];
+    else if (path === "/api/v1/character-studio/capabilities") body = { blender: true, ffmpeg: false, piper: false, espeak: false, mfa: false };
+    else if (path === "/api/v1/character-studio/characters/71/versions") body = [];
+    else if (path === "/api/v1/character-studio/characters/71/export/glb" && request.method() === "POST") {
+      body = { glb_url: "/test-assets/companion.glb" };
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+
+  await page.goto("/#/character-studio");
+  await expect(page.getByRole("heading", { name: /Speak with the selected character/i })).toBeVisible();
+  await expect(page.locator(".avatar-stage canvas")).toBeVisible();
+
+  await page.getByRole("button", { name: /Export 3D GLB/i }).click();
+  await expect(page.getByText("Character exported to GLB and loaded into the 3D companion preview.")).toBeVisible();
+  const viewer = page.locator(".avatar-stage");
+  await expect(viewer).toHaveAttribute("data-model-loaded", "true", { timeout: 15_000 });
+  await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Idle");
+  await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Talk_Demo");
+  await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Wave");
+});
