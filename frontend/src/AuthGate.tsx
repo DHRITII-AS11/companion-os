@@ -4,7 +4,6 @@ const TOKEN_KEY = "companion_api_token";
 const AUTH_BYPASS = import.meta.env.DEV && import.meta.env.VITE_AUTH_BYPASS === "true";
 
 type Session = { user_id: string; handle: string; display_name: string; legacy_local?: boolean };
-type AuthResponse = { access_token: string; user_id: string; handle: string; display_name: string };
 
 class AuthRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message); this.name = "AuthRequestError"; }
@@ -46,7 +45,6 @@ const styles = `
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [handle, setHandle] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
