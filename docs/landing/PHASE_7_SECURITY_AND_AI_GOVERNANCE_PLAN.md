@@ -129,8 +129,8 @@ The following are known from the Phase 6 execution record and are not silently c
 - [ ] Inventory concrete routes, resources, SQL/Core callsites, background workers and external trust boundaries.
 - [ ] Map existing controls to each threat and record concrete findings with file/line/test references.
 - [ ] Assign workstream-owned remediations without duplicating or editing producer-owned code.
-- [ ] Implement Chat 00-owned governance controls/documentation where appropriate.
+- [x] Implement Chat 00-owned governance controls/documentation where appropriate: principal-token, secret-field, ORM tenant-boundary, local limiter and structured-model adapter regression coverage is committed on PR #77 (exact-head CI evidence pending).
 - [ ] Obtain exact-SHA security regression evidence from WS-07 on the integrated candidate.
 - [ ] Close Critical/High findings and publish residual risk register.
 
-**Current Phase 7 status: IN PROGRESS.** The security governance baseline is committed as an initial implementation slice. It is not a security certification or release approval.
+**Current Phase 7 status: IN PROGRESS.** The security governance baseline and a first Chat 00-owned security regression slice are committed. Guest A0, WS-03 route/retrieval/prompt controls, raw SQL/Core inventory, distributed PostgreSQL concurrency, voice provenance, secret-canary scanning and independent integrated verification remain open. This is not a security certification or release approval.
