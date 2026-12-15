@@ -38,7 +38,7 @@ def test_skill_intelligence_uses_hidden_test_and_reviewed_project_evidence():
     try:
         seed_academy(db)
         skill = db.query(Resource).filter_by(resource_type="skill", title="Frontend Foundations").first()
-        db.add(Resource(resource_type="engineering_attempt", title="Autocomplete accepted", status="accepted", payload={
+        db.add(Resource(owner_id="local", resource_type="engineering_attempt", title="Autocomplete accepted", status="accepted", payload={
             "problem_id": skill.payload["assessment_problem_id"], "result": {"score": 100, "functional_score": 100},
             "created_at": datetime.now(timezone.utc).isoformat(),
         }))
@@ -59,7 +59,7 @@ def test_skill_retention_refreshers_are_non_punitive():
         seed_academy(db)
         skill = db.query(Resource).filter_by(resource_type="skill", title="Frontend Foundations").first()
         old = (datetime.now(timezone.utc) - timedelta(days=45)).isoformat()
-        db.add(Resource(resource_type="engineering_attempt", title="Old accepted challenge", status="accepted", payload={
+        db.add(Resource(owner_id="local", resource_type="engineering_attempt", title="Old accepted challenge", status="accepted", payload={
             "problem_id": skill.payload["assessment_problem_id"], "result": {"score": 100, "functional_score": 100}, "created_at": old,
         }))
         db.commit()
