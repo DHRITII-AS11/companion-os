@@ -42,13 +42,19 @@ def _cleanup_identities(*identity_ids: str) -> None:
         db.commit()
 
 
-def test_real_application_composition_exposes_landing_and_enforces_principal_boundary():
+def test_real_application_composition_exposes_landing_and_enforces_principal_boundary(monkeypatch):
     owner_id = f"ws07-p4-owner-{uuid.uuid4().hex}"
     other_id = f"ws07-p4-other-{uuid.uuid4().hex}"
     _seed_identity(owner_id)
     _seed_identity(other_id)
     owner_token = issue_principal_token(owner_id)
     other_token = issue_principal_token(other_id)
+
+    # Keep this HTTP composition test deterministic and provider-independent.
+    # It exercises task admission, persistence, cancellation and SSE through the
+    # real routes while Phase 3 separately covers worker lifecycle behavior.
+    import app.landing.orchestration.router as landing_router
+    monkeypatch.setattr(landing_router, "_process_task", lambda *_args: None)
 
     try:
         # Assert the central app—not a test-only FastAPI instance—owns these routes.
@@ -158,6 +164,13 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
             )
             assert cross_principal_task.status_code == 404
 
+            cancelled = client.post(
+                f"/api/v1/landing/tasks/{task_id}/cancel",
+                headers=owner_headers,
+            )
+            assert cancelled.status_code == 200, cancelled.text
+            assert cancelled.json()["data"]["task"]["status"] == "cancelled"
+
             event_stream = client.get(
                 f"/api/v1/landing/tasks/{task_id}/events?after=0",
                 headers=owner_headers,
@@ -165,6 +178,7 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
             assert event_stream.status_code == 200
             assert event_stream.headers["content-type"].startswith("text/event-stream")
             assert "task.accepted" in event_stream.text
+            assert "task.cancelled" in event_stream.text
             event_sequences = [
                 int(line[4:])
                 for line in event_stream.text.splitlines()
