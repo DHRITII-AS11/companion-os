@@ -1,5 +1,6 @@
 import { preserveSpeechTranscript } from "./speechLocale";
 import type { CharacterSpeechMetadata } from "./speechOutput";
+import { VoiceMetricsCollector, type VoiceMetricsSnapshot } from "./voiceMetrics";
 import { startSileroVoiceActivityDetection, type VoiceActivityCallbacks, type VoiceActivitySession } from "./sileroVad";
 import {
   startSpeechRecognition,
@@ -29,6 +30,7 @@ export type SpeechOutputCallbacks = {
   onError?: (error: unknown) => void;
   onMetadata?: (metadata: CharacterSpeechMetadata) => void;
   onFallback?: (reason: string) => void;
+  onBufferingDelay?: (delayMs: number) => void;
 };
 
 export type VoiceConversationCallbacks = {
@@ -41,6 +43,7 @@ export type VoiceConversationCallbacks = {
   onSpeechFallback?: (reason: string) => void;
   onError?: (error: SpeechRecognitionFailure | "response-failed" | "speech-output-failed") => void;
   onVoiceActivityError?: (error: Error) => void;
+  onMetricsSnapshot?: (snapshot: VoiceMetricsSnapshot) => void;
 };
 
 export type VoiceConversationOptions = {
@@ -59,6 +62,8 @@ export type VoiceConversationOptions = {
   enableNeuralVAD?: boolean;
   /** Test/host injection point; defaults to the Silero VAD v6 browser runtime. */
   voiceActivityFactory?: (callbacks: VoiceActivityCallbacks) => Promise<VoiceActivitySession>;
+  /** Optional in-memory collector; no telemetry is exported by this controller. */
+  metrics?: VoiceMetricsCollector;
 };
 
 /**
@@ -73,6 +78,10 @@ export type VoiceConversationOptions = {
 export class VoiceConversationController {
   private readonly options: VoiceConversationOptions;
   private readonly callbacks: VoiceConversationCallbacks;
+  private readonly metrics: VoiceMetricsCollector;
+  private transcriptionTimer: (() => number) | null = null;
+  private audioStartTimer: (() => number) | null = null;
+  private speechEndScheduledAt: number | null = null;
   private recognition: SpeechRecognitionSession | null = null;
   private voiceActivity: VoiceActivitySession | null = null;
   private voiceActivityPending = false;
@@ -97,10 +106,26 @@ export class VoiceConversationController {
   constructor(options: VoiceConversationOptions) {
     this.options = options;
     this.callbacks = options.callbacks ?? {};
+    this.metrics = options.metrics ?? new VoiceMetricsCollector();
   }
 
   get currentState(): VoiceConversationState {
     return this.state;
+  }
+
+  /** Numeric-only in-memory performance aggregates for the host diagnostics UI. */
+  get metricsSnapshot(): VoiceMetricsSnapshot {
+    return this.metrics.snapshot();
+  }
+
+  private recordMetric(name: Parameters<VoiceMetricsCollector["record"]>[0], value: number): void {
+    if (!this.metrics.record(name, value)) return;
+    this.callbacks.onMetricsSnapshot?.(this.metrics.snapshot());
+  }
+
+  private incrementMetric(name: "session_disconnects" | "recognition_failures" | "speech_output_failures"): void {
+    if (!this.metrics.increment(name)) return;
+    this.callbacks.onMetricsSnapshot?.(this.metrics.snapshot());
   }
 
   get transcript(): SpeechTranscript {
@@ -148,6 +173,7 @@ export class VoiceConversationController {
 
   disconnect(): void {
     if (this.disposed) return;
+    this.incrementMetric("session_disconnects");
     this.running = false;
     this.clearTimers();
     this.stopNeuralVAD();
@@ -239,6 +265,7 @@ export class VoiceConversationController {
     this.captureStartedAt = null;
     this.lastResultAt = null;
     this.consumedFinalChars = 0;
+    this.transcriptionTimer = this.metrics.startTimer();
     const session = startSpeechRecognition(
       this.options.locale,
       {
@@ -250,6 +277,12 @@ export class VoiceConversationController {
         onSpeechStart: () => this.handleSpeechStart(),
         onSpeechEnd: () => this.scheduleSpeechEnd(),
         onTranscript: (transcript) => {
+          if (transcript.finalText || transcript.interimText) {
+            if (this.transcriptionTimer) {
+              this.recordMetric("time_to_first_transcription_ms", this.transcriptionTimer());
+              this.transcriptionTimer = null;
+            }
+          }
           this.finalText = transcript.finalText;
           this.interimText = transcript.interimText;
           this.callbacks.onTranscript?.(transcript);
@@ -348,8 +381,10 @@ export class VoiceConversationController {
   private handleSpeechStart(): void {
     if (!this.running || this.disposed) return;
     if (this.state === "speaking" || this.state === "understanding") {
+      const interruptionStartedAt = Date.now();
       this.cancelTurn();
       this.stopOutput();
+      this.recordMetric("interruption_latency_ms", Math.max(0, Date.now() - interruptionStartedAt));
       this.callbacks.onInterrupted?.();
       this.setState("interrupted");
     }
@@ -358,9 +393,14 @@ export class VoiceConversationController {
 
   private scheduleSpeechEnd(): void {
     if (!this.running || this.disposed) return;
+    this.speechEndScheduledAt = Date.now();
     if (this.speechEndTimer) clearTimeout(this.speechEndTimer);
     this.speechEndTimer = setTimeout(() => {
       this.speechEndTimer = null;
+      if (this.speechEndScheduledAt !== null) {
+        this.recordMetric("end_of_speech_detection_delay_ms", Math.max(0, Date.now() - this.speechEndScheduledAt));
+        this.speechEndScheduledAt = null;
+      }
       const delta = this.finalText.slice(this.consumedFinalChars).trim();
       if (delta) {
         this.pendingTranscript = delta;
@@ -379,6 +419,7 @@ export class VoiceConversationController {
   }
 
   private handleRecognitionError(error: SpeechRecognitionFailure): void {
+    this.incrementMetric("recognition_failures");
     this.callbacks.onError?.(error);
     if (error === "not-allowed" || error === "service-not-allowed" || error === "audio-capture" || error === "unsupported") {
       this.running = false;
@@ -401,12 +442,19 @@ export class VoiceConversationController {
 
   private startOutput(text: string, turn: number): void {
     this.stopOutput();
+    this.audioStartTimer = this.metrics.startTimer();
     let output: SpeechOutputSession | null = null;
     let finishedSynchronously = false;
     let failedSynchronously = false;
     const callbacks: SpeechOutputCallbacks = {
       onStart: () => {
-        if (turn === this.turn && !this.disposed) this.setState("speaking");
+        if (turn === this.turn && !this.disposed) {
+          if (this.audioStartTimer) {
+            this.recordMetric("time_to_first_audio_ms", this.audioStartTimer());
+            this.audioStartTimer = null;
+          }
+          this.setState("speaking");
+        }
       },
       onEnd: () => {
         if (turn !== this.turn || this.disposed) return;
@@ -417,6 +465,9 @@ export class VoiceConversationController {
       onMetadata: (metadata) => {
         if (turn === this.turn && !this.disposed) this.callbacks.onSpeechMetadata?.(metadata);
       },
+      onBufferingDelay: (delayMs) => {
+        if (turn === this.turn && !this.disposed) this.recordMetric("audio_buffering_delay_ms", delayMs);
+      },
       onFallback: (reason) => {
         if (turn === this.turn && !this.disposed) this.callbacks.onSpeechFallback?.(reason);
       },
@@ -424,6 +475,7 @@ export class VoiceConversationController {
         if (turn !== this.turn || this.disposed) return;
         failedSynchronously = true;
         this.output = null;
+        this.incrementMetric("speech_output_failures");
         this.callbacks.onError?.("speech-output-failed");
         this.setState("listening");
       },
@@ -433,12 +485,14 @@ export class VoiceConversationController {
       output = this.options.speak(text, this.options.locale, callbacks);
     } catch {
       failedSynchronously = true;
+      this.incrementMetric("speech_output_failures");
       this.callbacks.onError?.("speech-output-failed");
       this.setState("listening");
     }
 
     this.output = finishedSynchronously || failedSynchronously ? null : output;
     if (!output && !failedSynchronously) {
+      this.incrementMetric("speech_output_failures");
       this.callbacks.onError?.("speech-output-failed");
       this.setState("listening");
     }

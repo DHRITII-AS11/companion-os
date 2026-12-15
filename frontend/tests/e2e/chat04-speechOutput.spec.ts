@@ -52,17 +52,21 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
   test("synthesizes through existing API, downloads protected WAV and plays local audio", async () => {
     const fixture = runtime();
     const events: string[] = [];
+    const bufferingDelays: number[] = [];
     const output = createCharacterSpeechOutput(7, fixture.runtime);
     const session = output.speak("नमस्ते Companion", "hi-IN", {
       onStart: () => events.push("start"),
       onEnd: () => events.push("end"),
       onMetadata: (value) => events.push(value.engine),
+      onBufferingDelay: (delayMs) => bufferingDelays.push(delayMs),
     });
     await wait();
     expect(fixture.calls.synthesize).toBe(1);
     expect(fixture.calls.fetch).toBe(1);
     expect(fixture.calls.browser).toBe(0);
     expect(events).toEqual(["piper", "start"]);
+    expect(bufferingDelays).toHaveLength(1);
+    expect(bufferingDelays[0]).toBeGreaterThanOrEqual(0);
     fixture.audio.end();
     expect(events).toEqual(["piper", "start", "end"]);
     expect(fixture.calls.revoked).toBe(1);
