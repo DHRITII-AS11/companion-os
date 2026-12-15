@@ -63,7 +63,8 @@ def _request_json(messages: list[dict], *, max_tokens: int, timeout_seconds: flo
                 timeout=httpx.Timeout(timeout_seconds, connect=8.0),
                 follow_redirects=False,
             )
-            if response.status_code in _RETRYABLE_STATUS and attempt < 2:
+            status_code = getattr(response, "status_code", 200)
+            if status_code in _RETRYABLE_STATUS and attempt < 2:
                 time.sleep(0.2 * (2 ** attempt))
                 continue
             response.raise_for_status()
