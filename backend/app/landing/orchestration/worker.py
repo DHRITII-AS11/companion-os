@@ -7,14 +7,13 @@ Only informational tasks are recoverable here; capability execution remains disa
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Callable
 
 from sqlalchemy import select, update
 
 from app.db import SessionLocal
 from app.models import Resource
 from app.landing.orchestration.store import TASK_TYPE, append_event, get_owned_task, now
-from app.landing.orchestration.router import _process_task
 
 
 DEFAULT_STALE_AFTER_SECONDS = 120
@@ -25,7 +24,8 @@ def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
-def recover_pending_tasks(*, stale_after_seconds: int = DEFAULT_STALE_AFTER_SECONDS,
+def recover_pending_tasks(*, process_task: Callable[[str, str], None],
+                          stale_after_seconds: int = DEFAULT_STALE_AFTER_SECONDS,
                           limit: int = DEFAULT_RECOVERY_BATCH_SIZE) -> dict[str, int]:
     """Resume committed accepted tasks and reclaim stale read-only planning tasks.
 
@@ -33,6 +33,8 @@ def recover_pending_tasks(*, stale_after_seconds: int = DEFAULT_STALE_AFTER_SECO
     workers. A planning task is replayed only after its lease expires. No capability
     side effect can be replayed because the landing capability runtime is fail-closed.
     """
+    if not callable(process_task):
+        raise ValueError("process_task callback is required")
     if not isinstance(stale_after_seconds, int) or not 30 <= stale_after_seconds <= 3600:
         raise ValueError("stale_after_seconds must be between 30 and 3600")
     if not isinstance(limit, int) or not 1 <= limit <= 500:
@@ -93,6 +95,6 @@ def recover_pending_tasks(*, stale_after_seconds: int = DEFAULT_STALE_AFTER_SECO
                     continue
                 db.commit()
                 reclaimed += 1
-        _process_task(actor_id, task_id)
+        process_task(actor_id, task_id)
         resumed += 1
     return {"resumed": resumed, "reclaimed": reclaimed, "skipped": skipped}
