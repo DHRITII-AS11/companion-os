@@ -395,7 +395,7 @@ test("capability search handles empty, malformed and bounded queries safely", ()
   const first = normalizeCapability(validCardInput)!;
   expect(searchCapabilities([first], "")).toEqual([first]);
   expect(searchCapabilities([first], null)).toEqual([first]);
-  expect(searchCapabilities([first], "   \\u0000 ")).toEqual([first]);
+  expect(searchCapabilities([first], "   \u0000 ")).toEqual([first]);
   expect(searchCapabilities([first], "x".repeat(500))).toHaveLength(0);
 });
 
