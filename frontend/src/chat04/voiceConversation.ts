@@ -157,6 +157,7 @@ export class VoiceConversationController {
   cancelPendingTranscript(): void {
     if (!this.pendingTranscript) return;
     this.pendingTranscript = "";
+    if (this.running && !this.recognition?.active) this.startRecognition();
     this.setState(this.running ? "listening" : "paused");
   }
 
@@ -167,6 +168,7 @@ export class VoiceConversationController {
 
     this.pendingTranscript = "";
     this.consumedFinalChars = this.finalText.length;
+    if (!this.recognition?.active) this.startRecognition();
     const turn = ++this.turn;
     this.request?.abort();
     const request = new AbortController();
@@ -218,13 +220,14 @@ export class VoiceConversationController {
           this.finalText = result.transcript.finalText;
           this.interimText = result.transcript.interimText;
           this.recognition = null;
+          if (this.running && result.transcript.finalText.length > this.consumedFinalChars) this.scheduleSpeechEnd();
           if (result.error && (result.error === "not-allowed" || result.error === "service-not-allowed" || result.error === "audio-capture" || result.error === "unsupported")) {
             this.running = false;
             this.callbacks.onError?.(result.error);
             this.setState("failed");
             return;
           }
-          if (this.running && !this.disposed) this.scheduleRecognitionRestart();
+          if (this.running && !this.disposed && this.state !== "awaiting_confirmation") this.scheduleRecognitionRestart();
         },
       },
       this.options.recognitionTarget ?? window,
@@ -260,6 +263,10 @@ export class VoiceConversationController {
         this.pendingTranscript = delta;
         this.callbacks.onTranscriptReady?.(delta);
         this.setState("awaiting_confirmation");
+        // Stop capture while the user reviews/confirms this utterance. Capture
+        // restarts immediately after confirmation or explicit cancellation.
+        this.recognition?.stop();
+        this.recognition = null;
       } else if (this.state === "transcribing") {
         this.setState("listening");
       }
@@ -278,7 +285,7 @@ export class VoiceConversationController {
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null;
-      if (!this.running || this.disposed || this.recognition) return;
+      if (!this.running || this.disposed || this.recognition || this.state === "awaiting_confirmation") return;
       // A new native session starts with a fresh cumulative result list.
       this.finalText = "";
       this.interimText = "";
