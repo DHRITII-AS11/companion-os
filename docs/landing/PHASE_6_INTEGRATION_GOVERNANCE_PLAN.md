@@ -357,3 +357,56 @@ This refresh supersedes earlier head/status snapshots above where the same PR is
 - Guest access remains fail-closed; capability execution remains disabled. The v3 branch improves ancestry hygiene but does not complete runtime integration or Phase 6 acceptance.
 
 **Phase 6 remains BLOCKED.** The composition change is now based directly on the current WS-03 producer head, but exact-head CI, producer fixes, WS-06 trusted actor/quota integration, WS-07 integrated conformance and the complete candidate manifest remain outstanding.
+
+
+## 17. Live integration execution refresh — 2026-12-15
+
+This section supersedes earlier snapshots above for the same PRs. All statuses below were freshly fetched from GitHub using each PR's exact current head SHA.
+
+| PR | Workstream | Exact head SHA | Exact-head pull_request CI | Current finding |
+|---|---|---|---|---|
+| #37 | WS-01 renderer | `43389d7712d6e6d07060bd12caad2aef5f003251` | 49485172881 — FAILURE | GLB and backend jobs pass; frontend generated-GLB Playwright acceptance fails on the untrusted cue-provenance expectation. |
+| #44 | WS-03 intelligence | `50ab4d969f1a87be3a923c4117a6a2592fb57ce9` | 49493180109 — FAILURE | Frontend passes; backend suite fails in its test step. The known pre-composition test still expects the Landing route to be absent (404), conflicting with the Chat 00 composition registration. WS-03 owns updating the stale assertion while preserving authorization checks. |
+| #47 | WS-04 voice | `4b06e8282a889cc51aa3b706748ea1934b28b361` | 49492868350 — SUCCESS | CI is green on this head; transcript confirmation/UI handshake and physical-device evidence are still not established. |
+| #49 | WS-01 model | `f36491d503d386037a6e8277ee67593decdfd111` | 49490720844 — SUCCESS | Stacked on #37; cannot clear the failing renderer dependency by itself. |
+| #54 | WS-05 capability discovery | `8e8bd6268fbf708d65e29e64bbfd480f44ce12ce` | 49491109808 — SUCCESS | Isolated CI only; integrated trusted-metadata/policy projection still needs validation. |
+| #55 | WS-06 guest runtime | `6ad079a1335086b55ecc5b54057dc04a616e792b` | 49494059299 — SUCCESS | The previously reported quota exhaustion failure is no longer present on this newer head. This is CI evidence, not yet proof that a trusted actor resolver contract has been integrated into WS-03. |
+| #57 | WS-07 conformance | `43e2e7a6fed8db13029980acd193bdec280a6638` | No exact-head `pull_request` workflow run returned | Independent conformance suite has not been evidenced on the current head or an integrated candidate. |
+| #69 | Chat 00 composition | `c61e87b832c79e5fd54131fb871b58bba4a3557e` | 49494324988 — FAILURE | Frontend passes; backend suite fails in its test step. The known WS-03 stale 404 assertion remains the identified integration conflict. |
+| #56 | Chat 00 governance | `b9e222ba4895e63ff2f4ec5fe3130a93e9e20048` | 49494394805 — IN PROGRESS at refresh | Documentation/governance CI only; not runtime acceptance. |
+
+### 17.1 Chat 00 composition implementation
+
+- Active draft PR #69 is based directly on the exact WS-03 producer head `50ab4d969f1a87be3a923c4117a6a2592fb57ce9`.
+- Its single changed file is Chat 00-owned `backend/app/main.py`; the change registers the WS-03 router and schedules recovery of persisted informational tasks during application startup.
+- Guest routes remain principal-only/fail-closed until a trusted WS-06 server-resolved actor context is verified and integrated.
+- Canonical capability execution remains disabled. No parallel registry or executor is introduced.
+- Superseded PR #61 is closed unmerged. No PR was merged, rebased or retargeted.
+
+### 17.2 Current blocker ownership
+
+- WS-01 owns the failing cue-provenance test correction in #37; Chat 00 will not edit WS-01 files.
+- WS-03 owns correcting its obsolete pre-composition 404 test in #44 while retaining auth/authorization assertions; Chat 00 will not edit WS-03 tests.
+- WS-04 must provide transcript/UI handshake and physical-device evidence beyond green CI.
+- WS-05 must demonstrate trusted metadata-only capability projection against integrated policy state.
+- WS-06's newer #55 head has green exact-head CI; WS-03 still needs the trusted actor resolver consumer integration and negative guest authorization evidence.
+- WS-07 must produce exact-head CI and run independent conformance/security/E2E against the pinned integrated candidate, not merely its isolated branch.
+- WS-02 stacked ancestry/overlap and the complete candidate manifest remain unverified.
+
+### 17.3 Gate disposition
+
+- [x] Refresh exact current heads and exact-head workflow associations for #37/#44/#47/#49/#54/#55/#57/#69/#56.
+- [x] Inspect job-level conclusions for #37/#44/#55/#69/#56.
+- [x] Confirm the #55 quota-fix head now has successful exact-head CI.
+- [x] Record the #44/#69 backend integration failure and assign the stale-test correction to WS-03.
+- [x] Preserve the single-owner boundary; no producer-owned source/test files changed.
+- [ ] Resolve WS-01 provenance test and obtain green #37 CI; validate #49 only on its proper stack.
+- [ ] WS-03 corrects the stale 404 assertion and obtains green exact-head CI on #44 and #69.
+- [ ] Verify and integrate WS-06 trusted actor resolver with guest A0 restrictions and principal compatibility tests.
+- [ ] Complete WS-04 UI/device evidence and WS-05 integrated projection tests.
+- [ ] Reconcile WS-02 branch ancestry/overlaps without blind retargeting.
+- [ ] Obtain WS-07 exact-head CI and independent integrated-candidate conformance/security/E2E evidence.
+- [ ] Publish candidate manifest with exact source SHAs, contract/schema hashes, tested candidate SHA, workflow IDs and unresolved-defect register.
+- [ ] Chat 00 Phase 6 acceptance.
+
+**Phase 6 disposition: BLOCKED.** The integration audit and Chat 00 composition slice are implemented, but no integrated candidate satisfies the exit gates. Phase 7 must not start. Owner approvals, reviews and merge authorization remain deferred to the final pass.
