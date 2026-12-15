@@ -113,7 +113,10 @@ def propose_capability_plan(*, actor_id: str, task_id: str, plan_revision: int,
                 or not isinstance(descriptor.label, str) or not descriptor.label or len(descriptor.label) > 120
                 or not isinstance(descriptor.risk_tier, str) or descriptor.risk_tier not in _ALLOWED_RISK_TIERS):
             raise ValueError("Canonical capability descriptor is invalid")
-        available[(descriptor.capability_id, descriptor.capability_version)] = descriptor
+        descriptor_key = (descriptor.capability_id, descriptor.capability_version)
+        if descriptor_key in available:
+            raise ValueError("Canonical capability catalogue contains duplicate identifiers")
+        available[descriptor_key] = descriptor
     result = adapter.complete(
         purpose="plan_proposal",
         system_prompt=(
@@ -233,9 +236,12 @@ class LandingCapabilityService:
             actor_id=invocation.actor_id, capability=capability,
             arguments=invocation.arguments,
         )
+        if not isinstance(decision, CapabilityPolicyDecision):
+            raise PermissionError("Capability policy returned an invalid decision")
         if (not decision.allowed or not decision.feature_enabled
                 or decision.capability_id != invocation.capability_id
                 or decision.capability_version != invocation.capability_version
+                or not isinstance(decision.risk_tier, str)
                 or decision.risk_tier not in _ALLOWED_RISK_TIERS
                 or decision.risk_tier == "A4"
                 or not isinstance(decision.permission, str) or not decision.permission
@@ -262,9 +268,10 @@ class LandingCapabilityService:
                 "arguments": invocation.arguments,
             }),
         )
-        if not isinstance(result, CapabilityExecutionResult) or result.status not in {
-            "succeeded", "failed", "reconciling"
-        } or not isinstance(result.result, dict):
+        if (not isinstance(result, CapabilityExecutionResult)
+                or not isinstance(result.status, str)
+                or result.status not in {"succeeded", "failed", "reconciling"}
+                or not isinstance(result.result, dict)):
             raise ValueError("Canonical capability runtime returned an invalid result")
         try:
             result_size = len(json.dumps(result.result, ensure_ascii=False,
