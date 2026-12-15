@@ -4,14 +4,18 @@ These tests cover the platform security primitives without changing any
 workstream-owned route, guest-auth, AI, voice, or capability implementation.
 """
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import os
+import time
+import uuid
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import select, update, delete
 
 from app.db import SessionLocal
-from app.models import Conversation, Resource, WorkflowStep
-from app.security import SlidingWindowRateLimiter, reject_secret_fields
+from app.models import Conversation, RateLimitBucket, Resource, WorkflowStep
+from app.security import SlidingWindowRateLimiter, consume_shared_rate_limit, reject_secret_fields
 
 
 @pytest.mark.parametrize(
@@ -194,3 +198,40 @@ def test_structured_model_adapter_rejects_non_tls_remote_provider(monkeypatch):
 
     with pytest.raises(ModelProviderError, match="HTTPS"):
         complete_json("system", "input")
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_POSTGRES_RATE_LIMIT_TESTS") != "1",
+    reason="PostgreSQL concurrency test runs only in its dedicated CI step",
+)
+def test_shared_postgres_rate_limit_is_atomic_under_concurrency():
+    """Prove the shared fixed-window quota across independent DB sessions."""
+    from app.db import engine
+
+    assert engine.dialect.name == "postgresql", "This regression requires PostgreSQL"
+
+    window_seconds = 600
+    limit = 13
+    client_key = f"phase7-postgres-concurrency-{uuid.uuid4().hex}"
+    window_start_epoch = int(time.time() // window_seconds) * window_seconds
+    bucket_key = hashlib.sha256(f"{client_key}:{window_start_epoch}".encode()).hexdigest()
+
+    try:
+        # Each invocation opens its own SessionLocal connection. Starting with
+        # no bucket exercises the concurrent first-insert race as well as atomic
+        # increments after the winning insert commits.
+        with ThreadPoolExecutor(max_workers=24) as pool:
+            outcomes = list(pool.map(
+                lambda _: consume_shared_rate_limit(client_key, limit, window_seconds),
+                range(80),
+            ))
+
+        assert sum(outcomes) == limit
+        with SessionLocal() as db:
+            row = db.get(RateLimitBucket, bucket_key)
+            assert row is not None
+            assert row.request_count == 80
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(RateLimitBucket).where(RateLimitBucket.bucket_key == bucket_key))
+            db.commit()
