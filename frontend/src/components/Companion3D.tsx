@@ -427,6 +427,8 @@ export default function Companion3D() {
       if (!isV1Envelope(detail) || !V1_SOURCES.has(detail.source) || !V1_STATES.has(detail.state) ||
         (detail.emotion !== undefined && !["neutral", "friendly", "happy", "curious", "confident", "concerned", "surprised", "thinking"].includes(detail.emotion)) ||
         (detail.gesture !== undefined && !V1_GESTURES.has(detail.gesture)) || seenStateEventIds.has(detail.event_id)) return;
+      if (detail.source === "intelligence" && !detail.task_id) return;
+      if (!detail.task_id && ["planning", "working", "awaiting_approval", "degraded", "error"].includes(detail.state)) return;
       if (detail.task_id) {
         if (!Number.isSafeInteger(detail.sequence) || !Number.isSafeInteger(detail.status_version)) return;
         const cursor = taskStateCursors.get(detail.task_id) ?? { sequence: 0, statusVersion: 0 };
