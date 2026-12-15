@@ -160,3 +160,18 @@ No owner approval was requested. All owner evidence remains pending until exact 
 Chat 00 PR #77 exact head `e2aa4d3c14810ca5deab5cfee9a598728c5e93c4`, run `49499018716`: SUCCESS for backend tests, SQLite migration suite, PostgreSQL migration integration suite, frontend browser acceptance/accessibility and build. This is not producer or integrated-candidate acceptance.
 
 The latest Phase 7 governance PR #71 head is `6d937dee87103e5239d9e96f0f82a46dc76a80df`; exact-head run `49499827885` is pending at the time of this update.
+
+
+## 8. Source inventory and exact-head CI correction — 2026-12-15
+
+Chat 00 added `docs/landing/PHASE_7_ROUTE_AND_PERSISTENCE_INVENTORY.md` at commit `c85f3d1278d0cda4281fbb74fd8d2a197f5ba429`. It records 54 route decorators directly declared in the inspected composition root, nine Landing router decorators, and concrete persistence/worker callsites from the inspected files. It explicitly labels the inventory partial: included routers and repository-wide raw SQL/Core/direct-engine usage are not exhaustively enumerated, and route decorators are not treated as proof of authorization.
+
+The inventory also records the public `GET /capabilities` Landing handler as returning an empty list without a principal dependency. Capability invocation remains unavailable; do not infer authorization from the empty projection.
+
+### Workflow status correction
+
+The previously pending Phase 7 governance workflow run `49499827885` for head `6d937dee87103e5239d9e96f0f82a46dc76a80df` is now **completed / cancelled**, not passed. The exact-head PR workflow result therefore remains unverified for the latest governance head. PR #77's exact-head run `49499029268` is confirmed **SUCCESS** for its test-only branch head `e2aa4d3c14810ca5deab5cfee9a598728c5e93c4`.
+
+### Current disposition
+
+The new inventory is a Chat 00-owned implementation deliverable, not a complete authorization matrix. The outstanding work depends on producer-owned implementation/evidence (WS-03, WS-04, WS-05, WS-06 and WS-07), plus distributed PostgreSQL quota tests and secret-canary scanning. Phase 6 remains BLOCKED. Phase 7 remains IN PROGRESS / NOT ACCEPTED; no merge, security certification or release is authorized.
