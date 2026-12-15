@@ -44,6 +44,9 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     await expect(viewer).toHaveAttribute("data-webgl-available", "true");
   }
   await expect(viewer).toHaveAttribute("data-model-loaded", "true", { timeout: 15_000 });
+  await expect(viewer).toHaveAttribute("data-holographic", "true");
+  await expect(viewer).toHaveAttribute("data-holographic-intensity", "0.18");
+  await expect.poll(async () => Number(await viewer.getAttribute("data-holographic-materials"))).toBeGreaterThan(0);
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Idle");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Talk_Demo");
   await expect.poll(() => viewer.getAttribute("data-model-animations")).toContain("Companion_Wave");
@@ -73,6 +76,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     source: "intelligence", task_id: "task-ws01-acceptance", sequence: 1, status_version: 1, state: "planning", emotion: "thinking", gesture: "think"
   } })));
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  await expect(viewer).toHaveAttribute("data-holographic-intensity", "0.68");
   await expect(viewer).toHaveAttribute("data-companion-task-id", "task-ws01-acceptance");
   await expect(viewer).toHaveAttribute("data-companion-task-sequence", "1");
   await expect(viewer).toHaveAttribute("data-companion-task-status-version", "1");
