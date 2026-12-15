@@ -2,6 +2,7 @@ import { normalizeVisemeCues, visemeAtTime } from "./visemeTimeline.mjs";
 import { createCompanionStateProjector } from "./stateProjection.mjs";
 import { capabilityCardReaction, normalizeCapabilityCardInteraction } from "./cardInteraction.mjs";
 import { useEffect, useRef } from "react";
+import { cappedPixelRatio, shouldRenderFrame } from "./rendererPerformance.mjs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
@@ -132,7 +133,7 @@ export default function Companion3D() {
       element.textContent = "3D preview unavailable · Companion chat remains available";
     }
     if (renderer) {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setPixelRatio(cappedPixelRatio(window.devicePixelRatio));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       element.appendChild(renderer.domElement);
     }
@@ -242,8 +243,8 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       const height = element.clientHeight || 260;
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(cappedPixelRatio(window.devicePixelRatio));
       renderer.setSize(width, height);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -844,10 +845,10 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       }
       if (renderActive) raf = requestAnimationFrame(animate);
     };
-    let renderActive = !document.hidden;
+    let renderActive = shouldRenderFrame({ documentVisible: !document.hidden, inViewport: true });
     let inViewport = true;
     const syncRenderActivity = () => {
-      const shouldRender = !document.hidden && inViewport;
+      const shouldRender = shouldRenderFrame({ documentVisible: !document.hidden, inViewport });
       if (shouldRender === renderActive) return;
       renderActive = shouldRender;
       if (renderActive) {
