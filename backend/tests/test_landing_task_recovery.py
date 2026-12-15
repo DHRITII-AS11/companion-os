@@ -36,7 +36,7 @@ def test_recovery_reclaims_only_stale_planning_tasks(monkeypatch):
             status="planning", updated_at=datetime.now(timezone.utc),
             payload={
                 "task_id": fresh_task_id, "conversation_id": conversation_id,
-                "status_version": 2, "events:": [], "created_at": "2026-12-15T00:00:00+00:00",
+                "status_version": 2, "events": [], "created_at": "2026-12-15T00:00:00+00:00",
                 "updated_at": "2026-12-15T00:00:00+00:00",
             },
         )
