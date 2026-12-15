@@ -154,5 +154,6 @@ jobs:
         if: steps.suite.outputs.available == 'true'
         env:
           DATABASE_URL: sqlite:///./ci_landing_integration.db
+          PRINCIPAL_TOKEN_SECRET: "ci-principal-token-secret-at-least-32-characters"
           SCHEDULER_ENABLED: "false"
         run: bash tests/landing/run_phase4_composition.sh
