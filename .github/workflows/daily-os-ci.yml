@@ -1,5 +1,4 @@
 name: Daily OS backend CI
-
 on:
   push:
     branches: ["**"]
@@ -8,6 +7,7 @@ on:
       - "frontend/**"
       - "docs/**"
       - "scripts/**"
+      - "assets/blender/**"
       - ".github/**"
       - "README.md"
       - "CONTRIBUTING.md"
@@ -20,16 +20,14 @@ on:
       - "frontend/**"
       - "docs/**"
       - "scripts/**"
+      - "assets/blender/**"
       - ".github/workflows/daily-os-ci.yml"
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: daily-os-ci-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   backend-tests:
     runs-on: ubuntu-24.04
@@ -71,13 +69,13 @@ jobs:
       - name: Verify live Docker sandbox isolation
         env:
           COMPANION_RUN_LIVE_SANDBOX_TESTS: "1"
-        run: python -m pytest -q tests/test_sandbox_live.py
+        run: python -m pytest -q -rs tests/test_sandbox_live.py
       - name: Install optional scanned-PDF OCR runtime
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core
       - name: Verify real scanned-PDF OCR
         env:
           COMPANION_RUN_OCR_TESTS: "1"
-        run: python -m pytest -q tests/test_knowledge_ocr_live.py
+        run: python -m pytest -q -rs tests/test_knowledge_ocr_live.py
       - name: Run backend tests and SQLite migration suite
         env:
           DATABASE_URL: sqlite:///./ci_test.db
@@ -89,8 +87,8 @@ jobs:
           TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://companion:companion@localhost:5432/companion_test
           SCHEDULER_ENABLED: "false"
         run: python -m pytest -q -rs tests/test_daily_os_migrations.py
-
   frontend-build:
+    needs: companion-glb
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -98,6 +96,12 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: ws01-phase1-companion-glb-${{ github.sha }}
+          path: frontend/public/test-assets
+      - name: Verify generated GLB is available to Vite public assets
+        run: test -s public/test-assets/companion.glb
       - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
@@ -115,8 +119,55 @@ jobs:
       - name: Verify user-experience contracts
         run: node scripts/verify-ux-contract.mjs
       - name: Install Chromium for browser acceptance tests
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox webkit
       - name: Run browser acceptance and accessibility tests
         run: npm run test:e2e
+      - name: Run WS-01 generated GLB viewer acceptance
+        run: npx playwright test --config playwright.ws01.config.ts
+      - name: Upload WS-01 browser acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ws01-phase1-browser-evidence-${{ github.sha }}
+          path: frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Build frontend
         run: npm run build
+  companion-glb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy
+      - name: Verify Blender 4.x runtime
+        run: |
+          blender --version | head -n 1
+          blender --background --python-expr "import bpy; assert bpy.app.version >= (4, 0, 0), bpy.app.version_string; print('Blender runtime:', bpy.app.version_string)"
+      - name: Generate editable scene and GLB
+        env:
+          PYTHONPATH: /usr/lib/python3/dist-packages
+        run: |
+          mkdir -p build/companion
+          blender --background --python assets/blender/create_companion.py -- --output build/companion/companion.glb
+          test -s build/companion/companion.blend
+          test -s build/companion/companion.glb
+      - name: Validate GLB container, rig, morph targets and clips
+        run: python3 assets/blender/validate_companion_glb.py build/companion/companion.glb
+      - name: Generate versioned asset manifest and SHA-256
+        run: |
+          BLENDER_VERSION="$(blender --version | head -n 1)"
+          python3 assets/blender/build_companion_manifest.py build/companion/companion.glb --output build/companion/manifest.json --blender-version "$BLENDER_VERSION"
+      - name: Upload generated validation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ws01-phase1-companion-glb-${{ github.sha }}
+          path: |
+            build/companion/companion.blend
+            build/companion/companion.glb
+            build/companion/manifest.json
+          if-no-files-found: error
+          retention-days: 7

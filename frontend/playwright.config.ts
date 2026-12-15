@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
+  testIgnore: ["**/ws01-companion-glb.spec.ts"],
   fullyParallel: true,
   reporter: "list",
   timeout: 30_000,
