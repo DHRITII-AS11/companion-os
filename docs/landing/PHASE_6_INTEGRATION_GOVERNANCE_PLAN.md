@@ -172,3 +172,41 @@ Creating a candidate branch by force-combining these changes would conceal known
 - [ ] Chat 00 Phase 6 acceptance.
 
 **Phase 6 remains IN PROGRESS.** This initial commit establishes governance and integration sequence only. It does not claim any workstream runtime has been integrated, any test has passed, any approval has been obtained, or any PR is authorized to merge.
+
+
+## 11. Follow-up execution — 2026-12-15
+
+### 11.1 Refreshed exact-head evidence
+
+| PR | Workstream | Current exact head | Base | Mergeable | Current pull_request CI |
+|---|---|---|---|---|---|
+| #37 | WS-01 | `43389d7712d6e6d07060bd12caad2aef5f003251` | `docs/landing-phase2-contracts` | true | Run 49485172881 — FAILURE |
+| #44 | WS-03 | `71e5722830e34315c8761acfb9510a015fd8f433` | `docs/landing-phase2-contracts` | false | No run returned for this exact SHA |
+| #47 | WS-04 | `3466afc44d3b16e2e8602f4ca6f87ed2ca5aef3f` | `main` | true | Run 49490765731 — IN PROGRESS at inspection |
+| #49 | WS-01 | `f36491d503d386037a6e8277ee67593decdfd111` | `feat/ws01-phase1-3d-technology-architecture` | true | Run 49490720844 — QUEUED at inspection; GLB job passed, remaining jobs pending |
+| #56 | Chat 00 | `593feeb7ccb89218757d23c5db9d729bb0c86ea4` | `docs/landing-phase4-workstream-plans` | true | Run 49490480145 — SUCCESS (governance/docs branch only) |
+
+### 11.2 Confirmed WS-01 failure root cause
+
+Run 49485172881 has successful `companion-glb` and `backend-tests` jobs. `frontend-build` fails in the generated-GLB Playwright suite across all five configured browser projects at `frontend/tests/e2e/ws01-companion-glb.spec.ts:132`. The test submits legacy/untrusted `cueSource: "montreal-forced-aligner"` and expects `forced_alignment`, while the renderer safely downgrades it to `estimated_grapheme`. The test must not treat client-supplied provenance as verified forced alignment. Chat 00 posted the exact failure and safe expected behavior to PR #37 (comment 7727606085); WS-01 owns the test/renderer correction. No WS-01-owned files were modified by Chat 00.
+
+### 11.3 Producer coordination actions
+
+- PR #44: Chat 00 posted the current non-mergeable/no-exact-head-run gate and reiterated WS-06 trusted actor dependency, central route-registration ownership and fail-closed capability invocation (comment 7727606866).
+- PR #47: Chat 00 posted the current exact-head CI status and transcript-confirmation, single-task-path and physical-device evidence requirements (comment 7727607929).
+- PR #49: current exact-head run 49490720844 was queued at inspection; its GLB generation/validation job passed. Do not treat that partial workflow as full CI success or integrate the stacked model slice independently of #37.
+
+### 11.4 Remaining Phase 6 gates
+
+- [x] Refresh current exact heads and PR mergeability for #37/#44/#47/#49/#56.
+- [x] Inspect the failed WS-01 job and identify the exact failing assertion/root cause.
+- [x] Send ownership-respecting, actionable integration findings to WS-01, WS-03 and WS-04.
+- [ ] WS-01 owner fixes provenance test expectation and obtains successful exact-head CI for #37 and #49.
+- [ ] WS-03 resolves #44 branch mergeability and provides successful exact-head CI; Chat 00 then registers its router in `backend/app/main.py` only after trusted actor dependency and router contract are verified.
+- [ ] WS-06 supplies guest runtime and trusted actor resolver; WS-05 supplies its implementation PR.
+- [ ] WS-04 exact-head CI completes and UI transcript/voice handshake plus device evidence are supplied.
+- [ ] WS-02 stacked UI branches and stale-base #48/#51 ancestry are reconciled without blind retarget/rebase.
+- [ ] WS-07 runs independent contract/security/E2E suites on the exact integrated candidate SHA.
+- [ ] Create and verify the integration candidate manifest; then Chat 00 Phase 6 acceptance.
+
+**Disposition remains BLOCKED.** The first concrete producer failure is now diagnosed and assigned to its owner; producer coordination has been initiated. No source code outside Chat 00 ownership was changed, no PR was merged or retargeted, and no approval was requested. Phase 6 cannot be marked complete until the runtime candidate and exact-SHA integration evidence exist.
