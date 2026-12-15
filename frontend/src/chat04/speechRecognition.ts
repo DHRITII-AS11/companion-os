@@ -166,12 +166,17 @@ export function startSpeechRecognition(
       Number.isInteger(event.resultIndex) ? Number(event.resultIndex) : 0,
       event.results.length,
     ));
-    for (let index = firstChanged; index < event.results.length; index += 1) {
+    for (let index = 0; index < event.results.length; index += 1) {
       const result = event.results[index];
       const text = String(result?.[0]?.transcript ?? "").trim();
       if (!text) continue;
-      if (result.isFinal) newFinal += (newFinal ? " " : "") + text;
-      else currentInterim += (currentInterim ? " " : "") + text;
+      if (result.isFinal) {
+        if (index >= firstChanged) newFinal += (newFinal ? " " : "") + text;
+      } else {
+        // Interim results before resultIndex are unchanged but still belong
+        // in the current display hypothesis.
+        currentInterim += (currentInterim ? " " : "") + text;
+      }
     }
 
     if (newFinal) finalText = [finalText, newFinal].filter(Boolean).join(" ").trim();
