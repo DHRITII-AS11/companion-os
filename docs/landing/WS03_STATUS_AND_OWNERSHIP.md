@@ -58,3 +58,17 @@ Phase 0 acceptance is recorded on PR #41. Phase 2 contracts remain frozen at v1.
 - Added `docs/landing/WS03_PHASE6_LANDING_INTELLIGENCE_INTEGRATION.md`.
 - No API route registration, composition-root, UI, voice, or capability-card rendering changes. Chat 00, Chat 02, Chat 04, Chat 05 and Chat 07 dependencies remain explicit.
 - Final approvals remain deferred; no merge/deployment is authorized.
+
+
+## Phase 7 evidence
+
+**Status:** WS-03 authentication-aware policy primitives and security regression coverage implemented; guest trial remains disabled pending Chat 06 integration.
+
+- Added `backend/app/landing/intelligence/access.py`: typed server-resolved actor classes for anonymous visitor, guest trial user, authenticated user, workspace member and administrator; role/context validation; fail-closed feature policy; explicit-consent guest transition manifest that excludes temporary/sensitive state and never carries guest permissions.
+- Guest trial is disabled by default. Anonymous/guest model budgets are zero; tools, agents, uploads, external integrations and memory retention are denied. No client-supplied identity or quota is trusted.
+- Added `backend/app/landing/intelligence/usage.py`: provider-originated typed usage observations for input/output/cached tokens, model/provider, latency and tool/agent cost; actor binding, validation, per-session aggregation protocol and server-side preflight quotas.
+- Added `backend/tests/test_landing_access_policy.py`: actor-class validation, guest deny policy, guest-to-user consent filtering, trusted usage validation/accounting, all-route auth dependency, missing/malformed/expired/legacy-local token denial, and cross-principal conversation/task read/mutate/cancel/SSE denial.
+- Replaced the stale composition test that expected the landing route to be absent. It now verifies the WS-03 router is importable and, if Chat 00 has registered it in the current checkout, that unauthenticated access returns 401.
+- Detailed limitations and Chat 06 handoff: `docs/landing/WS03_PHASE7_GUEST_AUTH_INTELLIGENCE.md`.
+- Live guest trial remains disabled until Chat 06 supplies its trusted resolver. Provider token/cost accounting remains unbound because the shared LLM adapter does not expose trusted usage metadata and no durable UsageStore is injected.
+- No changes to `backend/app/main.py`, guest auth issuance, migrations, or other workstream paths. PR remains draft/open/unmerged; approvals deferred.
