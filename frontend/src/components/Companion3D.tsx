@@ -1,5 +1,6 @@
 import { normalizeVisemeCues, visemeAtTime } from "./visemeTimeline.mjs";
 import { createCompanionStateProjector } from "./stateProjection.mjs";
+import { capabilityCardReaction, normalizeCapabilityCardInteraction } from "./cardInteraction.mjs";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -258,6 +259,12 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
     const pendingModelUrls = new Map<number, string>();
     const animationClock = new THREE.Clock();
     let activeAudio: HTMLAudioElement | null = null;
+    let voiceActivityActive = false;
+    let cardEventCounter = 0;
+    let pointerCapabilityId: string | null = null;
+    let focusedCapabilityId: string | null = null;
+    let activeCardPresentation: { action: "hover" | "focus" | "select"; capabilityId: string } | null = null;
+    let cardSelectionTimer: number | null = null;
     let activeAudioRequest = 0;
     let activeCues: VisemeCue[] = [];
     let lastCueIndex = -2;
@@ -357,7 +364,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       action.clampWhenFinished = true;
       action.reset().fadeIn(.12).play();
       const onFinished = (event: any) => {
-        if (event.action !== action) return;
+        if (event.action !== action || lastGestureAction !== action) return;
         mixer?.removeEventListener("finished", onFinished);
         const idle = animationActions.get("idle");
         if (idle) {
@@ -368,9 +375,113 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       mixer?.addEventListener("finished", onFinished);
     };
 
+    const canApplyCardInteraction = () => {
+      const state = element.dataset.companionState as CompanionStateV1 | undefined;
+      return !reduceMotion && (!state || state === "idle") && !voiceActivityActive &&
+        !activeAudio && !window.speechSynthesis?.speaking && performance.now() >= speakingUntil;
+    };
+
+    const cancelCardPresentation = () => {
+      if (cardSelectionTimer !== null) window.clearTimeout(cardSelectionTimer);
+      cardSelectionTimer = null;
+      activeCardPresentation = null;
+      delete element.dataset.cardInteraction;
+      delete element.dataset.cardCapabilityId;
+    };
+
+    const showCardPresentation = (action: "hover" | "focus" | "select", capabilityId: string, force = false) => {
+      const detail = normalizeCapabilityCardInteraction({
+        version: 1,
+        event_id: `companion-card-${++cardEventCounter}`,
+        occurred_at: new Date().toISOString(),
+        action,
+        capability_id: capabilityId
+      });
+      if (!detail || !canApplyCardInteraction()) return;
+      if (!force && activeCardPresentation?.action === action && activeCardPresentation.capabilityId === capabilityId) return;
+      activeCardPresentation = { action, capabilityId };
+      const reaction = capabilityCardReaction(detail.action);
+      element.dataset.cardInteraction = reaction.interaction;
+      element.dataset.cardCapabilityId = detail.capability_id;
+      setHolographicIntensity(reaction.holographicIntensity);
+      applyExpression(reaction.emotion);
+      applyGesture(reaction.gesture);
+    };
+
+    const restoreCardPresentation = () => {
+      if (!canApplyCardInteraction()) {
+        cancelCardPresentation();
+        return;
+      }
+      if (focusedCapabilityId) {
+        showCardPresentation("focus", focusedCapabilityId);
+      } else if (pointerCapabilityId) {
+        showCardPresentation("hover", pointerCapabilityId);
+      } else {
+        cancelCardPresentation();
+        setHolographicIntensity(.18);
+        applyExpression("neutral");
+        applyGesture("idle");
+      }
+    };
+
+    const cardForTarget = (target: EventTarget | null) => {
+      const targetElement = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+      const card = targetElement?.closest<HTMLElement>(".cos-capability-explorer .cos-capability-card[data-capability-id]");
+      if (!card || card.dataset.availability === "unavailable" ||
+        !card.querySelector("button.cos-capability-card__action")) return null;
+      const capabilityId = card.dataset.capabilityId || "";
+      const validated = normalizeCapabilityCardInteraction({
+        version: 1, event_id: "card-dom-validation", occurred_at: new Date().toISOString(),
+        action: "hover", capability_id: capabilityId
+      });
+      return validated ? { card, capabilityId: validated.capability_id } : null;
+    };
+
+    const onCardPointerOver = (event: PointerEvent) => {
+      const match = cardForTarget(event.target);
+      if (!match || (event.relatedTarget instanceof Node && match.card.contains(event.relatedTarget))) return;
+      pointerCapabilityId = match.capabilityId;
+      restoreCardPresentation();
+    };
+    const onCardPointerOut = (event: PointerEvent) => {
+      const match = cardForTarget(event.target);
+      if (!match || (event.relatedTarget instanceof Node && match.card.contains(event.relatedTarget))) return;
+      if (pointerCapabilityId === match.capabilityId) pointerCapabilityId = null;
+      restoreCardPresentation();
+    };
+    const onCardFocusIn = (event: FocusEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest("button.cos-capability-card__action")) return;
+      const match = cardForTarget(target);
+      if (!match) return;
+      focusedCapabilityId = match.capabilityId;
+      restoreCardPresentation();
+    };
+    const onCardFocusOut = (event: FocusEvent) => {
+      const match = cardForTarget(event.target);
+      if (!match || (event.relatedTarget instanceof Node && match.card.contains(event.relatedTarget))) return;
+      if (focusedCapabilityId === match.capabilityId) focusedCapabilityId = null;
+      restoreCardPresentation();
+    };
+    const onCardSelect = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest("button.cos-capability-card__action")) return;
+      const match = cardForTarget(target);
+      if (!match || !canApplyCardInteraction()) return;
+      showCardPresentation("select", match.capabilityId, true);
+      if (cardSelectionTimer !== null) window.clearTimeout(cardSelectionTimer);
+      cardSelectionTimer = window.setTimeout(() => {
+        cardSelectionTimer = null;
+        restoreCardPresentation();
+      }, 1400);
+    };
+
     const voiceActivity = (event: Event) => {
       const active = Boolean((event as CustomEvent<{ active?: boolean }>).detail?.active);
+      voiceActivityActive = active;
       if (active) {
+        cancelCardPresentation();
         window.speechSynthesis?.cancel();
         activeAudioRequest += 1;
         activeAudio?.pause();
@@ -378,10 +489,14 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         activeCues = [];
         setViseme("rest");
         applyExpression("listening");
-      } else if (performance.now() > speakingUntil) applyExpression("neutral");
+      } else if (performance.now() > speakingUntil) {
+        applyExpression("neutral");
+        restoreCardPresentation();
+      }
     };
 
     const interruptSpeech = () => {
+      cancelCardPresentation();
       window.speechSynthesis?.cancel();
       activeAudioRequest += 1;
       activeAudio?.pause();
@@ -417,16 +532,17 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       };
       utterance.onend = () => {
         activeSpeechCues = []; lastSpeechCueIndex = -1; activeCueSource = undefined; activeSpeechCorrelationId = undefined;
-        setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle");
+        setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); restoreCardPresentation();
       };
       utterance.onerror = () => {
         activeSpeechCues = []; lastSpeechCueIndex = -1; activeCueSource = undefined; activeSpeechCorrelationId = undefined;
-        setViseme("rest"); speakingUntil = 0; applyExpression("neutral");
+        setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); restoreCardPresentation();
       };
       window.speechSynthesis.speak(utterance);
     };
 
     const speech = (event: Event) => {
+      cancelCardPresentation();
       const detail = (event as CustomEvent<SpeakDetail>).detail;
       if (!detail?.text && !detail?.audioUrl) return;
       activeCueSource = V1_CUE_SOURCES.has(detail.cueSource as CueSourceV1)
@@ -465,7 +581,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
           audio.onended = () => {
             if (activeAudio !== audio) return;
             activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues = []; lastSpeechCueIndex = -1;
-            activeCueSource = undefined; activeSpeechCorrelationId = undefined; setViseme("rest"); applyExpression("neutral"); applyGesture("idle");
+            activeCueSource = undefined; activeSpeechCorrelationId = undefined; setViseme("rest"); applyExpression("neutral"); applyGesture("idle"); restoreCardPresentation();
           };
           audio.onerror = () => {
             if (activeAudio !== audio) return;
@@ -500,6 +616,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
     };
 
     const applyStateProjection = (detail: CompanionStateEventV1, projection: "authoritative" | "reconciled" | "stale-gap") => {
+      cancelCardPresentation();
       element.dataset.lastV1EventId = detail.event_id;
       element.dataset.stateProjection = projection;
       element.dataset.companionStateSource = detail.source;
@@ -521,6 +638,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         awaiting_approval: "idle", speaking: "talk", degraded: "idle", error: "idle"
       };
       applyGesture(detail.gesture || gestures[detail.state]);
+      if (detail.state === "idle") restoreCardPresentation();
     };
 
     const onStateV1 = (event: Event) => {
@@ -645,6 +763,9 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         });
         const idleClip = gltf.animations.find(clip => /idle/i.test(clip.name)) || gltf.animations[0];
         if (idleClip) mixer.clipAction(idleClip).reset().play();
+        if (activeCardPresentation && canApplyCardInteraction()) {
+          showCardPresentation(activeCardPresentation.action, activeCardPresentation.capabilityId, true);
+        }
       }, undefined, error => {
         URL.revokeObjectURL(url);
         pendingModelUrls.delete(requestId);
@@ -704,6 +825,11 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
     };
     animate();
 
+    document.addEventListener("pointerover", onCardPointerOver);
+    document.addEventListener("pointerout", onCardPointerOut);
+    document.addEventListener("focusin", onCardFocusIn);
+    document.addEventListener("focusout", onCardFocusOut);
+    document.addEventListener("click", onCardSelect);
     window.addEventListener("companion-load-model", onModel);
     window.addEventListener("companion-speak", speech);
     window.addEventListener("companion-interrupt", interruptSpeech);
@@ -715,6 +841,9 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
 
     return () => {
       disposed = true;
+      cancelCardPresentation();
+      pointerCapabilityId = null;
+      focusedCapabilityId = null;
       latestModelRequest += 1;
       activeAudioRequest += 1;
       pendingModelUrls.forEach(url => URL.revokeObjectURL(url));
@@ -732,6 +861,11 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       }
       mixer = null;
       observer.disconnect();
+      document.removeEventListener("pointerover", onCardPointerOver);
+      document.removeEventListener("pointerout", onCardPointerOut);
+      document.removeEventListener("focusin", onCardFocusIn);
+      document.removeEventListener("focusout", onCardFocusOut);
+      document.removeEventListener("click", onCardSelect);
       window.removeEventListener("companion-load-model", onModel);
       window.removeEventListener("companion-speak", speech);
       window.removeEventListener("companion-interrupt", interruptSpeech);
