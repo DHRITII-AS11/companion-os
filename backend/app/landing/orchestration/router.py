@@ -16,7 +16,8 @@ import time
 
 from app.db import get_db
 from app.models import Resource
-from app.security import require_local_access
+from app.security import require_local_access, consume_shared_rate_limit
+from app.config import settings
 from app.landing.intelligence.gateway import synthesize_response
 from app.landing.orchestration.store import (
     CONVERSATION_TYPE, TASK_TYPE, append_event, canonical_digest,
@@ -44,8 +45,10 @@ class ApprovalDecision(BaseModel):
 
 def _principal(actor: dict[str, Any]) -> str:
     principal_id = actor.get("user_id")
-    if not isinstance(principal_id, str) or not principal_id:
-        raise HTTPException(401, "Authenticated principal required")
+    if actor.get("legacy_local") or not isinstance(principal_id, str) or not principal_id:
+        # Development's implicit local principal and the master provisioning token
+        # are intentionally not accepted as landing user sessions.
+        raise HTTPException(401, "A valid principal access token is required")
     return principal_id
 
 
@@ -124,6 +127,12 @@ def create_task(conversation_id: str, body: TaskCreate, request: Request,
                 idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
                 db: Session = Depends(get_db), actor=Depends(require_local_access)):
     actor_id = _principal(actor)
+    if not consume_shared_rate_limit(
+        f"landing-task:{actor_id}",
+        max(10, int(settings.rate_limit_requests)),
+        max(10, int(settings.rate_limit_window_seconds)),
+    ):
+        raise HTTPException(429, "Landing task rate limit exceeded")
     if not idempotency_key or not 16 <= len(idempotency_key) <= 128 or any(ord(c) < 33 or ord(c) > 126 for c in idempotency_key):
         raise HTTPException(422, "A 16–128 character visible-ASCII Idempotency-Key is required")
     conversation = _conversation(db, actor_id, conversation_id)
