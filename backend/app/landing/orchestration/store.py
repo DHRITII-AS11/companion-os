@@ -27,6 +27,77 @@ def canonical_digest(value: Any) -> str:
     return "sha256:" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+
+# Only backend-authored lifecycle fields cross the SSE boundary. New event types
+# require an explicit public projection; model/provider payloads are never copied.
+_PUBLIC_EVENT_FIELDS = {
+    "task.accepted": {"message_id"},
+    "task.step.progress": {"phase"},
+    "task.degraded": {"reason", "execution_replayed", "status"},
+    "task.partially_completed": {"status", "evidence_count"},
+    "task.completed": {"status", "evidence_count"},
+    "task.failed": {"code"},
+    "task.cancelled": {"reason"},
+}
+_SAFE_PHASES = {"planning", "understanding", "verifying"}
+_SAFE_REASONS = {
+    "model_unavailable", "worker_interrupted_recovered", "user_requested",
+}
+_SAFE_FAILURE_CODES = {"PROCESSING_FAILED"}
+
+
+def public_task_event(event: Any) -> dict[str, Any] | None:
+    """Project an internal persisted event into the allowlisted public SSE shape."""
+    if not isinstance(event, dict):
+        return None
+    event_type = event.get("type")
+    allowed = _PUBLIC_EVENT_FIELDS.get(event_type)
+    if allowed is None:
+        return None
+    sequence = event.get("sequence")
+    event_id = event.get("event_id")
+    version = event.get("event_version")
+    task_id = event.get("task_id")
+    conversation_id = event.get("conversation_id")
+    occurred_at = event.get("occurred_at")
+    payload = event.get("payload")
+    if (not isinstance(event_id, str) or len(event_id) > 80
+            or isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1
+            or version != 1 or not isinstance(task_id, str)
+            or not isinstance(conversation_id, str) or not isinstance(occurred_at, str)
+            or not isinstance(payload, dict)):
+        return None
+    safe: dict[str, Any] = {}
+    for key in allowed:
+        value = payload.get(key)
+        if value is None:
+            continue
+        if key == "phase" and value not in _SAFE_PHASES:
+            continue
+        if key == "reason" and value not in _SAFE_REASONS:
+            continue
+        if key == "code" and value not in _SAFE_FAILURE_CODES:
+            continue
+        if key == "execution_replayed" and not isinstance(value, bool):
+            continue
+        if key == "status" and value not in {
+            "completed", "partially_completed", "failed", "cancelled",
+        }:
+            continue
+        if key == "evidence_count" and (
+            isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 8
+        ):
+            continue
+        if key == "message_id" and not isinstance(value, str):
+            continue
+        safe[key] = value
+    return {
+        "event_id": event_id, "event_version": 1,
+        "task_id": task_id, "conversation_id": conversation_id,
+        "sequence": sequence, "occurred_at": occurred_at,
+        "type": event_type, "payload": safe,
+    }
+
 def append_event(task: dict[str, Any], event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
     events = list(task.get("events", []))
     if len(events) >= MAX_EVENTS:
