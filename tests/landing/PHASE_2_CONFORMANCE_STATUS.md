@@ -1,7 +1,6 @@
 # WS-07 Phase 2 — Contract Conformance Status
 
-**Status:** IN PROGRESS — 47 parametrized/standalone cases implemented; source-contract defects and CI activation gap recorded.
-**Current WS-07 head:** `3646dfa33dcc2ba9561cde43e60071f01f2df0a7` (verify from GitHub before relying on this line).  
+**Status:** IN PROGRESS — 47 parametrized/standalone cases implemented; source-contract defects and CI activation gap recorded.  
 **Contract baseline:** Landing v1.0.0, PR #39 head `3632a55ceac6a88bedc436af09754bc01b23c719`.  
 **Implementation branch:** `feat/chat07-phase2-contract-conformance`.  
 **Scope:** WS-07-owned `tests/landing/**` only.
