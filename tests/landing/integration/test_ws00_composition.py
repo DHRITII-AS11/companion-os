@@ -70,11 +70,16 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
             assert unauthenticated.status_code == 401
 
             # A guest credential is not silently promoted to a principal.
-            guest_credential = client.get(
-                "/api/v1/landing/session",
-                headers={"Authorization": "Guest phase4-not-a-principal"},
-            )
-            assert guest_credential.status_code == 401
+            for guest_authorization in (
+                "Guest phase4-not-a-principal",
+                "Guest eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJndWVzdCJ9.invalid",
+                "Bearer guest_trial_session_not_a_principal",
+            ):
+                guest_credential = client.get(
+                    "/api/v1/landing/session",
+                    headers={"Authorization": guest_authorization},
+                )
+                assert guest_credential.status_code == 401
 
             owner_headers = {"Authorization": f"Bearer {owner_token}"}
             other_headers = {"Authorization": f"Bearer {other_token}"}
@@ -126,11 +131,25 @@ def test_real_application_composition_exposes_landing_and_enforces_principal_bou
             )
             assert denied_execution.status_code == 409
 
-            idempotency_key = "ws07-phase4-task-" + uuid.uuid4().hex
             task_request = {
                 "message": "Verify informational task admission through the real app.",
                 "execution_preference": "suggest_only",
             }
+            missing_idempotency_key = client.post(
+                f"/api/v1/landing/conversations/{conversation_id}/tasks",
+                headers=owner_headers,
+                json=task_request,
+            )
+            assert missing_idempotency_key.status_code == 422
+
+            malformed_idempotency_key = client.post(
+                f"/api/v1/landing/conversations/{conversation_id}/tasks",
+                headers={**owner_headers, "Idempotency-Key": "short"},
+                json=task_request,
+            )
+            assert malformed_idempotency_key.status_code == 422
+
+            idempotency_key = "ws07-phase4-task-" + uuid.uuid4().hex
             admitted = client.post(
                 f"/api/v1/landing/conversations/{conversation_id}/tasks",
                 headers={**owner_headers, "Idempotency-Key": idempotency_key},
