@@ -260,6 +260,7 @@ def test_stale_agent_worker_cannot_commit_checkpoint_or_local_side_effect():
         plan_id = row.id
 
     stale_session = SessionLocal()
+    stale_session.info["principal_id"] = "local"
     stale_session.expire_on_commit = False
     try:
         stale_row = stale_session.get(Resource, plan_id)
