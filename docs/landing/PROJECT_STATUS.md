@@ -132,3 +132,24 @@ Fresh exact-head GitHub evidence supersedes older status notes above:
 Active composition PR: #69 (draft/open/unmerged). Superseded #61 is closed unmerged. Guest access remains fail-closed; capability invocation remains disabled. No producer-owned files were modified; no PRs merged, rebased or retargeted.
 
 **Phase 6 remains BLOCKED.** There is no exact integrated candidate manifest or independent WS-07 conformance/security/E2E pass. Phase 7 remains NOT STARTED. Owner approvals and merge authorization remain deferred to the final pass.
+
+
+## Phase 6 and Phase 7 live completion checkpoint — 2026-12-15
+
+### Phase 6 — BLOCKED
+- Added `docs/landing/PHASE_6_LIVE_COMPLETION_BLOCKER_LEDGER.md` on the Phase 6 governance branch. It records refreshed PR heads, exact-head CI evidence, ownership boundaries and remaining exit gates.
+- Current WS-03 PR #44 head is `718a5d3f0306bb7ffe4ba0f67b260b545d262924`; exact-head run `49496258254` was IN PROGRESS at checkpoint. No pass/fail conclusion is claimed.
+- Chat 00 composition PR #69 remains at `c61e87b832c79e5fd54131fb871b58bba4a3557e`; run `49494324988` failed in backend tests while frontend passed. It must be rebuilt after WS-03 fixes its owned stale route assertion and ancestry is rechecked.
+- WS-01 #37 remains failed on provenance-test expectation; WS-07 #57 still has no exact-head workflow run. WS-04 device/UI evidence, WS-05 integrated projection and WS-06 trusted actor consumer integration remain open.
+- Phase 6 governance ledger commit `e403a4dd36fffdf477a19c3a110bfc9891abc7db`; exact-head PR workflow run `49496555099` was QUEUED at checkpoint.
+
+### Phase 7 — IN PROGRESS / NOT ACCEPTED
+- Added `docs/landing/PHASE_7_LIVE_SECURITY_AUDIT.md` on the Phase 7 branch, recording verified source observations, open findings and evidence gaps.
+- Inspected principal token verification/production configuration in `backend/app/security.py`, tenant-aware ORM filters and owner assignment in `backend/app/db.py`, and Chat 00 composition in `backend/app/main.py`.
+- Open finding SEC-FIND-001: process-local `SlidingWindowRateLimiter` is not a distributed enforcement primitive. Production callsite impact remains unverified; WS-06/platform owners must prove atomic shared-store use across production-facing admission paths and multi-process concurrency.
+- Open finding SEC-FIND-002: #69 integrated backend CI failure blocks security validation on a composed candidate.
+- Open finding SEC-FIND-003: no exact-head WS-07 workflow or independent integrated-candidate security/conformance/E2E evidence.
+- Capability execution remains disabled; guest access remains fail-closed pending trusted actor integration.
+- Phase 7 audit commit: `e692ee330fad99aeddc7309b6d6bd4d2c8d559e3`. No exact-head pull_request run was returned at checkpoint.
+
+Owner coordination comments were posted to #37, #44 and #57 (IDs `7728402607`, `7728403393`, `7728404163`). These request fixes/evidence only. No owner approvals, formal reviews or merges were performed.
