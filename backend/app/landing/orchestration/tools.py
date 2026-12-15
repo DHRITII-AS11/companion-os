@@ -277,6 +277,7 @@ class ToolExecutionPipeline:
                 plan_revision=plan_revision, capability_id=tool_id,
                 capability_version=version, arguments=arguments,
                 target_effect_digest=target_effect_digest,
+                expected_risk_tier=descriptor.risk_classification,
             ))
             validate_json_schema(result.result, descriptor.output_schema)
             status = result.status
