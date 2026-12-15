@@ -282,3 +282,46 @@ test("unavailable capability details never expose a destination", () => {
   })!;
   expect(buildCapabilityDetails(capability).destination).toBeNull();
 });
+
+
+import {
+  applyCapabilityStatusProjections,
+  normalizeCapabilityStatusProjections,
+} from "../../src/capabilities/capabilityStatus";
+
+test("persisted capability status is merged only into known cards", () => {
+  const known = normalizeCapability(validCardInput)!;
+  const input = [{
+    capabilityId: known.id,
+    sourceId: "task-42",
+    state: "running",
+    updatedAt: "2026-12-15T12:00:00Z",
+  }, {
+    capabilityId: "not-in-catalogue",
+    sourceId: "task-99",
+    state: "complete",
+    updatedAt: "2026-12-15T12:01:00Z",
+  }];
+  const result = applyCapabilityStatusProjections([known], input)!;
+  expect(result).toHaveLength(1);
+  expect(result[0].status).toEqual({
+    sourceId: "task-42", state: "running", updatedAt: "2026-12-15T12:00:00Z",
+  });
+});
+
+test("status projection rejects malformed, duplicate and oversized data atomically", () => {
+  expect(normalizeCapabilityStatusProjections([{ capabilityId: "x", sourceId: "s", state: "ok", updatedAt: "bad" }])).toBeNull();
+  expect(normalizeCapabilityStatusProjections([{ capabilityId: "x", sourceId: "s", state: "ok", updatedAt: "2026-12-15T12:00:00Z", extra: true }])).toBeNull();
+  const duplicate = [
+    { capabilityId: "x", sourceId: "s1", state: "ok", updatedAt: "2026-12-15T12:00:00Z" },
+    { capabilityId: "x", sourceId: "s2", state: "done", updatedAt: "2026-12-15T12:01:00Z" },
+  ];
+  expect(normalizeCapabilityStatusProjections(duplicate)).toBeNull();
+  expect(normalizeCapabilityStatusProjections(Array(5001).fill(duplicate[0]))).toBeNull();
+});
+
+test("missing status leaves the existing catalogue projection unchanged", () => {
+  const known = normalizeCapability(validCardInput)!;
+  expect(applyCapabilityStatusProjections([known], null)).toBeNull();
+  expect(known.status).toBeNull();
+});
