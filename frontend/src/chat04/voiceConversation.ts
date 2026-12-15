@@ -1,6 +1,6 @@
 import { preserveSpeechTranscript } from "./speechLocale";
 import type { CharacterSpeechMetadata } from "./speechOutput";
-import { startSileroVoiceActivityDetection, type VoiceActivitySession } from "./sileroVad";
+import { startSileroVoiceActivityDetection, type VoiceActivityCallbacks, type VoiceActivitySession } from "./sileroVad";
 import {
   startSpeechRecognition,
   type SpeechLocale,
@@ -57,6 +57,8 @@ export type VoiceConversationOptions = {
   recognitionRetryBaseMs?: number;
   /** Silero VAD v6 runs in parallel with recognition and TTS for acoustic barge-in. */
   enableNeuralVAD?: boolean;
+  /** Test/host injection point; defaults to the Silero VAD v6 browser runtime. */
+  voiceActivityFactory?: (callbacks: VoiceActivityCallbacks) => Promise<VoiceActivitySession>;
 };
 
 /**
@@ -299,7 +301,8 @@ export class VoiceConversationController {
   private startNeuralVAD(): void {
     if (this.options.enableNeuralVAD === false || !this.running || this.disposed || this.voiceActivity) return;
     const generation = ++this.voiceActivityGeneration;
-    void startSileroVoiceActivityDetection({
+    const factory = this.options.voiceActivityFactory ?? startSileroVoiceActivityDetection;
+    void factory({
       onSpeechStart: () => {
         if (generation === this.voiceActivityGeneration && this.running && !this.disposed) {
           this.handleSpeechStart();
