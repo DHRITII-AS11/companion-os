@@ -54,6 +54,7 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   for (const gesture of ["wave", "presenting", "point", "thinking", "talk"]) {
     await page.evaluate(name => window.dispatchEvent(new CustomEvent("companion-speak", { detail: { text: "Hello", gesture: name } })), gesture);
     await expect(viewer).toHaveAttribute("data-active-animation", gesture);
+    await expect.poll(() => Number(viewer.getAttribute("data-animation-time"))).toBeGreaterThan(0);
   }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(viewer).toHaveAttribute("data-reduced-motion", "true");
