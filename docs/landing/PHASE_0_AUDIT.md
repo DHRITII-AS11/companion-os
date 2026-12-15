@@ -86,3 +86,52 @@ Branch search returned 34 branches. PR #31/#32, #25/#26/#28 and #15 contain nest
 - [ ] Record project status register and establish a green exact-head baseline on the chosen integration base.
 
 **Decision:** Phase 0 remains IN PROGRESS. No Phase 1 architecture or implementation assignments should begin until the remaining exit criteria are closed.
+
+
+## 9. Final reconciliation and Phase 0 exit decision (2026-12-15)
+
+### Canonical auth/security integration lineage
+
+The Git comparison confirms the following candidate lineage:
+
+1. **PR #31** (`feature/companion-os-modular-platform`) is the broad P0/P1/P2/P3 platform-hardening foundation, directly based on current audited main. It changes the core API composition, auth routes, ORM/session security, principal ownership, migrations, database checks, payments and backup/restore.
+2. **PR #32** (`feature/p0-foundations-completion`) is a strict child of #31: comparison reports 90 commits ahead and zero behind, with #31's exact head as its base. It adds the later principal SQL/session hardening, token expiry/revocation, browser auth acceptance, memory provenance and related tests.
+3. Exact-head CI for #31's SHA `8dccf71dcff1b68689ee55fcf5f080cb18e2b46e` failed (two recorded workflow attempts).
+4. Exact-head CI for #32's SHA `ee1fd3aae86ef66c9fe366b0efac0027bd6dcaec` passed (two successful workflow runs). Because #32 contains #31 as its ancestor, this is the strongest current candidate for a combined P0 security baseline; it does **not** mean #31 or #32 has been merged or independently accepted.
+5. **PR #15** is a divergent older phone-OTP/email-password implementation (45 commits ahead and 91 behind main) with overlapping `auth_routes.py`, `AuthGate.tsx` and migration lineage. It is not selected as the canonical base.
+6. **PR #25 → #26 → #28** is a separate trusted-device/recovery and Workers branch chain. It has overlapping auth UI, models, migrations and CI changes, so it is held as a separate proposal for selective review, not merged into the #31/#32 chain by assumption.
+7. No PR is merged or retargeted by this audit. The #31 → #32 chain is the **selected candidate for subsequent integration review**, subject to full code review and acceptance gates. Phone OTP and trusted-device recovery remain product decisions / separately reviewed capabilities; they are not silently assumed to be part of the selected baseline.
+
+### Auth product boundary confirmed from source
+
+The audited `main` AuthGate signup calls `POST /api/v1/auth/principals` using a master provisioning credential. This is administrator-provisioned principal creation, not public self-service email/password registration. Therefore the landing guest-to-account journey must not expose the master credential or describe this flow as public signup. Guest conversion and a user-facing registration mechanism require a separately designed, backend-enforced flow.
+
+### Detailed source inventory completed
+
+- API composition in `backend/app/main.py` includes routers for Character Studio, Engineering Arena, Academy Workflows, Agent Runtime, Productivity, Incident Lab, Knowledge Library, Academy Intelligence/Content/Evidence/Performance/Generation, Intelligence Hub, Daily OS Intelligence/ML, Authentication, Business, Personal Analytics, Proactive and Security Operations. Core routes include kernel chat/conversations, memory CRUD/search, agents/missions, Academy paths/evidence, daily generation, analytics, integrations, Razorpay and Docker-gated engineering execution.
+- Backend tests on main include Academy, agent plans/reliability, API, principal/authentication, character alignment, companion intelligence/evaluation, principal isolation, Daily OS adaptive/ML/migrations/privacy, Knowledge Library/OCR, memory, productivity, project forge, sandbox, schema migration, security, integrations and voice/creator workflows.
+- The locked backend runtime includes FastAPI, SQLAlchemy, Alembic, Pydantic Settings, HTTPX, psycopg, cryptography, Pillow, PyMuPDF and pytesseract. Optional Knowledge Library dependencies are separately declared in `requirements-knowledge.txt`. No training framework or first-party fine-tuning stack appears in the locked runtime.
+- Knowledge retrieval can use an optional local-only SentenceTransformer embedding model when installed/configured; otherwise retrieval falls back to BM25 lexical ranking. The embedding model is loaded with `local_files_only=True`; this is not a hosted vector database or managed embedding service.
+- `backend/app/config.py` exposes environment settings for API/principal secrets and TTL, database, CORS/trusted hosts, scheduler, request/upload/rate limits, GitHub/Google/LinkedIn/Meta OAuth, OAuth state and token encryption, AI provider key/base URL/model/transcription model, Academy reviewer IDs, Tesseract, and Razorpay. Values are environment-backed; this audit records setting names only and does not read or disclose secret values.
+- Frontend API transport centralizes HTTPS production API-base validation, bearer-token injection, request IDs, timeout handling and error normalization. AuthGate separately implements administrator-provisioned principal creation and access-token login; it is not public self-service signup.
+
+### Baseline verification and release boundaries
+
+- Current main SHA `7a8388c55b1aca9ac8fe0d148b51cdcb15812ab5` has a successful GitHub Actions run `49260314967` (2026-12-14T10:00:48Z).
+- This verifies the repository CI pipeline on that exact main SHA, not external production readiness.
+- PR #33's backend CI passed on its head, but Android CI failed during Android SDK setup before Gradle assembly. Android acceptance is therefore still open and is not a Phase 0 blocker for the web landing architecture.
+- The deployment configuration files exist, but this audit did not access Cloudflare/Render dashboards or production secrets, and does not certify the API deployment, live provider credentials, physical Android devices or independent security review.
+
+### Final Phase 0 exit checklist
+
+- [x] Repository identity, main SHA, stack and runtime architecture inspected.
+- [x] Frontend, backend, API routers, domain modules and tests inventoried.
+- [x] 3D, agent, inference, RAG, voice and auth capabilities and limits inspected.
+- [x] Deployment configuration and environment setting names inspected without exposing secrets.
+- [x] Open branches/PRs, changed files, ancestry, divergence and available exact-head CI evidence inspected.
+- [x] Canonical candidate integration lineage selected and documented: #31 → #32; #15 and #25/#26/#28 held as overlapping alternatives for selective review.
+- [x] Current main exact-head CI baseline verified green.
+- [x] Public signup/guest boundary and agent/model/voice limitations documented.
+- [x] Audit report committed to the dedicated audit branch and re-read from GitHub.
+
+**Phase 0 — ACCEPTED (audit deliverable complete).** This acceptance means the existing-project audit and integration-risk register are complete. It does not accept the open PRs, merge code, certify external services, or declare the product production-ready. No Phase 1 implementation has been started in this phase.
