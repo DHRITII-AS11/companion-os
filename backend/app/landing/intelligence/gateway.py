@@ -80,7 +80,9 @@ def synthesize_response(*, db, actor_id: str, message: str,
                 "title": evidence_by_ref[item.source_ref]["title"],
                 "locator": evidence_by_ref[item.source_ref]["locator"],
             }
-            for item in guarded
+            # The user request is passed separately as user_message; only retrieved
+            # evidence belongs in the citation-bearing authorized_context envelope.
+            for item in guarded_evidence
         ]
     else:
         prompt_context = []
