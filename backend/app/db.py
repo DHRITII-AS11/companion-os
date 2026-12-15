@@ -76,6 +76,25 @@ def _scope_owned_resources(execute_state):
         return
     if not principal_id:
         return
+    if execute_state.is_update:
+        # Tenant filters constrain which rows may be updated, but do not by
+        # themselves constrain SET values. Prevent bulk reassignment of owner
+        # IDs and child foreign keys that could transfer a row across tenants.
+        values = getattr(execute_state.statement, "_values", None) or {}
+        changed_columns = {getattr(key, "key", key) for key in values}
+        table = getattr(execute_state.statement, "table", None)
+        table_name = getattr(table, "name", None)
+        immutable_tenant_columns = {"owner_id"}
+        if table_name == "messages":
+            immutable_tenant_columns.add("conversation_id")
+        elif table_name == "workflow_steps":
+            immutable_tenant_columns.add("workflow_id")
+        elif table_name == "payment_refund_requests":
+            immutable_tenant_columns.add("payment_resource_id")
+        if changed_columns.intersection(immutable_tenant_columns):
+            raise PermissionError(
+                "Tenant ownership and parent references cannot be changed by bulk updates"
+            )
     from app.models import (Resource, Conversation, Memory, Workflow, Message, WorkflowStep,
                             ActivityEvent, ActivityConsent, ActivityConsentHistory,
                             BusinessLedgerEntry, Notification, SecurityAuditEvent, PaymentRefundRequest)
