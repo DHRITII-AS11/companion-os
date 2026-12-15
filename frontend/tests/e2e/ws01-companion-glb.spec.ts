@@ -203,6 +203,82 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   await expect(viewer).toHaveAttribute("data-reduced-motion", "false");
   await page.evaluate(() => window.dispatchEvent(new Event("companion-interrupt")));
   await expect(viewer).toHaveAttribute("data-active-animation", "idle");
+
+  // The WS-01 renderer consumes Chat 05's existing semantic capability-card DOM contract.
+  // No capability-card component, catalogue, navigation or execution code is duplicated here.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 1, event_id: "ws01-card-idle", occurred_at: new Date().toISOString(),
+    source: "intelligence", task_id: "task-ws01-card-interaction", sequence: 1, status_version: 1, state: "idle"
+  } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "idle");
+  if (testInfo.project.name === "chromium-swiftshader") {
+    await page.evaluate(() => {
+      const explorer = document.createElement("section");
+      explorer.className = "cos-capability-explorer";
+      explorer.setAttribute("aria-label", "Capability explorer acceptance fixture");
+      const card = document.createElement("article");
+      card.className = "cos-capability-card";
+      card.dataset.capabilityId = "capability.calendar";
+      card.dataset.availability = "available";
+      const button = document.createElement("button");
+      button.className = "cos-capability-card__action";
+      button.type = "button";
+      button.setAttribute("aria-label", "Open Calendar capability");
+      button.textContent = "Explore capability";
+      card.append(button);
+      const unavailable = document.createElement("article");
+      unavailable.className = "cos-capability-card";
+      unavailable.dataset.capabilityId = "capability.unavailable";
+      unavailable.dataset.availability = "unavailable";
+      unavailable.textContent = "Unavailable capability";
+      explorer.append(card, unavailable);
+      document.body.append(explorer);
+    });
+    const card = page.locator('.cos-capability-card[data-capability-id="capability.calendar"]');
+    const action = card.locator("button.cos-capability-card__action");
+    await card.hover();
+    await expect(viewer).toHaveAttribute("data-card-interaction", "hover");
+    await expect(viewer).toHaveAttribute("data-card-capability-id", "capability.calendar");
+    await expect(viewer).toHaveAttribute("data-active-animation", "point");
+    await expect(viewer).toHaveAttribute("data-active-expression", "curious");
+    await expect(viewer).toHaveAttribute("data-holographic-intensity", "0.30");
+
+    await action.focus();
+    await expect(viewer).toHaveAttribute("data-card-interaction", "focus");
+    await expect(viewer).toHaveAttribute("data-active-animation", "point");
+    await action.click();
+    await expect(viewer).toHaveAttribute("data-card-interaction", "selected");
+    await expect(viewer).toHaveAttribute("data-active-animation", "presenting");
+    await expect(viewer).toHaveAttribute("data-active-expression", "happy");
+    await expect(viewer).toHaveAttribute("data-holographic-intensity", "0.38");
+    await expect(viewer).toHaveAttribute("data-card-interaction", "focus", { timeout: 3_000 });
+
+    await action.evaluate((button: HTMLButtonElement) => button.blur());
+    await page.mouse.move(5, 5);
+    await expect(viewer).not.toHaveAttribute("data-card-interaction", /.+/);
+    await expect(viewer).not.toHaveAttribute("data-card-capability-id", /.+/);
+    await expect(viewer).toHaveAttribute("data-holographic-intensity", "0.18");
+
+    const unavailable = page.locator('.cos-capability-card[data-capability-id="capability.unavailable"]');
+    await unavailable.hover();
+    await expect(viewer).not.toHaveAttribute("data-card-interaction", /.+/);
+
+    await card.hover();
+    await expect(viewer).toHaveAttribute("data-card-interaction", "hover");
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+      version: 1, event_id: "ws01-card-state-priority", occurred_at: new Date().toISOString(),
+      source: "intelligence", task_id: "task-ws01-card-interaction", sequence: 2, status_version: 2, state: "working"
+    } })));
+    await expect(viewer).toHaveAttribute("data-companion-state", "working");
+    await expect(viewer).not.toHaveAttribute("data-card-interaction", /.+/);
+    await expect(viewer).toHaveAttribute("data-holographic-intensity", "0.82");
+    await page.mouse.move(5, 5);
+    await card.hover();
+    await expect(viewer).not.toHaveAttribute("data-card-interaction", /.+/);
+    await expect(viewer).toHaveAttribute("data-active-animation", "think");
+    await page.evaluate(() => document.querySelector(".cos-capability-explorer")?.remove());
+  }
+
   // Replace the GLB repeatedly through the same event boundary used by Character Studio.
   const replacementAsset = await page.evaluate(async () => {
     const response = await fetch("/test-assets/companion.glb");
