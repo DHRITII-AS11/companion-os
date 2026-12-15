@@ -18,14 +18,28 @@ const V1_SOURCES = new Set(["intelligence", "voice", "ui", "system"]);
 const V1_CUE_SOURCES = new Set<CueSourceV1>(["forced_alignment", "estimated_phoneme", "estimated_grapheme", "browser_boundary"]);
 const V1_GESTURES = new Set<CompanionGestureV1>(["idle", "wave", "listen", "think", "explain", "present", "point", "acknowledge", "success"]);
 const V1_VISEMES = new Set<VisemeName>(["aa", "ee", "oh", "fv", "mbp", "rest"]);
-const RFC3339_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+const RFC3339_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{3}))?Z$/;
+function isRfc3339Utc(value: string): boolean {
+  const match = RFC3339_UTC.exec(value);
+  if (!match) return false;
+  const [, year, month, day, hour, minute, second, millisecond = "000"] = match;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) &&
+    date.getUTCFullYear() === Number(year) &&
+    date.getUTCMonth() + 1 === Number(month) &&
+    date.getUTCDate() === Number(day) &&
+    date.getUTCHours() === Number(hour) &&
+    date.getUTCMinutes() === Number(minute) &&
+    date.getUTCSeconds() === Number(second) &&
+    date.getUTCMilliseconds() === Number(millisecond);
+}
 
 function isV1Envelope(value: unknown): value is V1Envelope {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return item.version === 1 &&
     typeof item.event_id === "string" && item.event_id.length > 0 && item.event_id.length <= 128 &&
-    typeof item.occurred_at === "string" && RFC3339_UTC.test(item.occurred_at) && Number.isFinite(Date.parse(item.occurred_at)) &&
+    typeof item.occurred_at === "string" && isRfc3339Utc(item.occurred_at) &&
     (item.correlation_id === undefined || (typeof item.correlation_id === "string" && item.correlation_id.length <= 128)) &&
     (item.task_id === undefined || (typeof item.task_id === "string" && item.task_id.length <= 128)) &&
     (item.sequence === undefined || (Number.isSafeInteger(item.sequence) && Number(item.sequence) > 0));
@@ -183,7 +197,6 @@ export default function Companion3D() {
     let activeCueSource: CueSourceV1 | undefined;
     let activeSpeechCorrelationId: string | undefined;
     const taskStateCursors = new Map<string, { sequence: number; statusVersion: number }>();
-    let lastStateTaskId: string | undefined;
     const seenStateEventIds = new Set<string>();
     const seenOtherEventIds = new Set<string>();
     const dispatchSpeechCue = (cue: SpeechCue) => window.dispatchEvent(new CustomEvent("companion-speech-cue", {
@@ -413,7 +426,7 @@ export default function Companion3D() {
       const detail = (event as CustomEvent<CompanionStateEventV1>).detail;
       if (!isV1Envelope(detail) || !V1_SOURCES.has(detail.source) || !V1_STATES.has(detail.state) ||
         (detail.emotion !== undefined && !["neutral", "friendly", "happy", "curious", "confident", "concerned", "surprised", "thinking"].includes(detail.emotion)) ||
-        (detail.gesture !== undefined && !V1_GESTURES.has(detail.gesture))) return;
+        (detail.gesture !== undefined && !V1_GESTURES.has(detail.gesture)) || seenStateEventIds.has(detail.event_id)) return;
       if (detail.task_id) {
         if (!Number.isSafeInteger(detail.sequence) || !Number.isSafeInteger(detail.status_version)) return;
         const cursor = taskStateCursors.get(detail.task_id) ?? { sequence: 0, statusVersion: 0 };
@@ -426,15 +439,18 @@ export default function Companion3D() {
           return;
         }
         taskStateCursors.set(detail.task_id, { sequence: Number(detail.sequence), statusVersion: Number(detail.status_version) });
-        lastStateTaskId = detail.task_id;
+        if (taskStateCursors.size > 256) taskStateCursors.delete(taskStateCursors.keys().next().value as string);
       } else if (detail.sequence !== undefined || detail.status_version !== undefined) return;
-      if (seenStateEventIds.has(detail.event_id)) return;
       seenStateEventIds.add(detail.event_id);
       if (seenStateEventIds.size > 512) seenStateEventIds.delete(seenStateEventIds.values().next().value as string);
       element.dataset.lastV1EventId = detail.event_id;
       element.dataset.stateProjection = "authoritative";
       element.dataset.companionStateSource = detail.source;
-      if (detail.task_id) element.dataset.companionTaskId = detail.task_id;
+      if (detail.task_id) {
+        element.dataset.companionTaskId = detail.task_id;
+        element.dataset.companionTaskSequence = String(detail.sequence);
+        element.dataset.companionTaskStatusVersion = String(detail.status_version);
+      }
       element.dataset.companionState = detail.state;
       applyExpression(detail.emotion || (detail.state === "error" || detail.state === "degraded" ? "concerned" : "neutral"));
       const gestures: Record<CompanionStateV1, string> = {
@@ -491,6 +507,7 @@ export default function Companion3D() {
           disposeObjectResources(model);
         }
         model = loadedModel;
+        element.dataset.modelInstalledRequestId = String(requestId);
         loadedModel.scale.setScalar(1.2);
         loadedModel.position.y = -1.05;
         scene.add(loadedModel);
