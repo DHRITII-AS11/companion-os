@@ -34,6 +34,7 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     const states: string[] = [];
     const submitted: string[] = [];
     const readyTranscripts: string[] = [];
+    const speechEngines: string[] = [];
     let outputCallbacks: SpeechOutputCallbacks | undefined;
     const controller = new VoiceConversationController({
       locale: "en-IN",
@@ -60,7 +61,9 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     expect(await controller.confirmTranscript("Explain vector databases simply")).toBe(true);
     expect(submitted).toEqual(["Explain vector databases simply"]);
     expect(controller.currentState).toBe("understanding");
+    outputCallbacks?.onMetadata?.({ engine: "piper", language: "en-IN", duration_ms: 1000, visemes: [], alignment_mode: "estimated", warning: null, browser_speech_fallback: false });
     outputCallbacks?.onStart?.();
+    expect(speechEngines).toEqual(["piper"]);
     expect(controller.currentState).toBe("speaking");
     outputCallbacks?.onEnd?.();
     expect(controller.currentState).toBe("listening");
