@@ -3,7 +3,7 @@
 **Workstream:** Voice, Speech and Multilingual Engineering  
 **Branch:** `feat/chat04-neural-vad-streaming-duplex`  
 **Baseline:** Chat 04 runtime head `4b06e8282a889cc51aa3b706748ea1934b28b361`  
-**Status:** Advanced audio implementation increment committed; exact-head CI and physical-device acceptance pending.
+**Status:** Advanced audio implementation increment committed; exact-head GitHub Actions passed; physical-device acceptance pending.
 
 ## 1. Silero neural VAD
 
@@ -60,7 +60,7 @@ Added/updated Playwright coverage for:
 - Bounded TTS chunk splitting, sequential synthesis/playback, cumulative metadata offsets and cancellation.
 - Existing transcript confirmation, response cancellation, permission handling and speech-output fallback regressions.
 
-Exact-head GitHub Actions and target-device tests are pending. CI success must be recorded against the final commit SHA before this increment is marked CI-verified.
+Exact-head GitHub Actions run `49566916862` on commit `3ac3acac21410867daa53bab9c0e9212bac08f3f` passed both backend and frontend jobs. Target-device tests remain pending.
 
 ## 6. Acceptance still required
 
