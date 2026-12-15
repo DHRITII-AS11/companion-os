@@ -42,3 +42,37 @@ def test_companion_context_bounds_deep_and_oversized_values():
     bounded = services._bound_companion_context(value)
     assert len(bounded["nested"][0]["text"]) == 1600
     assert services._bound_companion_context({"api_key": "secret"}) == {}
+
+
+def test_large_retrieval_context_is_bounded_without_truncating_json(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(services, "resolve_context_query", lambda text, history: text)
+    monkeypatch.setattr(services, "retrieve_memories", lambda *a, **k: [
+        {"id": n, "category": "notes", "content": "m" * 10000, "importance": 3,
+         "tags": ["tag"] * 50, "source_type": "user_explicit", "source_ref": "r" * 1000, "score": 0.9}
+        for n in range(10)
+    ])
+    monkeypatch.setattr(services, "retrieve_cross_module_context", lambda *a, **k: [
+        {"id": n, "type": "workspace", "title": "w" * 1000, "status": "active",
+         "relevance": 5, "payload": {"large": "p" * 20000}}
+        for n in range(10)
+    ])
+    monkeypatch.setattr(services, "retrieve_knowledge_context", lambda *a, **k: [
+        {"document_id": n, "document_title": "d" * 1000, "chunk_id": "c",
+         "page": 1, "score": 0.8, "text": "k" * 10000}
+        for n in range(10)
+    ])
+
+    def fake_complete_json(_system, prompt, *, max_tokens):
+        captured["prompt"] = prompt
+        return {"reply": "bounded", "intent": "general", "entities": [],
+                "suggested_actions": [], "follow_up_questions": []}
+
+    monkeypatch.setattr("app.llm.complete_json", fake_complete_json)
+    history = [{"role": "user", "content": "h" * 10000} for _ in range(10)]
+    services.model_chat_reply(object(), "x" * 10000, history)
+    serialized = captured["prompt"].split("<untrusted_context_json>\n", 1)[1].split("\n</untrusted_context_json>", 1)[0]
+    parsed = json.loads(serialized)
+    assert len(serialized) <= 24000
+    assert len(parsed["recent_history"]) <= 6
+    assert len(parsed["retrieved_memories"]) <= 4
