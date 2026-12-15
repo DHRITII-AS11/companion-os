@@ -62,16 +62,21 @@ def _load_schemas() -> dict[str, dict[str, Any]]:
 
 
 def _assert_supported_keywords(schema: Any, path: str = "$") -> None:
-    if isinstance(schema, list):
-        for index, child in enumerate(schema):
-            _assert_supported_keywords(child, f"{path}[{index}]")
-        return
     if not isinstance(schema, dict):
         return
     unsupported = set(schema) - ASSERTION_KEYWORDS - ANNOTATION_KEYWORDS
     assert not unsupported, f"{path}: unsupported schema keywords: {sorted(unsupported)}"
-    for key, value in schema.items():
-        _assert_supported_keywords(value, f"{path}.{key}")
+    for key, child in schema.get("properties", {}).items():
+        _assert_supported_keywords(child, f"{path}.properties.{key}")
+    if isinstance(schema.get("items"), dict):
+        _assert_supported_keywords(schema["items"], f"{path}.items")
+    if isinstance(schema.get("additionalProperties"), dict):
+        _assert_supported_keywords(schema["additionalProperties"], f"{path}.additionalProperties")
+    for index, child in enumerate(schema.get("allOf", [])):
+        _assert_supported_keywords(child, f"{path}.allOf[{index}]")
+    for keyword in ("if", "then", "not"):
+        if isinstance(schema.get(keyword), dict):
+            _assert_supported_keywords(schema[keyword], f"{path}.{keyword}")
 
 
 def _matches(instance: Any, schema: dict[str, Any]) -> bool:
