@@ -96,7 +96,9 @@ def propose_capability_plan(*, actor_id: str, task_id: str, plan_revision: int,
     deterministic policy evaluator decide which steps are ready, approval-gated,
     or blocked. This function never invokes a capability.
     """
-    if not actor_id or not task_id or isinstance(plan_revision, bool) or plan_revision < 1:
+    if (not isinstance(actor_id, str) or not actor_id
+            or not isinstance(task_id, str) or not task_id
+            or isinstance(plan_revision, bool) or not isinstance(plan_revision, int) or plan_revision < 1):
         raise ValueError("Plan identity is invalid")
     if not isinstance(objective, str) or not objective.strip() or len(objective) > 4000:
         raise ValueError("Plan objective is invalid")
@@ -106,10 +108,10 @@ def propose_capability_plan(*, actor_id: str, task_id: str, plan_revision: int,
     available: dict[tuple[str, str], CapabilityDescriptor] = {}
     for descriptor in descriptors:
         if (not isinstance(descriptor, CapabilityDescriptor)
-                or not descriptor.capability_id or len(descriptor.capability_id) > 100
-                or not _SEMVER.fullmatch(descriptor.capability_version)
-                or not descriptor.label or len(descriptor.label) > 120
-                or descriptor.risk_tier not in _ALLOWED_RISK_TIERS):
+                or not isinstance(descriptor.capability_id, str) or not descriptor.capability_id or len(descriptor.capability_id) > 100
+                or not isinstance(descriptor.capability_version, str) or not _SEMVER.fullmatch(descriptor.capability_version)
+                or not isinstance(descriptor.label, str) or not descriptor.label or len(descriptor.label) > 120
+                or not isinstance(descriptor.risk_tier, str) or descriptor.risk_tier not in _ALLOWED_RISK_TIERS):
             raise ValueError("Canonical capability descriptor is invalid")
         available[(descriptor.capability_id, descriptor.capability_version)] = descriptor
     result = adapter.complete(
@@ -135,6 +137,8 @@ def propose_capability_plan(*, actor_id: str, task_id: str, plan_revision: int,
     )
     content = result.content
     summary = content["summary"].strip()
+    if not summary:
+        raise ValueError("Model plan summary must not be empty")
     steps: list[dict[str, Any]] = []
     for sequence, proposed in enumerate(content["steps"], start=1):
         key = (proposed["capability_id"], proposed["capability_version"])
