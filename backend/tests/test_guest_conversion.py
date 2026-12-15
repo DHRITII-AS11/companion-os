@@ -45,12 +45,25 @@ def test_guest_conversion_requires_both_independent_credentials(monkeypatch):
         assert _start(client, guest_headers, principal_headers).status_code == 201
 
 
+def test_guest_conversion_never_accepts_implicit_local_or_master_principal(monkeypatch):
+    _principal_id, principal_headers = _principal(monkeypatch)
+    monkeypatch.setattr(settings, "environment", "test")
+    monkeypatch.setattr(settings, "api_token", "M" * 48)
+    with TestClient(app) as client:
+        _guest_body, guest_headers = _guest(client)
+        # Missing Authorization must not inherit require_local_access' test fallback.
+        assert _start(client, guest_headers, {}).status_code == 401
+        # The administrative master credential is not a registered principal session.
+        master_headers = {"Authorization": f"Bearer {settings.api_token}"}
+        assert _start(client, guest_headers, master_headers).status_code == 401
+        # A genuine principal token continues to work with the same strict dependency.
+        assert _start(client, guest_headers, principal_headers).status_code == 201
+
+
 def test_guest_conversion_transfers_only_allowlisted_notes_and_revokes_guest(monkeypatch):
     principal_id, principal_headers = _principal(monkeypatch)
     with TestClient(app) as client:
         guest_body, guest_headers = _guest(client)
-        # Guest data routes use Authorization: Guest; conversion deliberately
-        # uses X-Guest-Authorization so the principal bearer token remains intact.
         normal_guest_headers = {"Authorization": f"Guest {guest_body['session_token']}"}
         note = client.post(
             "/api/v1/guest-trials/data",
