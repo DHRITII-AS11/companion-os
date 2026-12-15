@@ -29,7 +29,7 @@ type SileroMicVAD = {
 };
 
 type SileroVadConstructor = {
-  new(options: Record<string, unknown>): Promise<SileroMicVAD>;
+  new: (options: Record<string, unknown>) => Promise<SileroMicVAD>;
 };
 
 type SileroGlobal = {
