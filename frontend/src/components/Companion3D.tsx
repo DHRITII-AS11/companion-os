@@ -240,6 +240,9 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       reduceMotion = event.matches;
       element.dataset.reducedMotion = String(reduceMotion);
       if (reduceMotion) {
+        cancelCardPresentation();
+        setHolographicIntensity(.18);
+        applyExpression("neutral");
         animationActions.forEach(action => action.stop());
         lastGestureAction = animationActions.get("idle") ?? null;
         element.dataset.lastAnimation = "idle";
