@@ -2,7 +2,7 @@
 
 **Owner:** Chat 03 — AI Intelligence and Agent Orchestration Engineering Workstream  
 **Phase 0:** COMPLETE — FORMALLY ACCEPTED by Chat 00 on 2026-12-15  
-**Phase 1:** IMPLEMENTATION IN PROGRESS — Chat 03-owned gateway, retrieval, orchestration, capability seams and tests are implemented incrementally; cross-workstream wiring and final acceptance remain open  
+**Phase 1:** CHAT 03 IMPLEMENTATION SUBSTANTIALLY COMPLETE — owned implementation and regression coverage are committed; external runtime wiring and final acceptance remain open  
 **Approved implementation branch:** `feat/landing-ws03-intelligence-gateway`  
 **Base contract branch:** `docs/landing-phase2-contracts`  
 **Contract baseline:** v1.0.0 (accepted/frozen)
@@ -34,8 +34,8 @@
 - P1.3 orchestration: principal-owned conversation/task snapshots and ordered persisted events on existing `Resource` rows; body-digest idempotency with principal row locking on databases supporting `FOR UPDATE`; conditional task transitions/cancellation; owner preauthorization before SSE; correct SSE frame delimiters; frozen v1 message projection and cursor pagination. Conversation finalization locks the conversation row only for the final write transaction.
 - P1.3 recovery: added `recover_pending_tasks(process_task=...)` to resume persisted accepted tasks and reclaim stale informational planning tasks with compare-and-swap and a persisted recovery event. Added tests for accepted-task resume, stale-vs-fresh planning behavior, and bounded recovery parameters. Chat 00 must call this hook from application startup/lifespan; the workstream does not edit the composition root.
 - P1.4 policy/capability seam: added typed interfaces for canonical registry, deterministic actor policy, plan-bound one-time approval consumer and canonical executor. Added non-executable plan proposal validation against actor-visible registry descriptors; A2/A3 approval gating, A3 step-up gating and A4 denial. Invocation idempotency binds target/effect digest; plan revision types and proposed arguments are validated/bounded before policy evaluation. No second registry or executor is created. The service remains unconfigured until the canonical runtime owner injects the approved implementations.
-- P1.5 evidence: tests cover adapter budgets/schema/failures/telemetry redaction, retrieval ownership/bounds, prompt injection, task lifecycle/idempotency/cancellation, SSE framing and ownership, conversation pagination, plan proposal allow-listing/argument bounds, approval/risk gating, invocation effect-bound idempotency and accepted/stale task recovery.
-- Earlier push/PR CI runs `49490409530` and `49490419395` completed with frontend success but backend jobs were cancelled by subsequent pushes; they are not valid exact-head passes. Current implementation head `7a6bbd6413ecc7968b19c1fcdb3ffc4aedc89aee` has push CI run `49491587598` queued/in progress. No exact-head CI pass is claimed; documentation updates will trigger another exact-head run.
+- P1.5/P1.6 evidence: tests cover adapter budgets/schema/failures/telemetry redaction, retrieval ownership/bounds, prompt injection, task lifecycle/idempotency/cancellation, SSE framing and ownership, full-history cursor pagination beyond 200 messages, plan proposal allow-listing/argument bounds, approval/risk gating, invocation effect-bound idempotency and accepted/stale task recovery.
+- Earlier push/PR CI runs were cancelled by subsequent pushes and are not used as validation evidence. The previous documentation head `40f3d75168b138ea20020382e552c5000d2bbf27` passed both exact-head push CI run `49491668897` and PR CI run `49491676366`. Subsequent history-preservation implementation/test commits require fresh exact-head CI; no pass is claimed for the newer head until both workflows finish.
 - PR #44 remains draft, open and unmerged. No change to `main`, no deployment claim.
 
 ### Remaining integration and acceptance gates
@@ -45,7 +45,7 @@
 - The typed capability seam is implemented, but canonical registry/policy/approval/runtime bindings have not been supplied. Capability execution remains disabled and the approval endpoint continues to reject requests until those bindings are integrated and tested.
 - Chat 00 must invoke the persisted-task recovery hook during application startup. Until then, recovery is implemented as a callable service, not an automatically scheduled worker.
 - PostgreSQL-specific concurrent idempotency and worker-race tests remain outstanding; SQLite does not provide equivalent row-level `FOR UPDATE` behavior.
-- Conversation history currently retains the latest 200 messages; full long-term retention/audit projection is not implemented. Per-task events are bounded to 500.
+- Conversation history is now preserved without silent 200-message truncation and exposed through 50-message cursor pagination. Long-term archival/retention policy is still not defined. Per-task events are bounded to 500 and admission fails closed at the event limit.
 - Shared LLM transport deadline remains fixed at 45 seconds pending a coordinated change to the shared LLM client.
 - Chat 07 independent contract/integration validation and Chat 00 explicit Phase 1 acceptance remain outstanding. These are final review gates, not permission to duplicate other workstreams' ownership.
 
