@@ -26,7 +26,7 @@ This phase is a presentation/integration task. It does not author a new characte
 - Keep the hero CTA pointed at the existing authenticated workspace entry.
 - Lazy-mount the renderer when the preview approaches the viewport, then disconnect the observer.
 - Respect `prefers-reduced-motion` by rendering an accessible static presentation and not mounting WebGL.
-- Preserve the renderer's existing WebGL creation failure fallback.
+- Preserve the renderer's WebGL creation failure fallback and adapt its workspace-specific fallback copy to truthful public-landing messaging.
 - Keep all new CSS under `.cos-landing__*`; do not restyle workspace `.avatar-stage` usage.
 
 ## 4. Explicit acceptance boundary
