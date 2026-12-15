@@ -79,7 +79,7 @@ def main() -> int:
 
     manifest = build_manifest(args.glb, args.blender_version)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
         "result": "PASS",
         "manifest": str(args.output),
