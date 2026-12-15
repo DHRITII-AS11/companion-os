@@ -68,7 +68,8 @@ def validate_manifest(data: object, *, require_ready: bool = False) -> list[str]
         seen_runs.add(run_id)
         _require(isinstance(run["head_sha"], str) and bool(SHA_RE.fullmatch(run["head_sha"])), f"workflow_runs[{index}].head_sha must be a 40-character lowercase SHA")
         _require(isinstance(run["conclusion"], str) and run["conclusion"] in {"success", "failure", "cancelled", "timed_out", "action_required", "neutral", "skipped", "in_progress", "queued"}, f"workflow_runs[{index}].conclusion is invalid")
-        _require(isinstance(run["url"], str) and urlparse(run["url"]).scheme == "https" and bool(urlparse(run["url"]).netloc), f"workflow_runs[{index}].url must be an HTTPS URL")
+        parsed_url = urlparse(run["url"]) if isinstance(run["url"], str) else None
+        _require(parsed_url is not None and parsed_url.scheme == "https" and bool(parsed_url.netloc), f"workflow_runs[{index}].url must be an HTTPS URL")
         if run["head_sha"] == candidate["commit_sha"] and run["conclusion"] == "success":
             successful_exact_head = True
 
@@ -85,6 +86,8 @@ def validate_manifest(data: object, *, require_ready: bool = False) -> list[str]
         seen_gates.add(gate_id)
         _require(isinstance(gate["category"], str) and gate["category"] in {"integration", "security", "privacy", "accessibility", "resilience", "durability", "concurrency", "device", "release"}, f"gates[{index}].category is invalid")
         _require(isinstance(gate["required"], bool), f"gates[{index}].required must be boolean")
+        if gate_id in REQUIRED_GATES:
+            _require(gate["required"] is True, f"mandatory gate '{gate_id}' must have required=true")
         _require(isinstance(gate["status"], str) and gate["status"] in {"pass", "fail", "blocked", "not_run"}, f"gates[{index}].status is invalid")
         _require(isinstance(gate["notes"], str), f"gates[{index}].notes must be a string")
         evidence = gate["evidence"]
