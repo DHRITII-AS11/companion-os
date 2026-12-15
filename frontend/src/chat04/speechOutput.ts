@@ -34,6 +34,7 @@ export type SpeechOutputCallbacks = {
   onError?: (error: unknown) => void;
   onMetadata?: (metadata: CharacterSpeechMetadata) => void;
   onFallback?: (reason: string) => void;
+  onBufferingDelay?: (delayMs: number) => void;
 };
 
 export type SpeechOutputRuntime = {
@@ -202,6 +203,7 @@ export function createCharacterSpeechOutput(
         const audio = runtime.createAudio(objectUrl);
         let released = false;
         let playbackStarted = false;
+        const playRequestedAt = Date.now();
         const release = () => {
           if (released) return;
           released = true;
@@ -218,7 +220,10 @@ export function createCharacterSpeechOutput(
         };
         audio.onplay = () => {
           playbackStarted = true;
-          if (!stopped && !completed) callbacks.onStart?.();
+          if (!stopped && !completed) {
+            callbacks.onBufferingDelay?.(Math.max(0, Date.now() - playRequestedAt));
+            callbacks.onStart?.();
+          }
         };
         audio.onended = () => {
           if (released || stopped || completed) return;
