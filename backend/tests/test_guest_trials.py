@@ -42,7 +42,10 @@ def test_guest_trial_is_separate_from_registered_principal(monkeypatch):
         ).status_code == 401
 
 
-def test_guest_quota_consumption_is_atomic_and_never_exceeds_limit():
+def test_guest_quota_consumption_is_atomic_and_never_exceeds_limit(monkeypatch):
+    # Trial creation snapshots the configured limit into the new GuestQuota row.
+    # Set the policy in this test rather than relying on another test's fixture.
+    monkeypatch.setattr(settings, "guest_trial_interaction_limit", 2)
     with TestClient(app) as client:
         payload, guest_headers = _create_guest(client)
         with SessionLocal() as db:
