@@ -72,3 +72,62 @@ Phase 0 acceptance is recorded on PR #41. Phase 2 contracts remain frozen at v1.
 - Detailed limitations and Chat 06 handoff: `docs/landing/WS03_PHASE7_GUEST_AUTH_INTELLIGENCE.md`.
 - Live guest trial remains disabled until Chat 06 supplies its trusted resolver. Provider token/cost accounting remains unbound because the shared LLM adapter does not expose trusted usage metadata and no durable UsageStore is injected.
 - No changes to `backend/app/main.py`, guest auth issuance, migrations, or other workstream paths. PR remains draft/open/unmerged; approvals deferred.
+
+
+## Phase 8 evidence
+
+**Status:** Text-language and modality policy seams implemented; voice/media runtime remains Chat 04-owned.
+
+- Added conservative English/Hindi script identification and explicit Hinglish preference preservation.
+- Added bounded text input and actor modality allowlists. Audio/video are not enabled by the default policy.
+- No STT, TTS, VAD, microphone, audio transport or media retention implementation is claimed.
+- Evidence: `backend/app/landing/intelligence/multimodal.py`, `backend/tests/test_landing_intelligence_quality.py`, `docs/landing/WS03_PHASE8_MULTILINGUAL_MULTIMODAL.md`.
+
+## Phase 9 evidence
+
+**Status:** Evidence-verification primitive implemented; production completion wiring remains pending canonical executor evidence.
+
+- Model prose and agent claims cannot satisfy completion requirements.
+- Evidence must be authoritative and bound to the resolved actor and task.
+- Unsupported and partially evidenced outcomes remain unverified.
+- Evidence: `backend/app/landing/intelligence/verification.py` and quality regression tests.
+
+## Phase 10 evidence
+
+**Status:** WS-03-owned context guardrails implemented; platform-wide security acceptance remains open.
+
+- Untrusted user/retrieval/web/tool/model context is classified, bounded and deduplicated.
+- Actor/resource scope helper rejects cross-principal access.
+- Existing owner-filtered retrieval, principal auth, fail-closed guest policy and allowlisted public SSE projection remain in force.
+- Evidence: `backend/app/landing/intelligence/guardrails.py` and quality regression tests.
+- Chat 00, Chat 06 and Chat 07 security/integration dependencies remain open; no penetration-test certification is claimed.
+
+## Phase 11 evidence
+
+**Status:** Deterministic evaluation metrics implemented; production telemetry and benchmark corpus remain pending.
+
+- Reports coverage, capability accuracy, groundedness, adversarial denial, latency and aggregate token counts.
+- Evaluation report explicitly requires human review and does not retain raw prompt/context content.
+- Evidence: `backend/app/landing/intelligence/evals.py` and quality regression tests.
+
+## Phase 12 evidence
+
+**Status:** Advanced capability readiness assessment documented; no unjustified training or inference runtime introduced.
+
+- Fine-tuning, LoRA, RLHF, distillation, quantized serving, PagedAttention, continuous batching, speculative decoding, graph RAG and long-running autonomy are deferred/not applicable pending data, infrastructure, evaluation and reliability prerequisites.
+- Evidence: `docs/landing/WS03_PHASE12_ADVANCED_CAPABILITIES.md`.
+
+## Phase 13 evidence
+
+**Status:** WS-03 regression coverage expanded; exact-head CI and independent acceptance remain required.
+
+- Added focused tests for multilingual handling, modality restrictions, authoritative verification, untrusted context limits, actor scope and evaluation metrics.
+- Exact-head push and PR workflows are currently running; no green result is claimed yet.
+- Full E2E and security acceptance remain dependent on Chat 00/02/04/05/06/07 integration.
+
+## Phase 14 evidence
+
+**Status:** Workstream handover and dependency register documented.
+
+- Evidence: `docs/landing/WS03_PHASE14_HANDOVER.md`.
+- Cross-workstream runtime wiring, independent QA and formal Chat 00 acceptance remain deferred until all implementation workstreams finish.
