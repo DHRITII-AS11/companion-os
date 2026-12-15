@@ -1,4 +1,3 @@
-import { ApiError } from "../../src/api";
 import { expect, test } from "@playwright/test";
 import {
   createCharacterSpeechOutput,
@@ -90,7 +89,7 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
 
   test("does not bypass an authorization failure with browser speech", async () => {
     const fixture = runtime({
-      synthesize: async () => { throw new ApiError("Forbidden", 403, "test-request"); },
+      synthesize: async () => { throw Object.assign(new Error("Forbidden"), { status: 403 }); },
     });
     const errors: unknown[] = [];
     createCharacterSpeechOutput(7, fixture.runtime).speak("Private response", "en-IN", {
@@ -153,7 +152,7 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
 
   test("does not hide a protected WAV authorization failure", async () => {
     const fixture = runtime({
-      fetchAudio: async () => { throw new ApiError("Forbidden audio asset", 403, "audio-request"); },
+      fetchAudio: async () => { throw Object.assign(new Error("Forbidden audio asset"), { status: 403 }); },
     });
     const errors: unknown[] = [];
     createCharacterSpeechOutput(7, fixture.runtime).speak("Private WAV", "en-IN", {
