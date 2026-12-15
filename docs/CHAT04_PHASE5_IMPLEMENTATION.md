@@ -16,7 +16,11 @@
 - Added an injected `submitUserText` boundary for the existing Chat 03 / conversation-task path. This module does not create a new API endpoint, task admission route, model client, event schema or task status.
 - Added an injected speech-output boundary with explicit stop semantics.
 - Implemented barge-in handling: speech activity while the assistant is speaking stops playback and returns control to transcription; speech activity while a response request is in flight aborts that request through `AbortController`.
-- Added pause, resume, disconnect, reconnect, stop and disposal handling, including timer/resource cleanup and stale-response suppression.\n- Added bounded exponential retry for transient recognition network/unknown failures; permission/service/device failures stop capture and fail closed.\n- Carries recognition confidence (when provided by the browser) and capture/result timestamps through the conversation transcript snapshot.\n- Preserves Unicode Hindi/Hinglish text through NFC normalization without transliteration.\n- Forwards speech engine/alignment metadata and browser-fallback reasons to the caller so approved avatar/UI adapters can consume them.
+- Added pause, resume, disconnect, reconnect, stop and disposal handling, including timer/resource cleanup and stale-response suppression.
+- Added bounded exponential retry for transient recognition network/unknown failures; permission/service/device failures stop capture and fail closed.
+- Carries recognition confidence (when provided by the browser) and capture/result timestamps through the conversation transcript snapshot.
+- Preserves Unicode Hindi/Hinglish text through NFC normalization without transliteration.
+- Forwards speech engine/alignment metadata and browser-fallback reasons to the caller so approved avatar/UI adapters can consume them.
 - Added Playwright regression coverage for accepted transcript submission, response playback lifecycle, barge-in, in-flight response cancellation, pause/reconnect and confirmation gating.
 
 ## Lifecycle
