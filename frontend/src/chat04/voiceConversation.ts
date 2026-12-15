@@ -69,6 +69,9 @@ export class VoiceConversationController {
   private finalText = "";
   private consumedFinalChars = 0;
   private interimText = "";
+  private confidence: number | null = null;
+  private captureStartedAt: number | null = null;
+  private lastResultAt: number | null = null;
   private pendingTranscript = "";
   private speechEndTimer: ReturnType<typeof setTimeout> | null = null;
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
@@ -87,6 +90,9 @@ export class VoiceConversationController {
       finalText: this.finalText,
       interimText: this.interimText,
       locale: this.options.locale,
+      confidence: this.confidence,
+      captureStartedAt: this.captureStartedAt,
+      lastResultAt: this.lastResultAt,
     };
   }
 
@@ -203,6 +209,9 @@ export class VoiceConversationController {
     // Each native recognition instance owns a fresh cumulative result list.
     this.finalText = "";
     this.interimText = "";
+    this.confidence = null;
+    this.captureStartedAt = null;
+    this.lastResultAt = null;
     this.consumedFinalChars = 0;
     const session = startSpeechRecognition(
       this.options.locale,
@@ -224,6 +233,9 @@ export class VoiceConversationController {
         onEnd: (result) => {
           this.finalText = result.transcript.finalText;
           this.interimText = result.transcript.interimText;
+          this.confidence = result.transcript.confidence ?? null;
+          this.captureStartedAt = result.transcript.captureStartedAt ?? null;
+          this.lastResultAt = result.transcript.lastResultAt ?? null;
           this.recognition = null;
           if (this.running && result.transcript.finalText.length > this.consumedFinalChars) this.scheduleSpeechEnd();
           if (result.error && (result.error === "not-allowed" || result.error === "service-not-allowed" || result.error === "audio-capture" || result.error === "unsupported")) {
