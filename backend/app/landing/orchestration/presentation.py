@@ -70,7 +70,7 @@ class ModelIntentClassifier:
         }
 
 
-def derive_companion_state(*, task: dict[str, Any] | None,
+def derive_companion_state(task: dict[str, Any] | None, *,
                            voice_state: str | None = None) -> CompanionState:
     """Project actual task/voice lifecycle into frozen v1 presentation states."""
     if voice_state is not None and voice_state not in VOICE_STATES:
