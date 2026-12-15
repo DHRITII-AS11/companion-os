@@ -82,7 +82,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   async function logout() {
     const saved = localStorage.getItem(TOKEN_KEY);
     try { if (saved) await request("/api/v1/auth/logout", saved, {}); } catch { /* Always clear this browser session locally. */ }
-    localStorage.removeItem(TOKEN_KEY); setSession(null); setToken(""); setCreatedToken("");
+    localStorage.removeItem(TOKEN_KEY); setSession(null); setToken("");
   }
 
   if (AUTH_BYPASS) return <>{children}</>;
@@ -100,6 +100,6 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       {error && <div className="auth-error" role="alert">{error}</div>}
       <button className="auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : "Sign in securely →"}</button>
     </form>
-    <div className="auth-foot">Secure principal authentication · Session tokens are validated by your Companion OS API. The setup key is not a daily login credential.</div>
+    <div className="auth-foot">Secure principal authentication · Session tokens are validated by your Companion OS API. Account provisioning is restricted to administrators.</div>
   </main></div>;
 }
