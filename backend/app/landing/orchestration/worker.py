@@ -40,11 +40,18 @@ def recover_pending_tasks(*, process_task: Callable[[str, str], None],
     if not isinstance(limit, int) or not 1 <= limit <= 500:
         raise ValueError("limit must be between 1 and 500")
 
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_after_seconds)
     with SessionLocal() as db:
+        # Do not let a backlog of fresh planning leases occupy the batch window
+        # and starve older accepted tasks. Only eligible work enters the bounded
+        # candidate set; fresh planning rows are not candidates yet.
         rows = db.scalars(
             select(Resource)
-            .where(Resource.resource_type == TASK_TYPE,
-                   Resource.status.in_({"accepted", "planning"}))
+            .where(
+                Resource.resource_type == TASK_TYPE,
+                (Resource.status == "accepted")
+                | ((Resource.status == "planning") & (Resource.updated_at <= cutoff)),
+            )
             .order_by(Resource.created_at.asc())
             .limit(limit)
         ).all()
@@ -55,7 +62,6 @@ def recover_pending_tasks(*, process_task: Callable[[str, str], None],
             and isinstance(row.payload.get("task_id"), str)
         ]
 
-    cutoff = datetime.now(timezone.utc) - timedelta(seconds=stale_after_seconds)
     resumed = 0
     reclaimed = 0
     skipped = 0
@@ -95,6 +101,12 @@ def recover_pending_tasks(*, process_task: Callable[[str, str], None],
                     continue
                 db.commit()
                 reclaimed += 1
-        process_task(actor_id, task_id)
+        try:
+            process_task(actor_id, task_id)
+        except Exception:
+            # A single task callback must not abort recovery of the remaining batch.
+            # The task remains persisted and can be retried by the next recovery pass.
+            skipped += 1
+            continue
         resumed += 1
     return {"resumed": resumed, "reclaimed": reclaimed, "skipped": skipped}
