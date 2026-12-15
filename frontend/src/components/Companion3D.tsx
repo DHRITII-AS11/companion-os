@@ -400,7 +400,7 @@ export default function Companion3D() {
             if (requestId !== activeAudioRequest) { audio.pause(); return; }
             element.dataset.audioPlayback = "playing";
           }).catch(() => {
-            if (requestId !== activeAudioRequest) return;
+            if (requestId !== activeAudioRequest || activeAudio !== audio) return;
             activeAudio = null; activeCues = []; activeSpeechCues = []; lastSpeechCueIndex = -1; setViseme("rest");
             element.dataset.audioPlayback = "degraded";
             startBrowserSpeech(detail);
