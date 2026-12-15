@@ -11,8 +11,8 @@
 - Added explicit lifecycle states for listening, transcription, transcript confirmation, intelligence processing, speech output, interruption, pause, disconnect, completion and failure.
 - Reused the existing browser SpeechRecognition adapter. Continuous recognition can now be requested without changing the default single-utterance behavior used by existing callers.
 - Exposed browser-native `speechstart` / `speechend` activity callbacks as best-effort speech-activity signals.
-- Added a configurable speech-end debounce before promoting final recognized text to the confirmation gate.
-- Final text is never submitted automatically. The caller must explicitly call `confirmTranscript()`; edited text is supported.
+- Added a configurable speech-end debounce before promoting final recognized text to the confirmation gate; duplicate native end events cannot emit duplicate transcript-ready notifications.
+- Final text is never submitted automatically. The caller must explicitly call `confirmTranscript()`; edited text is supported. Capture pauses while the transcript awaits review, then restarts after confirmation or cancellation so adjacent utterances cannot be accidentally combined.
 - Added an injected `submitUserText` boundary for the existing Chat 03 / conversation-task path. This module does not create a new API endpoint, task admission route, model client, event schema or task status.
 - Added an injected speech-output boundary with explicit stop semantics.
 - Implemented barge-in handling: speech activity while the assistant is speaking stops playback and returns control to transcription; speech activity while a response request is in flight aborts that request through `AbortController`.
