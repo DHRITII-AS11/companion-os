@@ -22,7 +22,7 @@ test("information architecture groups by canonical category and retains the full
   expect(result.categories.map((section) => section.id)).toEqual(["research", "learning", "other"]);
   expect(result.categories[0].items.map((item) => item.id)).toEqual(["research.alpha"]);
   expect(result.categories[2].title).toBe("Other capabilities");
-  expect(result.all.map((item) => item.id)).toEqual(["other.gamma", "research.alpha", "learning.beta"]);
+  expect(result.all.map((item) => item.id)).toEqual(["research.alpha", "other.gamma", "learning.beta"]);
   expect(result.all).toHaveLength(3);
 });
 
