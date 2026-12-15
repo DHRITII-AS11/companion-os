@@ -75,6 +75,7 @@ When running behind a TLS reverse proxy, configure Uvicorn `--proxy-headers` and
 - The audit trail is application metadata, not a tamper-proof external SIEM. Database-backed rate limiting is not a WAF or DDoS mitigation service.
 - Notification delivery is durable in-app delivery; external push/email/SMS is not implemented.
 - This project has not undergone an independent penetration test or formal security certification. External security review, backup restoration, monitoring/alerting, proxy validation and provider verification remain release gates.
+- There is no Android/mobile client in this repository at present. Android authentication acceptance must remain marked not applicable/blocked until a mobile client and its build/test pipeline are added; do not infer mobile security coverage from the browser tests.
 
 ## OAuth and media-upload safeguards
 
