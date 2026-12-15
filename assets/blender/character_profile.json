@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "profile_id": "companion-primary-draft",
+  "identity_locked": false,
+  "style": "semi_realistic_anime",
+  "presentation": "feminine",
+  "face_shape": "soft_oval",
+  "skin_tone": "#D9A58F",
+  "hair": "midnight blue long",
+  "eyes": "violet",
+  "outfit": "academy jacket",
+  "palette": [
+    "#83B9C8",
+    "#263348",
+    "#D8B76A"
+  ],
+  "proportions": {
+    "shoulder_width": 0.43,
+    "waist_width": 0.29
+  },
+  "notes": "Editable Phase 2 modeling baseline only. Visual identity remains intentionally unlocked pending later review."
+}
