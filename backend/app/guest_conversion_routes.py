@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.guest_models import GuestSession, GuestTrial, GuestTrialConversion, GuestTrialRecord
 from app.models import Resource
-from app.security import consume_shared_rate_limit, require_local_access
+from app.principal_auth import require_authenticated_principal
+from app.security import consume_shared_rate_limit
 
 router = APIRouter(prefix="/api/v1/guest-trials/conversions", tags=["Guest trial conversion"])
 CHALLENGE_TTL_SECONDS = 600
@@ -22,6 +23,13 @@ CHALLENGE_TTL_SECONDS = 600
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Normalize SQLite's naive DateTime values and aware DB values to UTC."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 def _digest(value: str) -> str:
@@ -74,7 +82,7 @@ def start_guest_conversion(
     body: ConversionStartInput,
     request: Request,
     guest=Depends(require_guest_conversion_access),
-    principal=Depends(require_local_access),
+    principal=Depends(require_authenticated_principal),
     db: Session = Depends(get_db),
 ):
     """Issue a one-time challenge only after independently validating both identities."""
@@ -117,7 +125,7 @@ def confirm_guest_conversion(
     conversion_id: str,
     body: ConversionConfirmInput,
     guest=Depends(require_guest_conversion_access),
-    principal=Depends(require_local_access),
+    principal=Depends(require_authenticated_principal),
     db: Session = Depends(get_db),
 ):
     """Atomically move only allowlisted guest notes into the authenticated principal's scope."""
@@ -142,7 +150,7 @@ def confirm_guest_conversion(
             "idempotent_replay": True,
         }
     now = _now()
-    if conversion.status != "pending" or conversion.expires_at <= now:
+    if conversion.status != "pending" or _as_utc(conversion.expires_at) <= now:
         raise HTTPException(status_code=409, detail="Conversion challenge is expired or already consumed")
     if not hmac.compare_digest(conversion.challenge_hash, _digest(body.challenge)):
         raise HTTPException(status_code=400, detail="Invalid conversion challenge")
