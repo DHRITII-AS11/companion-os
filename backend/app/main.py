@@ -46,6 +46,7 @@ from app.daily_os_intelligence import router as daily_os_intelligence_router, em
 from app.daily_os_ml import router as daily_os_ml_router
 from app.auth_routes import router as auth_router
 from app.guest_trial_routes import router as guest_trial_router
+from app.guest_conversion_routes import router as guest_conversion_router
 from app.business_intelligence import router as business_router
 from app.personal_analytics import router as personal_analytics_router
 from app.proactive import router as proactive_router
@@ -161,11 +162,12 @@ app.include_router(daily_os_intelligence_router)
 app.include_router(daily_os_ml_router)
 app.include_router(auth_router)
 app.include_router(guest_trial_router)
+app.include_router(guest_conversion_router)
 app.include_router(business_router)
 app.include_router(personal_analytics_router)
 app.include_router(proactive_router)
 app.include_router(security_ops_router)
-app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE"],allow_headers=["Authorization","Content-Type","X-Request-ID"],expose_headers=["Content-Disposition","X-Request-ID"])
+app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE"],allow_headers=["Authorization","Content-Type","X-Request-ID","X-Guest-Authorization","Idempotency-Key"],expose_headers=["Content-Disposition","X-Request-ID"])
 app.add_middleware(RequestSizeLimitMiddleware,max_bytes=settings.max_request_bytes,upload_max_bytes=settings.max_upload_bytes,media_upload_max_bytes=settings.max_media_upload_bytes)
 
 MANAGED_RESOURCE_TYPES={"task","content_draft","knowledge_document","knowledge_quiz","incident_session","media_job","agent_tool_execution","workspace","learning_path","skill","academy_project","integration_secret","oauth_state","payment_event","webhook_event","skill_refresh","agent_plan","course","lesson","lesson_progress","learner_profile","learner_goal","activity_event","daily_recommendation","character_asset","business_invoice"}
