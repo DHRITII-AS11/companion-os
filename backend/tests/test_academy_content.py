@@ -606,12 +606,12 @@ def test_instructor_queue_includes_written_lesson_assessment_submissions(monkeyp
         item = next(row for row in queue.json() if row["id"] == response.json()["submission_id"])
         assert item["submission_type"] == "academy_assessment_submission"
         assert item["written_answers"]
-        reviewed = client.post(f"/api/v1/academy/evidence/{item['id']}/review", json={
+        reviewed = client.post(f"/api/v1/academy/evidence/{item['id']}/review", headers=user_headers, json={
             "judgement": "meets", "dimension_scores": {"reasoning": 3},
             "feedback": "Your explanation identifies the mechanism and assumptions. Add a boundary case to deepen the analysis.",
         })
         assert reviewed.status_code == 200, reviewed.text
-        performance = client.get("/api/v1/academy/performance")
+        performance = client.get("/api/v1/academy/performance", headers=user_headers)
         assert performance.status_code == 200
         skill = next(item for item in performance.json()["skill_evidence"] if item["lesson_id"] == lesson["id"])
         assert skill["evidence_status"] == "demonstrated_with_reviewed_evidence"
