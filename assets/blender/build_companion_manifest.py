@@ -20,7 +20,10 @@ CLIP_ALIASES = {
 VISEMES = ("viseme_aa", "viseme_ee", "viseme_oh", "viseme_fv", "viseme_mbp", "viseme_rest")
 
 
-def build_manifest(asset: Path, blender_version: str) -> dict:
+def build_manifest(asset: Path, blender_version: str, profile_path: Path | None = None) -> dict:
+    profile = {}
+    if profile_path and profile_path.is_file():
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
     document = load_glb(asset)
     errors = validate(document, require_full=True)
     if errors:
@@ -49,9 +52,15 @@ def build_manifest(asset: Path, blender_version: str) -> dict:
             "bytes": asset.stat().st_size,
         },
         "identity": {
-            "style": "procedural_stylized_poc",
-            "palette": ["#071A35", "#12C8E8", "#596BFF"],
-            "identity_locked": False,
+            "profile_id": profile.get("profile_id", "companion-primary-draft"),
+            "style": profile.get("style", "procedural_stylized"),
+            "presentation": profile.get("presentation", "unspecified"),
+            "face_shape": profile.get("face_shape", "unspecified"),
+            "hair": profile.get("hair", "unspecified"),
+            "eyes": profile.get("eyes", "unspecified"),
+            "outfit": profile.get("outfit", "unspecified"),
+            "palette": profile.get("palette", []),
+            "identity_locked": bool(profile.get("identity_locked", False)),
         },
         "rig": {
             "skeleton": skin.get("name") or "CompanionRig",
@@ -75,9 +84,10 @@ def main() -> int:
     parser.add_argument("glb", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--blender-version", default="Blender 4.x")
+    parser.add_argument("--profile", type=Path, default=None, help="Optional editable character identity profile")
     args = parser.parse_args()
 
-    manifest = build_manifest(args.glb, args.blender_version)
+    manifest = build_manifest(args.glb, args.blender_version, args.profile)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({
