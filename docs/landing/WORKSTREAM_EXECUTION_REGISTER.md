@@ -13,10 +13,19 @@
 | WS-01 | Chat 01 | #35: WS01 audit/spec docs. #37: Blender tooling, manifest/GLB validation, `Companion3D.tsx`, Playwright config/tests, CI workflow. | Mapped. PR #37 touches shared/protected `frontend/src/components/Companion3D.tsx` and `.github/workflows/daily-os-ci.yml`; explicit Chat 00 coordination/review required before integration. | PENDING |
 | WS-02 | Chat 02 | #38: design-system docs and `frontend/src/styles.css`. #40: landing route/experience/router/bootstrap and tests. #42: hero companion stage, LandingExperience/styles/tests and Wrangler config. | Mapped. #38/#40/#42 overlap shared styling and landing integration surfaces. Resolve sequencing and ownership in Phase 5; do not independently merge or overwrite overlapping changes. | PENDING |
 | WS-03 | Chat 03 | #41: AI inventory/audit docs. #44: landing intelligence/orchestration modules, tests and implementation plan. | Mapped. Preserve canonical agent runtime and existing model/knowledge services. Verify central gateway/route or shared-file changes with Chat 00 before integration. | PENDING |
-| WS-04 | Chat 04 | Phase 0 accepted via issue #45; Phase 1 design commit `049e3031214524e47d451bfad0a34a00c57534a9` on `feat/landing-voice-multilingual`. No dedicated WS-04 runtime PR found in current open-PR search. | Design approved and runtime authorized by Chat 00 comment #7726144100. Runtime branch/PR mapping still required. | PENDING |
+| WS-04 | Chat 04 | Phase 0 accepted via issue #45; Phase 1 design commit `049e3031214524e47d451bfad0a34a00c57534a9`; Phase 2 runtime branch `feat/chat04-phase2-voice-runtime`, reported head `f158c1e06483b91ad1fb739b7def4fd9022ed067`. | Design approved and runtime authorized by Chat 00 comment #7726144100. Runtime branch confirmed present; implementation commit reviewed for scope. No runtime PR number supplied yet. Chat 04 exclusively owns speech recognition adapter, multilingual processing and voice lifecycle; other workstreams must consume its interface rather than implement a duplicate speech-recognition adapter. | PENDING — partial mapping supplied |
 | WS-05 | Chat 05 | No dedicated WS-05 PR or branch identified in current search. | Charter ready. Await acknowledgement and implementation branch/first-slice proposal. | PENDING |
 | WS-06 | Chat 06 | No dedicated WS-06 landing PR or branch identified in current search. | Charter ready. Await acknowledgement and implementation branch/first-slice proposal. | PENDING |
 | WS-07 | Chat 07 | No dedicated WS-07 landing QA PR or branch identified in current search. | Charter ready. Await acknowledgement and test-suite/branch proposal. | PENDING |
+
+## WS-04 runtime branch and component ownership (updated 2026-12-15)
+
+- Branch: `feat/chat04-phase2-voice-runtime` (confirmed present in GitHub branch search).
+- Reported latest commit: `f158c1e06483b91ad1fb739b7def4fd9022ed067`; commit metadata and change summary fetched from GitHub.
+- Commit adds `frontend/src/chat04/speechRecognition.ts` and its focused tests, plus backend regression coverage in `backend/tests/test_workstream4_companion_voice_creator.py`; implementation record is `docs/CHAT04_PHASE2_IMPLEMENTATION.md`.
+- **Exclusive ownership:** Chat 04 owns speech recognition, multilingual processing and voice lifecycle. No other workstream may create a duplicate speech-recognition adapter or independently own speech lifecycle behavior. UI workstreams must integrate through the Chat 04-owned adapter/interface and coordinate any required interface changes with Chat 04 and Chat 00.
+- The implementation record states that UI wiring, exact-head CI, automated test review and physical browser/device microphone and language-quality acceptance remain pending. This is an implementation increment, not runtime acceptance.
+- No PR number was included with the branch update; PR mapping remains outstanding.
 
 ## Repository-wide observations
 
@@ -44,7 +53,7 @@ Each Chat 01–07 must confirm:
 - [x] Existing branch topology preserved.
 - [x] Phase 4 charter and register committed in PR #46.
 - [ ] Chat 01–07 owner acknowledgements recorded.
-- [ ] Chat 04 supplies runtime branch/PR mapping.
+- [x] Chat 04 runtime branch and commit mapping recorded; PR number still outstanding.
 - [ ] Chat 00 reconciles acknowledgements and issues final Phase 4 acceptance.
 
 **Formal decision: Phase 4 remains IN PROGRESS. Chat 00's chartering and repository-mapping responsibilities are complete. Phase 5 is not authorized until all seven owner acknowledgements and outstanding mappings are reviewed.**
