@@ -159,6 +159,30 @@ test.describe("Chat 04 real-time voice conversation controller", () => {
     expect(controller.currentState).toBe("completed");
   });
 
+  test("resets cumulative transcript offsets between confirmed turns", async () => {
+    const recognition = new FakeRecognition();
+    const controller = new VoiceConversationController({
+      locale: "en-IN",
+      recognitionTarget: recognitionTarget(recognition),
+      speechEndDebounceMs: 1,
+      submitUserText: async () => "",
+      speak: () => null,
+    });
+    controller.start();
+    recognition.speechStart();
+    recognition.result("first turn");
+    recognition.speechEnd();
+    await wait();
+    expect(controller.pendingText).toBe("first turn");
+    expect(await controller.confirmTranscript()).toBe(true);
+    recognition.speechStart();
+    recognition.result("second turn");
+    recognition.speechEnd();
+    await wait();
+    expect(controller.pendingText).toBe("second turn");
+    controller.stop();
+  });
+
   test("does not submit a transcript until the caller confirms it", async () => {
     const recognition = new FakeRecognition();
     let submissions = 0;
