@@ -9,8 +9,8 @@ type SpeakDetail = { text: string; lang?: string; audioUrl?: string; visemes?: V
 type CompanionStateV1 = "idle" | "listening" | "planning" | "working" | "awaiting_approval" | "speaking" | "degraded" | "error";
 type CompanionGestureV1 = "idle" | "wave" | "listen" | "think" | "explain" | "present" | "point" | "acknowledge" | "success";
 type CueSourceV1 = "forced_alignment" | "estimated_phoneme" | "estimated_grapheme" | "browser_boundary";
-type V1Envelope = { version: 1; event_id: string; occurred_at: string; correlation_id?: string };
-type CompanionStateEventV1 = V1Envelope & { source: "intelligence" | "voice" | "ui" | "system"; state: CompanionStateV1; emotion?: string; gesture?: CompanionGestureV1 };
+type V1Envelope = { version: 1; event_id: string; occurred_at: string; correlation_id?: string; task_id?: string; sequence?: number };
+type CompanionStateEventV1 = V1Envelope & { source: "intelligence" | "voice" | "ui" | "system"; state: CompanionStateV1; emotion?: string; gesture?: CompanionGestureV1; status_version?: number };
 type CompanionSpeechEventV1 = V1Envelope & { text?: string; language?: string; audio_url?: string; cue_source: CueSourceV1; visemes: Array<{ at_ms: number; duration_ms: number; viseme: VisemeName }> };
 type CompanionInterruptEventV1 = V1Envelope & { reason?: string };
 const V1_STATES = new Set<CompanionStateV1>(["idle", "listening", "planning", "working", "awaiting_approval", "speaking", "degraded", "error"]);
@@ -18,261 +18,476 @@ const V1_SOURCES = new Set(["intelligence", "voice", "ui", "system"]);
 const V1_CUE_SOURCES = new Set<CueSourceV1>(["forced_alignment", "estimated_phoneme", "estimated_grapheme", "browser_boundary"]);
 const V1_GESTURES = new Set<CompanionGestureV1>(["idle", "wave", "listen", "think", "explain", "present", "point", "acknowledge", "success"]);
 const V1_VISEMES = new Set<VisemeName>(["aa", "ee", "oh", "fv", "mbp", "rest"]);
+const RFC3339_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+
 function isV1Envelope(value: unknown): value is V1Envelope {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
-  return item.version === 1 && typeof item.event_id === "string" && item.event_id.length > 0 && item.event_id.length <= 128 &&
-    typeof item.occurred_at === "string" && Number.isFinite(Date.parse(item.occurred_at)) &&
-    (item.correlation_id === undefined || (typeof item.correlation_id === "string" && item.correlation_id.length <= 128));
-}
-const VISEMES: Record<string, string[]> = {
-  aa: ["a", "ah", "are", "ar"], ee: ["e", "i", "ee", "y"], oh: ["o", "oh", "u", "w"],
-  fv: ["f", "v"], mbp: ["m", "b", "p"], rest: ["s", "t", "k", "d", "g", "n", "l", "r"]
-};
-function visemeFor(text: string): string {
-  const token = text.toLowerCase().replace(/[^a-z]/g, "");
-  if (!token) return "rest";
-  const char = token[0];
-  for (const [viseme, letters] of Object.entries(VISEMES)) if (letters.includes(char)) return viseme;
-  return "rest";
+  return item.version === 1 &&
+    typeof item.event_id === "string" && item.event_id.length > 0 && item.event_id.length <= 128 &&
+    typeof item.occurred_at === "string" && RFC3339_UTC.test(item.occurred_at) && Number.isFinite(Date.parse(item.occurred_at)) &&
+    (item.correlation_id === undefined || (typeof item.correlation_id === "string" && item.correlation_id.length <= 128)) &&
+    (item.task_id === undefined || (typeof item.task_id === "string" && item.task_id.length <= 128)) &&
+    (item.sequence === undefined || (Number.isSafeInteger(item.sequence) && Number(item.sequence) > 0));
 }
 
-/** Three.js companion viewport with GLB morph-target support and browser speech viseme animation. */
+function legacyCueSource(value?: string): CueSourceV1 | undefined {
+  if (!value) return undefined;
+  const map: Record<string, CueSourceV1> = {
+    "montreal-forced-aligner": "forced_alignment", "forced-alignment": "forced_alignment", "forced_alignment": "forced_alignment",
+    "phonemizer-estimated": "estimated_phoneme", "estimated-phoneme": "estimated_phoneme", "estimated_phoneme": "estimated_phoneme",
+    "grapheme-estimated": "estimated_grapheme", "estimated-grapheme": "estimated_grapheme", "estimated_grapheme": "estimated_grapheme",
+    "browser-boundary": "browser_boundary", "browser_boundary": "browser_boundary"
+  };
+  return map[value.toLowerCase()];
+}
+
+function disposeObjectResources(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  root.traverse(object => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    geometries.add(mesh.geometry);
+    (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach(material => {
+      materials.add(material);
+      Object.values(material).forEach(value => {
+        if (value && typeof value === "object" && (value as THREE.Texture).isTexture) textures.add(value as THREE.Texture);
+      });
+    });
+  });
+  textures.forEach(texture => texture.dispose());
+  materials.forEach(material => material.dispose());
+  geometries.forEach(geometry => geometry.dispose());
+}
+
 export default function Companion3D() {
   const host = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    const element = host.current; if (!element) return;
-    const scene = new THREE.Scene(); scene.background = new THREE.Color("#101923");
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100); camera.position.set(0, 1.35, 5.2);
+    const element = host.current;
+    if (!element) return;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#101923");
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+    camera.position.set(0, 1.35, 5.2);
     let renderer: THREE.WebGLRenderer | null = null;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
       element.dataset.webglAvailable = "true";
     } catch {
       element.dataset.webglAvailable = "false";
-      // Keep the GLTFLoader and asset-inspection path alive even without WebGL.
-      // The accessible fallback replaces only rendering, not model validation/loading.
       element.classList.add("avatar-stage-fallback");
       element.setAttribute("role", "img");
       element.setAttribute("aria-label", "3D companion preview unavailable in this browser. Companion chat remains available.");
       element.textContent = "3D preview unavailable · Companion chat remains available";
     }
     if (renderer) {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
       element.appendChild(renderer.domElement);
     }
+
     scene.add(new THREE.HemisphereLight(0xddeeff, 0x536070, 2.1));
-    const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(3, 5, 4); scene.add(key);
+    const key = new THREE.DirectionalLight(0xffffff, 2.4);
+    key.position.set(3, 5, 4);
+    scene.add(key);
+
     const avatar = new THREE.Group();
     const skin = new THREE.MeshStandardMaterial({ color: 0xf0c7b5, roughness: .72 });
     const hair = new THREE.MeshStandardMaterial({ color: 0x263348, roughness: .58 });
     const cloth = new THREE.MeshStandardMaterial({ color: 0x83b9c8, roughness: .48 });
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.43, .7, 6, 12), cloth); torso.position.y = -.45; avatar.add(torso);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(.13, .15, .24, 16), skin); neck.position.y = .15; avatar.add(neck);
-    const head = new THREE.Group(); const face = new THREE.Mesh(new THREE.SphereGeometry(.57, 32, 24), skin); face.scale.set(.84, 1, .78); head.add(face);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(.59, 32, 20, 0, Math.PI * 2, 0, Math.PI * .53), hair); cap.position.y = .12; head.add(cap);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.43, .7, 6, 12), cloth);
+    torso.position.y = -.45;
+    avatar.add(torso);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(.13, .15, .24, 16), skin);
+    neck.position.y = .15;
+    avatar.add(neck);
+    const head = new THREE.Group();
+    const face = new THREE.Mesh(new THREE.SphereGeometry(.57, 32, 24), skin);
+    face.scale.set(.84, 1, .78);
+    head.add(face);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(.59, 32, 20, 0, Math.PI * 2, 0, Math.PI * .53), hair);
+    cap.position.y = .12;
+    head.add(cap);
     const proceduralEyes: THREE.Mesh[] = [];
-    [-.19, .19].forEach(x => { const eye = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 10), new THREE.MeshStandardMaterial({ color: 0x1c2634 })); eye.position.set(x, -.04, .43); head.add(eye); proceduralEyes.push(eye); });
-    // Procedural mouth provides a visible fallback when no authored face rig is loaded.
+    [-.19, .19].forEach(x => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 10), new THREE.MeshStandardMaterial({ color: 0x1c2634 }));
+      eye.position.set(x, -.04, .43);
+      head.add(eye);
+      proceduralEyes.push(eye);
+    });
     const mouth = new THREE.Mesh(new THREE.SphereGeometry(.075, 20, 12), new THREE.MeshStandardMaterial({ color: 0x713d49, roughness: .9 }));
-    mouth.scale.set(1.35, .18, .18); mouth.position.set(0, -.27, .438); head.add(mouth);
-    head.position.y = .82; avatar.add(head); scene.add(avatar);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(1.65, 48), new THREE.MeshStandardMaterial({ color: 0x253744, roughness: .9 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -1.12; scene.add(floor);
-    const resize = () => { if (!renderer) return; const w = element.clientWidth || 300, h = element.clientHeight || 260; camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h); }; resize();
-    const observer = new ResizeObserver(resize); observer.observe(element);
+    mouth.scale.set(1.35, .18, .18);
+    mouth.position.set(0, -.27, .438);
+    head.add(mouth);
+    head.position.y = .82;
+    avatar.add(head);
+    scene.add(avatar);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(1.65, 48), new THREE.MeshStandardMaterial({ color: 0x253744, roughness: .9 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.12;
+    scene.add(floor);
+
+    const resize = () => {
+      if (!renderer) return;
+      const width = element.clientWidth || 300;
+      const height = element.clientHeight || 260;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reduceMotion = motionPreference.matches;
     element.dataset.reducedMotion = String(reduceMotion);
+    let animationActions = new Map<string, THREE.AnimationAction>();
+    let lastGestureAction: THREE.AnimationAction | null = null;
     const onMotionPreferenceChange = (event: MediaQueryListEvent) => {
-      reduceMotion = event.matches; element.dataset.reducedMotion = String(reduceMotion);
-      if (reduceMotion) { animationActions.forEach(action => action.stop()); lastGestureAction = animationActions.get("idle") ?? null; element.dataset.lastAnimation = "idle"; element.dataset.activeAnimation = "idle"; }
+      reduceMotion = event.matches;
+      element.dataset.reducedMotion = String(reduceMotion);
+      if (reduceMotion) {
+        animationActions.forEach(action => action.stop());
+        lastGestureAction = animationActions.get("idle") ?? null;
+        element.dataset.lastAnimation = "idle";
+        element.dataset.activeAnimation = "idle";
+      }
     };
     motionPreference.addEventListener("change", onMotionPreferenceChange);
-    let frame = 0, model: THREE.Object3D | null = null, mixer: THREE.AnimationMixer | null = null, raf = 0, mouthTarget = 0, speakingUntil = 0;
+
+    let frame = 0;
+    let model: THREE.Object3D | null = null;
+    let mixer: THREE.AnimationMixer | null = null;
+    let raf = 0;
+    let mouthTarget = 0;
+    let speakingUntil = 0;
+    let latestModelRequest = 0;
+    let disposed = false;
     const animationClock = new THREE.Clock();
-    let activeAudio: HTMLAudioElement | null = null, activeCues: VisemeCue[] = [], lastCueIndex = -2;
-    let activeSpeechCues: SpeechCue[] = [], lastSpeechCueIndex = -1;
-    let activeCueSource: CueSourceV1 | undefined, activeSpeechCorrelationId: string | undefined;
+    let activeAudio: HTMLAudioElement | null = null;
+    let activeAudioRequest = 0;
+    let activeCues: VisemeCue[] = [];
+    let lastCueIndex = -2;
+    let activeSpeechCues: SpeechCue[] = [];
+    let lastSpeechCueIndex = -1;
+    let activeCueSource: CueSourceV1 | undefined;
+    let activeSpeechCorrelationId: string | undefined;
+    let lastStateSequence = 0;
+    let lastStateVersion = 0;
+    let lastStateTaskId: string | undefined;
+    const seenStateEventIds = new Set<string>();
+    const seenOtherEventIds = new Set<string>();
     const dispatchSpeechCue = (cue: SpeechCue) => window.dispatchEvent(new CustomEvent("companion-speech-cue", {
       detail: { ...cue, cue_source: activeCueSource, correlation_id: activeSpeechCorrelationId }
     }));
     const morphMeshes: THREE.Mesh[] = [];
-    const animationActions = new Map<string, THREE.AnimationAction>();
-    let lastGestureAction: THREE.AnimationAction | null = null;
-    let blinkUntil = 0, nextBlinkAt = performance.now() + 1800;
+    let blinkUntil = 0;
+    let nextBlinkAt = performance.now() + 1800;
+
     const setViseme = (viseme: string) => {
       const openness: Record<string, number> = { aa: .95, ee: .32, oh: .7, fv: .18, mbp: .04, rest: .08 };
       mouthTarget = openness[viseme] ?? .1;
       morphMeshes.forEach(mesh => {
-        const dict = mesh.morphTargetDictionary, influences = mesh.morphTargetInfluences;
-        if (!dict || !influences) return;
-        Object.entries(dict).forEach(([name, index]) => {
+        const dictionary = mesh.morphTargetDictionary;
+        const influences = mesh.morphTargetInfluences;
+        if (!dictionary || !influences) return;
+        Object.entries(dictionary).forEach(([name, index]) => {
           const key = name.toLowerCase();
-          if (/viseme|mouth|jaw/.test(key)) {
-            const amount = /aa|open|jawopen/.test(key) ? mouthTarget : /oh|round/.test(key) ? (viseme === "oh" ? .85 : .05) : /ee|wide/.test(key) ? (viseme === "ee" ? .75 : .05) : mouthTarget * .45;
-            influences[index] = amount;
-          }
+          if (!/viseme|mouth|jaw/.test(key)) return;
+          const amount = /aa|open|jawopen/.test(key) ? mouthTarget
+            : /oh|round/.test(key) ? (viseme === "oh" ? .85 : .05)
+            : /ee|wide/.test(key) ? (viseme === "ee" ? .75 : .05)
+            : mouthTarget * .45;
+          influences[index] = amount;
         });
       });
     };
+
     const applyExpression = (emotion: string) => {
-      const expressionNames: Record<string, string[]> = {
+      const names: Record<string, string[]> = {
         neutral: [], happy: ["smile", "happy"], excited: ["smile", "excited"], confident: ["smile", "happy"],
         sad: ["sad"], concerned: ["sad"], angry: ["angry"], surprised: ["surprised"], curious: ["surprised"],
         thinking: ["thinking"], friendly: ["smile"]
       };
       morphMeshes.forEach(mesh => {
-        const dict = mesh.morphTargetDictionary, influences = mesh.morphTargetInfluences;
-        if (!dict || !influences) return;
-        Object.entries(dict).forEach(([name, index]) => {
+        const dictionary = mesh.morphTargetDictionary;
+        const influences = mesh.morphTargetInfluences;
+        if (!dictionary || !influences) return;
+        Object.entries(dictionary).forEach(([name, index]) => {
           const key = name.toLowerCase();
-          if (/smile|happy|sad|angry|surprised|thinking/.test(key)) influences[index] = (expressionNames[emotion] || []).some(token => key.includes(token)) ? .75 : 0;
+          if (/smile|happy|sad|angry|surprised|thinking/.test(key)) {
+            influences[index] = (names[emotion] || []).some(token => key.includes(token)) ? .75 : 0;
+          }
         });
       });
     };
+
     const applyGesture = (gesture: string) => {
-      const requestedGesture = gesture.toLowerCase();
       const aliases: Record<string, string> = { listen: "idle", explain: "talk", present: "presenting", acknowledge: "wave", success: "wave" };
-      const normalizedGesture = aliases[requestedGesture] || requestedGesture;
-      const action = animationActions.get(normalizedGesture);
+      const requested = gesture.toLowerCase();
+      const normalized = aliases[requested] || requested;
+      const action = animationActions.get(normalized);
       if (!action) {
-        element.dataset.animationFallback = requestedGesture;
+        element.dataset.animationFallback = requested;
         const idle = animationActions.get("idle");
-        if (idle) { lastGestureAction = idle; element.dataset.activeAnimation = "idle"; idle.reset().fadeIn(.12).play(); }
+        if (idle) {
+          lastGestureAction = idle;
+          element.dataset.activeAnimation = "idle";
+          idle.reset().fadeIn(.12).play();
+        }
         return;
       }
       delete element.dataset.animationFallback;
-      if (reduceMotion && normalizedGesture !== "idle") { animationActions.forEach(item => item.stop()); lastGestureAction = animationActions.get("idle") ?? null; element.dataset.lastAnimation = "idle"; element.dataset.activeAnimation = "idle"; return; }
-      lastGestureAction = action;
-      // Preserve the last requested gesture for diagnostics after the one-shot clip
-      // returns to idle; activeAnimation separately reports the currently playing clip.
-      if (normalizedGesture !== "idle" || !element.dataset.lastAnimation) {
-        element.dataset.lastAnimation = normalizedGesture;
+      if (reduceMotion && normalized !== "idle") {
+        animationActions.forEach(item => item.stop());
+        lastGestureAction = animationActions.get("idle") ?? null;
+        element.dataset.lastAnimation = "idle";
+        element.dataset.activeAnimation = "idle";
+        return;
       }
+      lastGestureAction = action;
+      if (normalized !== "idle" || !element.dataset.lastAnimation) element.dataset.lastAnimation = normalized;
       element.dataset.lastAnimationTime = String(action.time);
-      element.dataset.activeAnimation = normalizedGesture;
+      element.dataset.activeAnimation = normalized;
       animationActions.forEach(item => item.fadeOut(.12));
-      if (normalizedGesture === "idle") { action.reset().fadeIn(.12).play(); return; }
-      action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true; action.reset().fadeIn(.12).play();
+      if (normalized === "idle") {
+        action.reset().fadeIn(.12).play();
+        return;
+      }
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.reset().fadeIn(.12).play();
       const onFinished = (event: any) => {
         if (event.action !== action) return;
         mixer?.removeEventListener("finished", onFinished);
         const idle = animationActions.get("idle");
-        if (idle) { element.dataset.activeAnimation = "idle"; idle.reset().fadeIn(.18).play(); }
+        if (idle) {
+          element.dataset.activeAnimation = "idle";
+          idle.reset().fadeIn(.18).play();
+        }
       };
       mixer?.addEventListener("finished", onFinished);
     };
+
     const voiceActivity = (event: Event) => {
-      const active = Boolean((event as CustomEvent<{active?:boolean}>).detail?.active);
-      if (active) { window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; activeCues = []; setViseme("rest"); applyExpression("listening"); }
-      else if (Date.now() > speakingUntil) applyExpression("neutral");
+      const active = Boolean((event as CustomEvent<{ active?: boolean }>).detail?.active);
+      if (active) {
+        window.speechSynthesis?.cancel();
+        activeAudioRequest += 1;
+        activeAudio?.pause();
+        activeAudio = null;
+        activeCues = [];
+        setViseme("rest");
+        applyExpression("listening");
+      } else if (performance.now() > speakingUntil) applyExpression("neutral");
     };
+
     const interruptSpeech = () => {
       window.speechSynthesis?.cancel();
-      activeAudio?.pause(); activeAudio = null; activeCues = []; lastCueIndex = -2;
-      activeSpeechCues = []; lastSpeechCueIndex = -1; speakingUntil = 0;
-      activeCueSource = undefined; activeSpeechCorrelationId = undefined;
-      setViseme("rest"); applyExpression("listening"); applyGesture("idle");
+      activeAudioRequest += 1;
+      activeAudio?.pause();
+      activeAudio = null;
+      activeCues = [];
+      lastCueIndex = -2;
+      activeSpeechCues = [];
+      lastSpeechCueIndex = -1;
+      speakingUntil = 0;
+      activeCueSource = undefined;
+      activeSpeechCorrelationId = undefined;
+      setViseme("rest");
+      applyExpression("listening");
+      applyGesture("idle");
     };
+
+    const startBrowserSpeech = (detail: SpeakDetail) => {
+      if (!detail.text || !("speechSynthesis" in window)) return;
+      const utterance = new SpeechSynthesisUtterance(detail.text);
+      utterance.lang = detail.lang || "en-IN";
+      utterance.onboundary = e => {
+        const spoken = detail.text.slice(e.charIndex, e.charIndex + Math.max(1, e.charLength || 1));
+        setViseme(visemeFor(spoken));
+        speakingUntil = performance.now() + 180;
+        while (lastSpeechCueIndex + 1 < activeSpeechCues.length &&
+          (activeSpeechCues[lastSpeechCueIndex + 1].char_index ?? Number.MAX_SAFE_INTEGER) <= e.charIndex) {
+          lastSpeechCueIndex++;
+          dispatchSpeechCue(activeSpeechCues[lastSpeechCueIndex]);
+        }
+      };
+      utterance.onend = () => {
+        activeSpeechCues = []; lastSpeechCueIndex = -1; activeCueSource = undefined; activeSpeechCorrelationId = undefined;
+        setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle");
+      };
+      utterance.onerror = () => {
+        activeSpeechCues = []; lastSpeechCueIndex = -1; activeCueSource = undefined; activeSpeechCorrelationId = undefined;
+        setViseme("rest"); speakingUntil = 0; applyExpression("neutral");
+      };
+      window.speechSynthesis.speak(utterance);
+    };
+
     const speech = (event: Event) => {
       const detail = (event as CustomEvent<SpeakDetail>).detail;
       if (!detail?.text && !detail?.audioUrl) return;
-      activeCueSource = V1_CUE_SOURCES.has(detail.cueSource as CueSourceV1) ? detail.cueSource as CueSourceV1 : undefined;
+      activeCueSource = V1_CUE_SOURCES.has(detail.cueSource as CueSourceV1)
+        ? detail.cueSource as CueSourceV1 : legacyCueSource(detail.cueSource);
       activeSpeechCorrelationId = detail.correlationId;
       if (activeCueSource) element.dataset.lastSpeechCueSource = activeCueSource;
+      else if (detail.cueSource) element.dataset.lastSpeechCueSource = "unknown";
       if (activeSpeechCorrelationId) element.dataset.companionCorrelationId = activeSpeechCorrelationId;
       if (detail.emotion) applyExpression(detail.emotion);
       if (detail.gesture) applyGesture(detail.gesture);
-      window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=(detail.speechCues||[]).filter(c=>Number.isFinite(c.at_ms)||Number.isFinite(c.char_index)).sort((a,b)=>(a.at_ms??a.char_index??0)-(b.at_ms??b.char_index??0)).slice(0,30); lastSpeechCueIndex=-1;
-      const cues = (detail.visemes || []).filter(cue => Number.isFinite(cue.atMs) && cue.atMs >= 0 &&
-        ["aa", "ee", "oh", "fv", "mbp", "rest"].includes(cue.viseme) &&
-        (cue.durationMs === undefined || (Number.isFinite(cue.durationMs) && cue.durationMs > 0)))
+      window.speechSynthesis?.cancel();
+      activeAudioRequest += 1;
+      activeAudio?.pause();
+      activeAudio = null;
+      activeCues = [];
+      lastCueIndex = -2;
+      activeSpeechCues = (detail.speechCues || [])
+        .filter(cue => Number.isFinite(cue.at_ms) || Number.isFinite(cue.char_index))
+        .sort((a, b) => (a.at_ms ?? a.char_index ?? 0) - (b.at_ms ?? b.char_index ?? 0)).slice(0, 30);
+      lastSpeechCueIndex = -1;
+      const cues = (detail.visemes || [])
+        .filter(cue => Number.isFinite(cue.atMs) && cue.atMs >= 0 &&
+          ["aa", "ee", "oh", "fv", "mbp", "rest"].includes(cue.viseme) &&
+          (cue.durationMs === undefined || (Number.isFinite(cue.durationMs) && cue.durationMs > 0)))
         .sort((a, b) => a.atMs - b.atMs).slice(0, 4000);
+
       if (detail.audioUrl) {
         try {
-          const audioUrl = new URL(detail.audioUrl, window.location.href);
-          if (!["https:", "http:", "blob:"].includes(audioUrl.protocol)) throw new Error("Unsupported audio URL protocol");
-          activeAudio = new Audio(audioUrl.toString()); activeCues = cues;
-          activeAudio.onended = () => { activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=[]; lastSpeechCueIndex=-1; activeCueSource=undefined; activeSpeechCorrelationId=undefined; setViseme("rest"); applyExpression("neutral"); applyGesture("idle"); };
-          activeAudio.onerror = () => { activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues=[]; lastSpeechCueIndex=-1; activeCueSource=undefined; activeSpeechCorrelationId=undefined; setViseme("rest"); applyExpression("neutral"); applyGesture("idle"); };
-          activeAudio.play().catch(() => { activeAudio = null; activeCues = []; activeSpeechCues=[]; lastSpeechCueIndex=-1; setViseme("rest"); });
+          const url = new URL(detail.audioUrl, window.location.href);
+          const sameOriginBlob = url.protocol === "blob:" && url.origin === window.location.origin;
+          if (!sameOriginBlob && (url.origin !== window.location.origin || !["http:", "https:"].includes(url.protocol))) {
+            throw new Error("Audio URL must be same-origin or an application-created same-origin Blob URL");
+          }
+          if (url.username || url.password) throw new Error("Audio URL credentials are not permitted");
+          const requestId = activeAudioRequest;
+          const audio = new Audio(url.toString());
+          activeAudio = audio;
+          activeCues = cues;
+          audio.onended = () => {
+            if (activeAudio !== audio) return;
+            activeAudio = null; activeCues = []; lastCueIndex = -2; activeSpeechCues = []; lastSpeechCueIndex = -1;
+            activeCueSource = undefined; activeSpeechCorrelationId = undefined; setViseme("rest"); applyExpression("neutral"); applyGesture("idle");
+          };
+          audio.onerror = () => {
+            if (activeAudio !== audio) return;
+            activeAudio = null; activeCues = []; activeSpeechCues = []; lastSpeechCueIndex = -1; setViseme("rest");
+            element.dataset.audioPlayback = "degraded";
+            if (requestId === activeAudioRequest) startBrowserSpeech(detail);
+          };
+          audio.play().then(() => {
+            if (requestId !== activeAudioRequest) { audio.pause(); return; }
+            element.dataset.audioPlayback = "playing";
+          }).catch(() => {
+            if (requestId !== activeAudioRequest) return;
+            activeAudio = null; activeCues = []; activeSpeechCues = []; lastSpeechCueIndex = -1; setViseme("rest");
+            element.dataset.audioPlayback = "degraded";
+            startBrowserSpeech(detail);
+          });
           return;
-        } catch { /* Fall through to browser speech when the supplied audio timeline is unusable. */ }
+        } catch {
+          element.dataset.audioPlayback = "degraded";
+        }
       }
-      if (!detail.text || !("speechSynthesis" in window)) return;
-      const utterance = new SpeechSynthesisUtterance(detail.text); utterance.lang = detail.lang || "en-IN";
-      utterance.onboundary = e => {
-        const spoken = detail.text.slice(e.charIndex, e.charIndex + Math.max(1, e.charLength || 1));
-        setViseme(visemeFor(spoken)); speakingUntil = performance.now() + 180;
-        while(lastSpeechCueIndex+1<activeSpeechCues.length && (activeSpeechCues[lastSpeechCueIndex+1].char_index??Number.MAX_SAFE_INTEGER)<=e.charIndex){lastSpeechCueIndex++;dispatchSpeechCue(activeSpeechCues[lastSpeechCueIndex]);}
-      };
-      utterance.onend = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;activeCueSource=undefined;activeSpeechCorrelationId=undefined;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
-      utterance.onerror = () => { activeSpeechCues=[];lastSpeechCueIndex=-1;activeCueSource=undefined;activeSpeechCorrelationId=undefined;setViseme("rest"); speakingUntil = 0; applyExpression("neutral"); applyGesture("idle"); };
-      window.speechSynthesis.speak(utterance);
+      startBrowserSpeech(detail);
     };
-    const seenV1EventIds = new Set<string>();
-    const acceptV1Event = (detail: unknown): detail is V1Envelope => {
-      if (!isV1Envelope(detail) || seenV1EventIds.has(detail.event_id)) return false;
-      seenV1EventIds.add(detail.event_id);
-      if (seenV1EventIds.size > 256) seenV1EventIds.delete(seenV1EventIds.values().next().value as string);
+
+    const acceptNonStateEvent = (detail: unknown): detail is V1Envelope => {
+      if (!isV1Envelope(detail) || seenOtherEventIds.has(detail.event_id)) return false;
+      seenOtherEventIds.add(detail.event_id);
+      if (seenOtherEventIds.size > 512) seenOtherEventIds.delete(seenOtherEventIds.values().next().value as string);
       element.dataset.lastV1EventId = detail.event_id;
       if (detail.correlation_id) element.dataset.companionCorrelationId = detail.correlation_id;
       return true;
     };
-    const stateGesture: Record<CompanionStateV1, string> = {
-      idle: "idle", listening: "listen", planning: "think", working: "think",
-      awaiting_approval: "idle", speaking: "talk", degraded: "idle", error: "idle"
-    };
+
     const onStateV1 = (event: Event) => {
       const detail = (event as CustomEvent<CompanionStateEventV1>).detail;
       if (!isV1Envelope(detail) || !V1_SOURCES.has(detail.source) || !V1_STATES.has(detail.state) ||
-          (detail.emotion !== undefined && !["neutral", "friendly", "happy", "curious", "confident", "concerned", "surprised", "thinking"].includes(detail.emotion)) ||
-          (detail.gesture !== undefined && !V1_GESTURES.has(detail.gesture)) || !acceptV1Event(detail)) return;
+        (detail.emotion !== undefined && !["neutral", "friendly", "happy", "curious", "confident", "concerned", "surprised", "thinking"].includes(detail.emotion)) ||
+        (detail.gesture !== undefined && !V1_GESTURES.has(detail.gesture))) return;
+      if (detail.task_id) {
+        if (!Number.isSafeInteger(detail.sequence) || !Number.isSafeInteger(detail.status_version)) return;
+        if (lastStateTaskId !== detail.task_id) {
+          lastStateTaskId = detail.task_id; lastStateSequence = 0; lastStateVersion = 0;
+        }
+        if (Number(detail.sequence) <= lastStateSequence || Number(detail.status_version) < lastStateVersion) return;
+        if (lastStateSequence !== 0 && Number(detail.sequence) !== lastStateSequence + 1) {
+          element.dataset.stateProjection = "stale-gap";
+          window.dispatchEvent(new CustomEvent("companion:state.reconcile.v1", {
+            detail: { task_id: detail.task_id, after_sequence: lastStateSequence }
+          }));
+          return;
+        }
+        lastStateSequence = Number(detail.sequence);
+        lastStateVersion = Number(detail.status_version);
+      } else if (detail.sequence !== undefined || detail.status_version !== undefined) return;
+      if (seenStateEventIds.has(detail.event_id)) return;
+      seenStateEventIds.add(detail.event_id);
+      if (seenStateEventIds.size > 512) seenStateEventIds.delete(seenStateEventIds.values().next().value as string);
+      element.dataset.lastV1EventId = detail.event_id;
+      element.dataset.stateProjection = "authoritative";
+      element.dataset.companionStateSource = detail.source;
+      if (detail.task_id) element.dataset.companionTaskId = detail.task_id;
       element.dataset.companionState = detail.state;
       applyExpression(detail.emotion || (detail.state === "error" || detail.state === "degraded" ? "concerned" : "neutral"));
-      applyGesture(detail.gesture || stateGesture[detail.state]);
+      const gestures: Record<CompanionStateV1, string> = {
+        idle: "idle", listening: "listen", planning: "think", working: "think",
+        awaiting_approval: "idle", speaking: "talk", degraded: "idle", error: "idle"
+      };
+      applyGesture(detail.gesture || gestures[detail.state]);
     };
+
     const onSpeechV1 = (event: Event) => {
       const detail = (event as CustomEvent<CompanionSpeechEventV1>).detail;
       if (!isV1Envelope(detail) || !V1_CUE_SOURCES.has(detail.cue_source) || !Array.isArray(detail.visemes) ||
-          detail.visemes.length > 4000 || detail.visemes.some(cue => !cue || !Number.isFinite(cue.at_ms) || cue.at_ms < 0 ||
-            !Number.isFinite(cue.duration_ms) || cue.duration_ms <= 0 || !V1_VISEMES.has(cue.viseme)) ||
-          (detail.text !== undefined && typeof detail.text !== "string") ||
-          (detail.language !== undefined && typeof detail.language !== "string") ||
-          (detail.audio_url !== undefined && typeof detail.audio_url !== "string") || !acceptV1Event(detail)) return;
+        detail.visemes.length > 4000 || detail.visemes.some(cue => !cue || !Number.isFinite(cue.at_ms) || cue.at_ms < 0 ||
+          !Number.isFinite(cue.duration_ms) || cue.duration_ms <= 0 || !V1_VISEMES.has(cue.viseme)) ||
+        (detail.text !== undefined && typeof detail.text !== "string") ||
+        (detail.language !== undefined && typeof detail.language !== "string") ||
+        (detail.audio_url !== undefined && typeof detail.audio_url !== "string") || !acceptNonStateEvent(detail)) return;
       element.dataset.lastSpeechCueSource = detail.cue_source;
-      speech(new CustomEvent<SpeakDetail>("companion-speak", { detail: {
-        text: detail.text || "", lang: detail.language, audioUrl: detail.audio_url,
-        visemes: detail.visemes.map(cue => ({ atMs: cue.at_ms, durationMs: cue.duration_ms, viseme: cue.viseme })),
-        cueSource: detail.cue_source, correlationId: detail.correlation_id
-      } }) as Event);
+      speech(new CustomEvent<SpeakDetail>("companion-speak", {
+        detail: {
+          text: detail.text || "", lang: detail.language, audioUrl: detail.audio_url,
+          visemes: detail.visemes.map(cue => ({ atMs: cue.at_ms, durationMs: cue.duration_ms, viseme: cue.viseme })),
+          cueSource: detail.cue_source, correlationId: detail.correlation_id
+        }
+      }) as Event);
     };
+
     const onInterruptV1 = (event: Event) => {
       const detail = (event as CustomEvent<CompanionInterruptEventV1>).detail;
-      if (!isV1Envelope(detail) || (detail.reason !== undefined && typeof detail.reason !== "string") || !acceptV1Event(detail)) return;
+      if (!isV1Envelope(detail) || (detail.reason !== undefined && typeof detail.reason !== "string") || !acceptNonStateEvent(detail)) return;
       element.dataset.lastInterruptEventId = detail.event_id;
-      element.dataset.companionState = "idle";
       interruptSpeech();
     };
+
     const onModel = (event: Event) => {
-      const file = (event as CustomEvent<File>).detail; if (!file) return;
+      const file = (event as CustomEvent<File>).detail;
+      if (!file) return;
+      const requestId = ++latestModelRequest;
       const url = URL.createObjectURL(file);
       element.dataset.modelLoaded = "false";
       element.dataset.modelAnimations = "";
       new GLTFLoader().load(url, gltf => {
+        URL.revokeObjectURL(url);
+        const loadedModel = gltf.scene as THREE.Object3D;
+        if (disposed || requestId !== latestModelRequest) { disposeObjectResources(loadedModel); return; }
         if (model) {
           scene.remove(model);
-          model.traverse(object => {
-            if (object instanceof THREE.Mesh) {
-              object.geometry.dispose();
-              const materials = Array.isArray(object.material) ? object.material : [object.material];
-              materials.forEach(material => material.dispose());
-            }
-          });
+          mixer?.stopAllAction();
+          mixer?.uncacheRoot(model);
+          mixer = null;
+          disposeObjectResources(model);
         }
-        mixer?.stopAllAction(); mixer = null;
-        const loadedModel = gltf.scene as THREE.Object3D;
-        model = loadedModel; loadedModel.scale.setScalar(1.2); loadedModel.position.y = -1.05; scene.add(loadedModel); avatar.visible = false;
+        model = loadedModel;
+        loadedModel.scale.setScalar(1.2);
+        loadedModel.position.y = -1.05;
+        scene.add(loadedModel);
+        avatar.visible = false;
         element.dataset.modelLoaded = "true";
         element.dataset.modelAnimations = gltf.animations.map(clip => clip.name).join(",");
         morphMeshes.length = 0;
@@ -293,8 +508,9 @@ export default function Companion3D() {
         const objectTypes = new Set<string>();
         loadedModel.traverse(object => objectTypes.add(object.type));
         element.dataset.modelObjectTypes = [...objectTypes].sort().join(",");
-        mixer = new THREE.AnimationMixer(loadedModel); animationClock.start();
-        animationActions.clear();
+        mixer = new THREE.AnimationMixer(loadedModel);
+        animationClock.start();
+        animationActions = new Map<string, THREE.AnimationAction>();
         gltf.animations.forEach(clip => {
           const action = mixer!.clipAction(clip);
           const name = clip.name.toLowerCase();
@@ -307,25 +523,40 @@ export default function Companion3D() {
         });
         const idleClip = gltf.animations.find(clip => /idle/i.test(clip.name)) || gltf.animations[0];
         if (idleClip) mixer.clipAction(idleClip).reset().play();
+      }, undefined, error => {
         URL.revokeObjectURL(url);
-      }, undefined, error => { element.dataset.modelLoaded = "false"; element.dataset.modelError = error instanceof Error ? error.message : String(error); URL.revokeObjectURL(url); });
+        if (requestId === latestModelRequest) {
+          element.dataset.modelLoaded = "false";
+          element.dataset.modelError = error instanceof Error ? error.message : String(error);
+        }
+      });
     };
+
     const animate = () => {
-      frame += .012; const now = performance.now();
+      frame += .012;
+      const now = performance.now();
       const delta = animationClock.getDelta();
       if (!reduceMotion) mixer?.update(delta);
       const activeAction = element.dataset.activeAnimation ? animationActions.get(element.dataset.activeAnimation) : undefined;
       element.dataset.animationTime = String(activeAction?.time ?? 0);
       element.dataset.lastAnimationTime = String(lastGestureAction?.time ?? 0);
-      if (!reduceMotion && now >= nextBlinkAt) { blinkUntil = now + 120; nextBlinkAt = now + 2200 + Math.random() * 2600; }
+      if (!reduceMotion && now >= nextBlinkAt) {
+        blinkUntil = now + 120;
+        nextBlinkAt = now + 2200 + Math.random() * 2600;
+      }
       const blinkAmount = !reduceMotion && now < blinkUntil ? 1 : 0;
       if (!reduceMotion) proceduralEyes.forEach(eye => { eye.scale.y = THREE.MathUtils.damp(eye.scale.y, blinkAmount ? .12 : 1, 35, 1 / 60); });
       morphMeshes.forEach(mesh => {
-        const dict = mesh.morphTargetDictionary, influences = mesh.morphTargetInfluences;
-        if (!dict || !influences) return;
-        Object.entries(dict).forEach(([name, index]) => { if (name.toLowerCase().includes("blink")) influences[index] = blinkAmount; });
+        const dictionary = mesh.morphTargetDictionary;
+        const influences = mesh.morphTargetInfluences;
+        if (!dictionary || !influences) return;
+        Object.entries(dictionary).forEach(([name, index]) => { if (name.toLowerCase().includes("blink")) influences[index] = blinkAmount; });
       });
-      if (!reduceMotion) { avatar.position.y = Math.sin(frame) * .035; avatar.rotation.y = Math.sin(frame * .45) * .12; head.rotation.y = Math.sin(frame * .65) * .035; }
+      if (!reduceMotion) {
+        avatar.position.y = Math.sin(frame) * .035;
+        avatar.rotation.y = Math.sin(frame * .45) * .12;
+        head.rotation.y = Math.sin(frame * .65) * .035;
+      }
       if (activeAudio && activeCues.length) {
         const timeMs = activeAudio.currentTime * 1000;
         let cueIndex = -1;
@@ -334,19 +565,54 @@ export default function Companion3D() {
         const active = cue && (cue.durationMs === undefined || timeMs <= cue.atMs + cue.durationMs);
         const nextIndex = active ? cueIndex : -1;
         if (nextIndex !== lastCueIndex) { setViseme(active ? cue!.viseme : "rest"); lastCueIndex = nextIndex; }
-        while(lastSpeechCueIndex+1<activeSpeechCues.length && (activeSpeechCues[lastSpeechCueIndex+1].at_ms??Number.MAX_SAFE_INTEGER)<=timeMs){lastSpeechCueIndex++;dispatchSpeechCue(activeSpeechCues[lastSpeechCueIndex]);}
+        while (lastSpeechCueIndex + 1 < activeSpeechCues.length &&
+          (activeSpeechCues[lastSpeechCueIndex + 1].at_ms ?? Number.MAX_SAFE_INTEGER) <= timeMs) {
+          lastSpeechCueIndex++;
+          dispatchSpeechCue(activeSpeechCues[lastSpeechCueIndex]);
+        }
       } else if (now > speakingUntil && mouthTarget !== .08) setViseme("rest");
       mouth.scale.y = THREE.MathUtils.damp(mouth.scale.y, .18 + mouthTarget * .85, 15, 1 / 60);
-      if (renderer) renderer.render(scene, camera); raf = requestAnimationFrame(animate);
-    }; animate();
-    window.addEventListener("companion-load-model", onModel); window.addEventListener("companion-speak", speech); window.addEventListener("companion-interrupt", interruptSpeech); window.addEventListener("companion-voice-activity", voiceActivity);
-    window.addEventListener("companion:state.v1", onStateV1); window.addEventListener("companion:speech.v1", onSpeechV1); window.addEventListener("companion:interrupt.v1", onInterruptV1);
+      if (renderer) renderer.render(scene, camera);
+      raf = requestAnimationFrame(animate);
+    };
+    animate();
+
+    window.addEventListener("companion-load-model", onModel);
+    window.addEventListener("companion-speak", speech);
+    window.addEventListener("companion-interrupt", interruptSpeech);
+    window.addEventListener("companion-voice-activity", voiceActivity);
+    window.addEventListener("companion:state.v1", onStateV1);
+    window.addEventListener("companion:speech.v1", onSpeechV1);
+    window.addEventListener("companion:interrupt.v1", onInterruptV1);
+
     return () => {
-      cancelAnimationFrame(raf); window.speechSynthesis?.cancel(); activeAudio?.pause(); activeAudio = null; mixer?.stopAllAction(); mixer = null; observer.disconnect();
-      window.removeEventListener("companion-load-model", onModel); window.removeEventListener("companion-speak", speech); window.removeEventListener("companion-interrupt", interruptSpeech); window.removeEventListener("companion-voice-activity", voiceActivity);
-      window.removeEventListener("companion:state.v1", onStateV1); window.removeEventListener("companion:speech.v1", onSpeechV1); window.removeEventListener("companion:interrupt.v1", onInterruptV1);
+      disposed = true;
+      latestModelRequest += 1;
+      activeAudioRequest += 1;
+      cancelAnimationFrame(raf);
+      window.speechSynthesis?.cancel();
+      activeAudio?.pause();
+      activeAudio = null;
+      if (model) {
+        mixer?.stopAllAction();
+        mixer?.uncacheRoot(model);
+        scene.remove(model);
+        disposeObjectResources(model);
+        model = null;
+      }
+      mixer = null;
+      observer.disconnect();
+      window.removeEventListener("companion-load-model", onModel);
+      window.removeEventListener("companion-speak", speech);
+      window.removeEventListener("companion-interrupt", interruptSpeech);
+      window.removeEventListener("companion-voice-activity", voiceActivity);
+      window.removeEventListener("companion:state.v1", onStateV1);
+      window.removeEventListener("companion:speech.v1", onSpeechV1);
+      window.removeEventListener("companion:interrupt.v1", onInterruptV1);
       motionPreference.removeEventListener("change", onMotionPreferenceChange);
-      renderer?.dispose(); renderer?.domElement.remove(); scene.traverse(o => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); const mats = Array.isArray(o.material) ? o.material : [o.material]; mats.forEach(m => m.dispose()); } });
+      renderer?.dispose();
+      renderer?.domElement.remove();
+      disposeObjectResources(scene);
     };
   }, []);
   return <div className="avatar-stage" ref={host} aria-label="3D companion with speech-driven mouth animation" />;
