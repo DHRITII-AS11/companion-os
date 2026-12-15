@@ -171,7 +171,18 @@ export default function Companion3D() {
         element.dataset.modelLoaded = "true";
         element.dataset.modelAnimations = gltf.animations.map(clip => clip.name).join(",");
         morphMeshes.length = 0;
-        loadedModel.traverse(object => { if ((object as THREE.Mesh).isMesh && (object as THREE.Mesh).morphTargetDictionary) morphMeshes.push(object as THREE.Mesh); });
+        const exportedMorphTargets = new Set<string>();
+        let skinnedMeshCount = 0;
+        loadedModel.traverse(object => {
+          const mesh = object as THREE.Mesh;
+          if ((mesh as THREE.Mesh & { isSkinnedMesh?: boolean }).isSkinnedMesh) skinnedMeshCount += 1;
+          if (mesh.isMesh && mesh.morphTargetDictionary) {
+            morphMeshes.push(mesh);
+            Object.keys(mesh.morphTargetDictionary).forEach(name => exportedMorphTargets.add(name));
+          }
+        });
+        element.dataset.modelMorphTargets = [...exportedMorphTargets].sort().join(",");
+        element.dataset.modelSkinnedMeshes = String(skinnedMeshCount);
         mixer = new THREE.AnimationMixer(loadedModel); animationClock.start();
         animationActions.clear();
         gltf.animations.forEach(clip => {
