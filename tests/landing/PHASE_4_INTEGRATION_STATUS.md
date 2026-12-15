@@ -103,12 +103,12 @@ These assertions are authored against the actual `app.main:app` and real persist
 
 ### Dependency state rechecked
 
-- Chat 00 PR #75 is **closed without being merged** (GitHub reports `merged=false`). Its composition commit is therefore not established as an accepted shared integration base. PR #74 remains based on its exact branch head for review only.
+- Chat 00 PR #75 remains open/draft and unmerged; GitHub currently reports `mergeable=false`. Its exact-head backend CI run `49497126997` failed (5 failed, 393 passed, 4 skipped); frontend build passed. The failures are producer-side WS-03 orchestration/recovery expectations plus the obsolete pre-composition route assertion. PR #77 is based on its exact head as a test candidate, not an accepted shared integration base.
 - Chat 06 PR #55/#59 still describe guest trial lifecycle/data isolation; their stated scope excludes guest-to-Landing actor resolution and enabling guest access to AI/domain capabilities. Wave B remains blocked.
 - Chat 02 PR #40 establishes the public landing application architecture and PR #42 adds the hero/Companion stage, but both remain open/unmerged and on their own stacked frontend lineage. No combined backend+frontend application candidate was found for Wave C.
 - Chat 05 PR #54 provides frontend capability metadata projection, while Chat 03 PR #44 exposes a fail-closed/empty capability seam. A trusted, live registry-to-Landing endpoint integration was not found; Wave D remains blocked.
 - Chat 01 PR #63 and Chat 04 PR #47 remain separate producer implementations. No combined route-to-stage-to-renderer-to-speech E2E application was found; Wave E remains blocked.
-- The superseded PR #74 had no associated GitHub Actions `pull_request` run. Current PR #74 also has no exact-head run because the shared workflow does not trigger on root `tests/landing/**` changes. Exact-head test execution remains pending.
+- The superseded PR #74 had no associated GitHub Actions `pull_request` run. Current PR #77 also has no exact-head run because the shared workflow does not trigger on root `tests/landing/**` changes. Exact-head execution of WS-07's focused runner remains pending.
 
 ### Phase 4 disposition
 
@@ -136,14 +136,14 @@ The capability empty-catalogue and approval-issuer fail-closed assertions are in
 
 The Wave A HTTP test now also attempts to reuse an idempotency key with a different request body (expected 409), and attempts task cancellation, event-stream access, and approval access as a second principal (expected 404 for each). This strengthens the actual composition-root test beyond read-only cross-principal isolation. The same-owner task is then cancelled and its accepted/cancelled events are checked through the real SSE route.
 
-The superseded PR #74 was based on the earlier PR #61 branch and was closed after the suite was ported. Current PR #74 is based directly on Chat 00 PR #75 head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; no blind retarget or merge of divergent histories was performed.
+The superseded PR #67 was based on the earlier PR #61 branch and was closed after the suite was ported. PR #74 then moved the tests to the PR #69 candidate. The current PR #77 is based directly on Chat 00 PR #75 head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`; no blind retarget or merge of divergent histories was performed.
 
 
 ## Current composition candidate port — 2026-12-15
 
 The Phase 4 test suite has been ported onto a fresh WS-07 branch based directly on Chat 00 PR #75 head `0cdf58296f1dc2fb24a4734e1c6cbee3b703fc81`. This avoids the divergent-history problem of the superseded PR #61 base; the new branch contains only WS-07-owned `tests/landing/**` files atop the current composition candidate.
 
-PR #75's own backend CI run `49494324988` completed with failure. Its PR description identifies the known stale WS-03 pre-composition assertion that still expects the registered Landing capabilities route to return 404. WS-03 owns that test and must reconcile it with the now-mounted router while preserving authentication/authorization coverage. The WS-07 Phase 4 root test path is also not included in the current shared CI workflow's path filters or backend pytest invocation; the focused runner remains the explicit test command until Chat 00 integrates it into CI. No test pass is claimed.
+PR #75's own backend CI run `49497126997` completed with failure: 5 failed, 393 passed, 4 skipped; frontend build passed. Failures are `test_a2_requires_exact_plan_bound_approval`, `test_missing_approval_blocks_step_and_skips_dependents`, `test_a3_requires_step_up_and_a4_is_always_denied`, `test_landing_router_is_not_registered_until_central_composition_approval`, and `test_recovery_resumes_persisted_accepted_tasks_and_skips_fresh_planning`. These are WS-03-owned tests/producer behavior; WS-07 does not change them. The WS-07 Phase 4 root test path is also not included in the current shared CI workflow's path filters or backend pytest invocation; the focused runner remains the explicit test command until Chat 00 integrates it into CI. No test pass is claimed.
 
 
 ## Current Chat 00 composition v4 port — 2026-12-15
@@ -162,3 +162,10 @@ Added a second real-app lifespan test that replaces the recovery worker boundary
 - Chat 00's PR #75 exact-head CI is the current backend composition verification source. WS-07's root `tests/landing/**` suite is still omitted from the shared CI workflow trigger and pytest invocation, so the focused runner remains necessary until the CI owner integrates it.
 
 No approval, merge, or release action is performed.
+
+
+### Current composition candidate and producer CI — refreshed
+
+Chat 00 PR #75 is still open/draft and currently non-mergeable. Its exact-head backend run `49497126997` completed with 5 failures, 393 passes and 4 skips; frontend build succeeded. The failures are all in WS-03-owned tests: three agent approval/step-up expectations, one obsolete pre-composition router-absence expectation, and one recovery fairness expectation. WS-07 does not edit those producer-owned tests.
+
+The new WS-07 branch adds one more composition-root check: Chat 00's lifespan supplies a recovery callback, and the callback is handed off to the event loop and worker thread with the correct actor/task identifiers. This verifies the composition handoff without asserting the producer recovery algorithm itself.
