@@ -56,7 +56,7 @@ export class VoiceMetricsCollector {
 
   increment(name: "session_disconnects" | "recognition_failures" | "speech_output_failures", amount = 1): boolean {
     if (!Number.isFinite(amount) || amount <= 0) return false;
-    return this.record(name, (this.samples.get(name)?.at(-1) ?? 0) + amount);
+    return this.record(name, (this.samples.get(name)?.[this.samples.get(name)!.length - 1] ?? 0) + amount);
   }
 
   startTimer(): () => number {
