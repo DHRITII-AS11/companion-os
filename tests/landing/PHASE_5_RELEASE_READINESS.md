@@ -68,6 +68,6 @@ Therefore the validator's automated tests are authored but **not yet CI-verified
 ## Current Phase 4/5 integration evidence checkpoint
 
 - Chat 01 web bridge producer PR #83 head: `b751c2fe77377dd5b41d48a871f8b058fca73dde`; producer reports exact-head CI run `49566221497` success (browser acceptance/accessibility, GLB viewer acceptance across Chromium/Firefox/WebKit and mobile emulation, build).
-- Chat 04 advanced voice producer PR #84 code head: `3ac3acac21410867daa53bab9c0e9212bac08f3f`; exact-head run `49566916862` success. Final documentation head `16819468d376bb3d35f5bf392d7b0f7d69c8b019` run `49567560093` was in progress at last producer report.
+- Chat 04 advanced voice producer PR #84 code head: `3ac3acac21410867daa53bab9c0e9212bac08f3f`; exact-head run `49566916862` success. Final documentation head `16819468d376bb3d35f5bf392d7b0f7d69c8b019` run `49567560093` completed SUCCESS (backend and frontend jobs).
 - WS-07 voice composition test PR #90 head: `a8025c018bb1212125595609dabbbebb81381109`; exact-head workflow run `49571378628` completed SUCCESS (frontend-build and backend-tests both green).
 - WS-07 Phase 4 composition PR #85 and Phase 5 harness PR #86 are blocked by the Chat 00 job-level `hashFiles()` conditional in the shared workflow; runs `49567548613`, `49567480879`, `49567731073` failed before jobs were created. Finding is reported on Chat 00 PR #75 comment `7738957221`; WS-07 did not edit Chat 00 workflow code.
