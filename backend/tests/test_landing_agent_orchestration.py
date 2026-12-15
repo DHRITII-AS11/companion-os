@@ -5,6 +5,7 @@ from app.landing.orchestration.agents import (
     AgentApprovalGate, AgentAuthorization, AgentDescriptor, AgentOrchestrator,
     AgentPlanStep, AgentRunResult,
 )
+from app.landing.intelligence.verification import Evidence
 
 
 class Catalog:
@@ -39,9 +40,18 @@ class Runner:
     def run(self, **kwargs):
         self.calls.append(kwargs)
         sequence = self.outcomes.get(kwargs["step_id"], [AgentRunResult("succeeded", {"value": kwargs["step_id"]}, verified=True)])
-        if len(sequence) > 1:
-            return sequence.pop(0)
-        return sequence[0]
+        result = sequence.pop(0) if len(sequence) > 1 else sequence[0]
+        if result.status == "succeeded" and result.verified and not result.evidence:
+            result = AgentRunResult(
+                result.status, result.output, result.verified, result.retryable,
+                result.error_code,
+                (Evidence(
+                    kind="canonical_execution", reference="execution:" + kwargs["idempotency_key"],
+                    outcome="agent_step:" + kwargs["step_id"], authoritative=True,
+                    actor_id=kwargs["actor_id"], task_id=kwargs["task_id"],
+                ),),
+            )
+        return result
 
 
 def build(*, policy=None, approvals=None, runner=None, parallelism=3):
@@ -221,3 +231,23 @@ def test_model_cannot_lower_agent_risk_tier_below_trusted_descriptor():
             steps=[step("lowered", tier="A0")], checkpoint=lambda _: None,
         )
     assert runner.calls == []
+
+
+
+def test_agent_success_requires_authoritative_task_bound_evidence_not_boolean_claim():
+    foreign = Evidence(
+        kind="agent_claim", reference="agent:claim", outcome="agent_step:weak",
+        authoritative=True, actor_id="another-principal", task_id="task-1",
+    )
+    runner = Runner(outcomes={"weak": [
+        AgentRunResult("succeeded", {"claim": "done"}, verified=True, evidence=(foreign,))
+    ]})
+    result, _ = execute(build(runner=runner), [step("weak")])
+    assert result["step_statuses"]["weak"] == "unverified"
+    assert result["errors"]["weak"] == "AUTHORITATIVE_EVIDENCE_REQUIRED"
+
+
+def test_agent_success_with_matching_authoritative_evidence_is_verified():
+    result, _ = execute(build(), [step("evidenced")])
+    assert result["step_statuses"]["evidenced"] == "completed"
+    assert result["status"] == "completed"
