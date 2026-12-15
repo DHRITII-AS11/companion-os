@@ -15,6 +15,7 @@
 | 4 | Workstream assignment and execution plans | ACCEPTED | `docs/landing-phase4-workstream-plans` / #46 | Seven charters, ownership boundaries, PR/branch mapping and integration decisions recorded. Owner approvals/reviews deferred to final pass. |
 | 5 | Dependency/critical-path management | ACCEPTED | `docs/landing-phase4-workstream-plans` / #46 | Exact current PR heads/bases, ancestry, changed-file overlaps, stale/diverged branches, blockers and implementation order recorded in `PHASE_5_DEPENDENCY_AND_CRITICAL_PATH_PLAN.md`. |
 | 6 | Integration governance | BLOCKED | `docs/landing-phase6-integration-governance` / #56 | Producer failure diagnosed and assigned; WS-01/03/04/05/06/07 runtime gates and exact-SHA integrated candidate remain open. |
+| 7 | Security and AI governance | IN PROGRESS | `docs/landing-phase7-security-ai-governance` / pending | Threat model, security control matrix, AI safety boundaries, evidence owners and exit criteria established. Phase 6 remains BLOCKED as an explicit carry-forward dependency; Phase 7 progression is by user direction, not Phase 6 acceptance. |
 | 7 | Security and AI governance | NOT STARTED | — | Follows Phase 6. |
 | 8 | QA and acceptance | NOT STARTED | — | Follows Phase 7. |
 | 9 | Release/deployment governance | NOT STARTED | — | Follows Phase 8. |
