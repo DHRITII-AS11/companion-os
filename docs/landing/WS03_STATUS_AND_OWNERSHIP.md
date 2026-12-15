@@ -43,3 +43,18 @@ Phase 0 acceptance is recorded on PR #41. Phase 2 contracts remain frozen at v1.
 - Production registry metadata, policy, rate limiter, audit sink, canonical executor/sandbox, MCP server config/auth provider and module-specific adapters must be injected by Chat 00/runtime owner and existing module owners. Until then, live tool/MCP execution remains unavailable/fail-closed.
 - Descriptor timeout is metadata for the canonical executor to enforce; MCP HTTP calls have their own bounded transport timeout. No claim of hard timeout enforcement for arbitrary in-process tools.
 - Exact-head push and PR CI are required before Phase 5 validation can be marked CI-green. Independent cross-workstream QA and final approvals remain deferred.
+
+
+## Phase 6 evidence
+
+**Status:** WS-03-owned presentation/signal primitives implemented; contract and cross-workstream runtime integration pending.
+
+- Existing authenticated API already follows frozen v1.0.0 `/api/v1/landing` conventions. Message admission is combined with task creation at `POST /conversations/{id}/tasks`; SSE replay is `GET /tasks/{id}/events`. No duplicate `/api/v1/intelligence` routes or standalone message route were added.
+- Posted a contract-coordination request on PR #44 for Chat 00 to confirm the existing routes/envelope, event semantics, canonical registry adapter and Chat 05 card signal schema before API changes.
+- Added `backend/app/landing/orchestration/presentation.py`: backend task status -> frozen v1 CompanionState projection, trusted voice-state overlay interface, purpose-bound advisory intent classifier and dynamic card signals from actor-filtered canonical ToolRegistry descriptors only.
+- Card recommendations are limited to A0/A1; A2/A3/A4 restrictions are surfaced. Verified demonstrations remain empty until the canonical metadata contract defines them. Model intent cannot invent capabilities or authorize execution.
+- Added `public_task_event` in `orchestration/store.py`; SSE now serializes only an explicit allowlisted public event projection, preserving event ID/version, task/conversation IDs, sequence, timestamp, type and safe payload. Unknown event types and sensitive payload fields are not exposed.
+- Added `backend/tests/test_landing_presentation.py` and `backend/tests/test_landing_public_events.py`.
+- Added `docs/landing/WS03_PHASE6_LANDING_INTELLIGENCE_INTEGRATION.md`.
+- No API route registration, composition-root, UI, voice, or capability-card rendering changes. Chat 00, Chat 02, Chat 04, Chat 05 and Chat 07 dependencies remain explicit.
+- Final approvals remain deferred; no merge/deployment is authorized.
