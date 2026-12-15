@@ -1,7 +1,7 @@
 # Companion OS Living Intelligence Landing — Architecture
 
 **Phase:** 1 — Master Technical Architecture  
-**Status:** PROPOSED — architecture baseline for review; not an implementation or API contract  
+**Status:** ACCEPTED — Phase 1 architecture baseline; not an implementation or API contract  
 **Baseline:** main at 7a8388c55b1aca9ac8fe0d148b51cdcb15812ab5  
 **Scope:** Public/guest landing experience and authenticated Companion OS entry experience.
 
@@ -161,4 +161,4 @@ No runtime implementation, database migration, endpoint changes, auth redesign, 
 - Assumptions, unresolved decisions and Phase 2 contract inputs listed.
 - Architecture review completed and documentation PR checks pass.
 
-**Decision:** Architecture baseline is proposed for review. Phase 1 is not accepted until companion architecture notes, consistency review and required CI checks pass.
+**Decision:** Phase 1 architecture baseline accepted after completion of the architecture notes, consistency review and exact-head required GitHub Actions checks. This acceptance does not certify runtime implementation, preview deployment or production readiness.
