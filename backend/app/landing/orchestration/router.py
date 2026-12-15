@@ -186,8 +186,14 @@ def _process_task(actor_id: str, task_id: str) -> None:
             payload["status_version"] = int(payload.get("status_version", 1)) + 1
             payload["updated_at"] = stamp
             payload["completed_at"] = stamp
-            append_event(payload, "task.completed" if status == "completed" else "task.degraded",
-                         {"status": status, "evidence_count": len(response["evidence"])})
+            if status == "completed":
+                append_event(payload, "task.completed",
+                             {"status": status, "evidence_count": len(response["evidence"])})
+            else:
+                append_event(payload, "task.degraded",
+                             {"status": status, "reason": "model_unavailable"})
+                append_event(payload, "task.partially_completed",
+                             {"status": status, "evidence_count": len(response["evidence"])})
             finalized = db.execute(update(Resource).where(
                 Resource.id == row.id,
                 Resource.resource_type == TASK_TYPE,
@@ -343,6 +349,11 @@ def stream_task_events(task_id: str, request: Request, after: int = 0,
     actor_id = _principal(actor)
     if after < 0:
         raise HTTPException(422, "Event cursor must be non-negative")
+    # Authorize before response headers are sent; generator-time HTTP errors cannot
+    # reliably be translated into a normal 404 response after streaming has begun.
+    with SessionLocal() as authorization_db:
+        authorization_db.info["principal_id"] = actor_id
+        get_owned_task(authorization_db, actor_id, task_id)
 
     def generate():
         cursor = after
