@@ -64,7 +64,16 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     source: "intelligence", task_id: "task-ws01-acceptance", sequence: 1, status_version: 1, state: "planning", emotion: "thinking", gesture: "think"
   } })));
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  await expect(viewer).toHaveAttribute("data-companion-task-id", "task-ws01-acceptance");
+  await expect(viewer).toHaveAttribute("data-companion-task-sequence", "1");
+  await expect(viewer).toHaveAttribute("data-companion-task-status-version", "1");
   await expect(viewer).toHaveAttribute("data-last-animation", "think");
+  // Intelligence cannot publish unscoped state that overwrites an active task projection.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 1, event_id: "ws01-state-unscoped-intelligence", occurred_at: new Date().toISOString(),
+    source: "intelligence", state: "idle"
+  } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   // The interrupt is only a playback command; it must not change the task-state projection.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:speech.v1", { detail: {
     version: 1, event_id: "ws01-speech-acceptance-1", occurred_at: new Date().toISOString(),
@@ -129,6 +138,15 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
   } })));
   await expect(viewer).toHaveAttribute("data-audio-playback", "degraded");
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  // A same-origin audio URL that fails to load must set degraded diagnostics and use text TTS fallback.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:speech.v1", { detail: {
+    version: 1, event_id: "ws01-speech-playback-failure", occurred_at: new Date().toISOString(),
+    correlation_id: "ws01-failure-correlation", text: "Read this fallback", language: "en-IN",
+    cue_source: "estimated_phoneme", audio_url: "/test-assets/nonexistent-audio.mp3",
+    visemes: [{ at_ms: 0, duration_ms: 120, viseme: "aa" }]
+  } })));
+  await expect(viewer).toHaveAttribute("data-audio-playback", "degraded");
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(viewer).toHaveAttribute("data-reduced-motion", "true");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion-speak", { detail: { text: "Hello", gesture: "wave" } })));
@@ -151,6 +169,14 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     await expect(viewer).toHaveAttribute("data-model-loaded", "true");
   }
   await expect(viewer).toHaveAttribute("data-model-installed-request-id", "4");
+  // Dispatch two replacements together; only the newest request may become the installed model.
+  await page.evaluate(bytes => {
+    for (let i = 0; i < 2; i++) {
+      const file = new File([new Uint8Array(bytes)], `racing-replacement-${i}.glb`, { type: "model/gltf-binary" });
+      window.dispatchEvent(new CustomEvent("companion-load-model", { detail: file }));
+    }
+  }, replacementAsset);
+  await expect(viewer).toHaveAttribute("data-model-installed-request-id", "6");
   if (testInfo.project.name === "chromium-swiftshader") {
     const geometryCount = Number(await viewer.getAttribute("data-renderer-geometries"));
     const textureCount = Number(await viewer.getAttribute("data-renderer-textures"));
