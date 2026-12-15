@@ -5,7 +5,7 @@ import { buildCapabilityExplorerIA } from "./informationArchitecture";
 import { INITIAL_CAPABILITY_EXPLORER_STATE, reduceCapabilityExplorerState, selectVisibleCapabilities } from "./explorerInteractions";
 import { applyIntentDiscoveryOrder, hasIntentDiscoveryMatch } from "./intentDiscovery";
 import { applyCapabilityPreferences } from "./capabilityPersonalization";
-import { searchCapabilities } from "./capabilitySearch";
+import { buildCapabilitySearchIndex, searchCapabilityIndex } from "./capabilitySearch";
 import { CapabilityDetailsPanel } from "./CapabilityDetailsPanel";
 import "./capabilityExplorer.css";
 import "./capabilityDetails.css";
@@ -50,11 +50,9 @@ export function CapabilityExplorer({
     () => applyIntentDiscoveryOrder(personalized, intentClassification),
     [personalized, intentClassification],
   );
-  const visible = useMemo(
-    () => searchCapabilities(rankedVisible, searchQuery),
-    [rankedVisible, searchQuery],
-  );
-  const hasIntentMatch = hasIntentDiscoveryMatch(visible, intentClassification);
+  const searchIndex = useMemo(() => buildCapabilitySearchIndex(rankedVisible), [rankedVisible]);
+  const visible = useMemo(() => searchCapabilityIndex(searchIndex, searchQuery), [searchIndex, searchQuery]);
+  const hasIntentMatch = useMemo(() => hasIntentDiscoveryMatch(visible, intentClassification), [visible, intentClassification]);
 
   const dispatch = (event: Parameters<typeof reduceCapabilityExplorerState>[1]) =>
     setState((current) => reduceCapabilityExplorerState(current, event, architecture.all));

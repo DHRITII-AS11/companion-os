@@ -398,3 +398,23 @@ test("capability search handles empty, malformed and bounded queries safely", ()
   expect(searchCapabilities([first], "   \\u0000 ")).toEqual([first]);
   expect(searchCapabilities([first], "x".repeat(500))).toHaveLength(0);
 });
+
+
+import {
+  buildCapabilitySearchIndex,
+  searchCapabilityIndex,
+} from "../../src/capabilities/capabilitySearch";
+
+test("search index reuses normalized records and preserves complete catalogue", () => {
+  const items = Array.from({ length: 1200 }, (_, index) => normalizeCapability({
+    ...validCardInput,
+    id: "capability-" + index,
+    title: index === 1199 ? "Distinctive Performance Target" : "Capability " + index,
+    summary: "Large catalogue fixture",
+  })!);
+  const index = buildCapabilitySearchIndex(items);
+  const results = searchCapabilityIndex(index, "distinctive performance");
+  expect(results.map((item) => item.id)).toEqual(["capability-1199"]);
+  expect(searchCapabilityIndex(index, "")).toHaveLength(1200);
+  expect(items).toHaveLength(1200);
+});
