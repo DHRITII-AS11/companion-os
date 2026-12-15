@@ -185,6 +185,11 @@ export default function Companion3D() {
         });
         element.dataset.modelMorphTargets = [...exportedMorphTargets].sort().join(",");
         element.dataset.modelSkinnedMeshes = String(skinnedMeshCount);
+        const gltfNodes = (gltf as any).parser?.json?.nodes || [];
+        element.dataset.modelSkinNodes = String(gltfNodes.filter((node: { skin?: number }) => Number.isInteger(node.skin)).length);
+        const objectTypes = new Set<string>();
+        loadedModel.traverse(object => objectTypes.add(object.type));
+        element.dataset.modelObjectTypes = [...objectTypes].sort().join(",");
         mixer = new THREE.AnimationMixer(loadedModel); animationClock.start();
         animationActions.clear();
         gltf.animations.forEach(clip => {
