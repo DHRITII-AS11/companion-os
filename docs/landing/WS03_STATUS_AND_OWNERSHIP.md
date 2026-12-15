@@ -28,26 +28,26 @@
 
 ## Latest Phase 1 implementation checkpoint
 
-- Latest implementation head: `6a1d906c807ec35f4eba104225c7c810f2de61b5`.
-- Added a purpose-bound adapter over the existing LLM client with strict synthesis schema checks, bounded JSON validation, correlation IDs and metadata-only telemetry. The existing shared LLM transport still has a fixed 45-second timeout; shorter per-purpose deadlines are validated but are not enforced by that transport.
-- Hardened actor-owned retrieval with bounded candidate count, bounded serialized context, safe page/score normalization, stable opaque UUIDv5 source references and owner checks before ranking.
-- Added adapter tests for purpose budgets, provider-not-configured behavior, invalid/oversized output, schema validation and telemetry redaction; added retrieval-boundary tests.
-- Added principal-row locking around idempotency lookup/admission for databases that support row-level locks, and replaced the bounded 1,000-task scan with a direct owner/key lookup. This still requires exact-head PostgreSQL concurrency tests; SQLite does not provide equivalent row-level `FOR UPDATE` semantics.
-- Conversation GET now projects stored assistant evidence into the frozen v1 message shape rather than exposing internal evidence/limitation/action fields.
-- Existing task snapshots/events remain persisted in owner-scoped Resource payloads. The in-process worker still has no crash recovery/durable queue.
-- Exact-head CI for `1bfddf588337183055ff70aec3c16a87f86ab0d5` is queued as run `49487598951`; no pass is claimed until completion.
-- PR #44 remains draft, open and unmerged. No change to `main`.
+- Latest code checkpoint before this status update: `28fe57e6b898a716b2f09a6eeb382df7de217fc5`.
+- P1.1 adapter foundation: typed adapter over the existing `app.llm.complete_json`; strict purpose-specific output schemas for synthesis, intent classification, plan proposals and capability argument drafts; bounded JSON, purpose budgets, correlation IDs and metadata-only telemetry. The shared LLM transport still has a fixed 45-second timeout, so shorter adapter deadlines are validated but not enforced at the HTTP transport.
+- P1.2 authorized retrieval: principal ownership is applied in SQL before document payloads are loaded/ranked; bounded candidate and serialized context sizes; safe page/score normalization; stable opaque source refs; citation allow-list; retrieved prompt-injection regression and cross-principal tests. Private Memory remains excluded.
+- P1.3 orchestration: principal-owned conversation/task snapshots and ordered persisted events on existing `Resource` rows; body-digest idempotency with principal row locking on databases supporting `FOR UPDATE`; conditional task transitions/cancellation; owner preauthorization before SSE; correct SSE frame delimiters; frozen v1 message projection and cursor pagination. Conversation finalization locks the conversation row only for the final write transaction.
+- P1.3 recovery: added `recover_pending_tasks(process_task=...)` to resume persisted accepted tasks and reclaim stale informational planning tasks with compare-and-swap and a persisted recovery event. Chat 00 must call this hook from application startup/lifespan; the workstream does not edit the composition root.
+- P1.4 policy/capability seam: added typed interfaces for canonical registry, deterministic actor policy, plan-bound one-time approval consumer and canonical executor. Added non-executable plan proposal validation against actor-visible registry descriptors; A2/A3 approval gating, A3 step-up gating and A4 denial. No second registry or executor is created. The service remains unconfigured until the canonical runtime owner injects the approved implementations.
+- P1.5 evidence: tests cover adapter budgets/schema/failures/telemetry redaction, retrieval ownership/bounds, prompt injection, task lifecycle/idempotency/cancellation, SSE framing and ownership, conversation pagination, plan proposal allow-listing, approval/risk gating and stale task recovery.
+- Current exact-head CI for the latest code checkpoint is pending; no pass is claimed until push and PR workflows complete on the final documentation head.
+- PR #44 remains draft, open and unmerged. No change to `main`, no deployment claim.
 
-### Outstanding Phase 1 blockers
+### Remaining integration and acceptance gates
 
-- Chat 00 has not yet replied to coordination request #41 comment `7725053566`; central router registration, migration seam and capability-runtime service seam remain unapproved.
-- Chat 06 actor resolver/guest-session contract is not yet integrated.
-- Landing router is not registered in `backend/app/main.py`; routes are not reachable from the application.
-- Principal-row locking plus owner/key lookup now serializes task idempotency admission on databases with row-level `FOR UPDATE`; exact-head PostgreSQL concurrent-request tests are still required, and SQLite does not provide equivalent row-level locking.
-- In-process background task execution is not a durable queue and has no crash recovery; worker-interruption and uncertain-side-effect recovery tests remain outstanding.
-- Plan/step generation and registered capability execution are not implemented because the canonical `agent_runtime.py` service seam/global policy owner has not supplied the approved callable seam; the approval endpoint deliberately rejects requests.
-- Conversation message pagination is implemented over the retained history, but the payload still caps stored history at 200 messages; durable audit projection, complete contract conformance, worker/cancellation race tests and adversarial prompt-injection coverage remain incomplete.
-- Cloudflare preview for the earlier head `8795f22` failed and was not deployed; deployment for the latest head is unverified.
+- Chat 00 owns central router registration in `backend/app/main.py`; this workstream deliberately does not register its own router.
+- Chat 06 owns the guest actor/session resolver; unsupported guest sessions continue to fail closed.
+- The typed capability seam is implemented, but canonical registry/policy/approval/runtime bindings have not been supplied. Capability execution remains disabled and the approval endpoint continues to reject requests until those bindings are integrated and tested.
+- Chat 00 must invoke the persisted-task recovery hook during application startup. Until then, recovery is implemented as a callable service, not an automatically scheduled worker.
+- PostgreSQL-specific concurrent idempotency and worker-race tests remain outstanding; SQLite does not provide equivalent row-level `FOR UPDATE` behavior.
+- Conversation history currently retains the latest 200 messages; full long-term retention/audit projection is not implemented. Per-task events are bounded to 500.
+- Shared LLM transport deadline remains fixed at 45 seconds pending a coordinated change to the shared LLM client.
+- Chat 07 independent contract/integration validation and Chat 00 explicit Phase 1 acceptance remain outstanding. These are final review gates, not permission to duplicate other workstreams' ownership.
 
 ## Chat 03 ownership
 
