@@ -1,6 +1,6 @@
 # Chat 06 — Phase 6 Cross-Workstream Integration and Security Verification
 
-**Status:** Implementation and regression coverage committed; exact-head CI verification pending. Final approval and external penetration testing remain deferred.
+**Status:** Implementation, regression coverage and exact-head CI verified. Final approval and external penetration testing remain deferred.
 **Branch:** `feat/chat06-phase6-security-integration`
 **Base:** Chat 06 Phase 5 guest conversion, including the PostgreSQL migration-order fix.
 
@@ -78,7 +78,10 @@ Phase 6 does not claim those other workstreams' code has been merged or that a c
 - [x] API route-boundary test recognizes public, guest-only, dual-auth conversion, principal, admin and provider-callback classes.
 - [x] Existing principal/guest ownership regression suites retained.
 - [x] New Core bulk update/delete tenant-isolation regression added.
-- [ ] Exact-head Phase 6 backend, SQLite migration, PostgreSQL migration and frontend CI.
+- [x] Exact-head backend suite — 351 passed, 4 skipped, 1 warning.
+- [x] SQLite migration suite passed; PostgreSQL migration integration — 5 passed.
+- [x] Frontend UX contract checks, browser acceptance/accessibility and production build passed.
+- [x] Exact-head push run `49568314388` and pull-request run `49568364311` passed on `57b6bf91cab96bff026b7a59ef4f21794106fdbf`.
 - [ ] Combined Chat 02 onboarding + Chat 03 intelligence + Chat 04 voice + Chat 05 capability browser E2E on one integrated candidate.
 - [ ] Production reverse-proxy trusted-client configuration and end-to-end rate-limit validation.
 - [ ] Independent penetration test and final Chat 00/workstream approvals — intentionally deferred until implementation is complete.
