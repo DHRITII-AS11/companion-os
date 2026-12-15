@@ -14,7 +14,7 @@
 | SEC-FIND-007 | High | Prompt-injection and retrieval authorization-before-context evidence is incomplete on current WS-03 head. | WS-03 | Add poisoned-document, malicious transcript and model-proposed capability denial tests. | OPEN |
 | SEC-FIND-008 | Medium | Voice transcript confirmation and untrusted provenance handling require current producer/device evidence. | WS-01 + WS-04 | Preserve provenance downgrade; verify transcript confirmation and device interruption tests. | OPEN |
 | SEC-FIND-009 | Medium | Capability-card projection must remain metadata-only and policy-derived; executor stays disabled. | WS-05 + Chat 00 | Verify no card/model payload can invoke or grant capability; test deny-by-default. | IN PROGRESS |
-| SEC-FIND-010 | Medium | Secret-canary scan across runtime logs, traces, frontend bundles and CI artifacts has not been executed. | Chat 00 + platform | Run scanner against generated artifacts and configured synthetic canaries in controlled CI. | IN PROGRESS |
+| SEC-FIND-010 | Medium | Frontend source and generated bundle scanning is implemented and passed in governance CI; runtime logs, traces and CI artifacts remain unscanned. | Chat 00 + platform | Run scanner against generated artifacts and configured synthetic canaries in controlled CI. | IN PROGRESS |
 
 ## Handling rules
 - Findings are not closed by documentation updates, isolated producer CI, or a green run on a stale SHA.
