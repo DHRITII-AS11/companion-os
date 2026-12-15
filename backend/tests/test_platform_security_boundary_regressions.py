@@ -57,15 +57,15 @@ def test_resource_reads_and_bulk_updates_are_scoped_to_active_principal():
         unknown_shared = Resource(owner_id=None, resource_type="unclassified", title="unclassified", payload={})
         db.add_all([own, foreign, shared, unknown_shared])
         db.commit()
-        own_id, foreign_id = own.id, foreign.id
+        own_id, foreign_id, shared_id, unknown_shared_id = own.id, foreign.id, shared.id, unknown_shared.id
 
     with SessionLocal() as db:
         db.info["principal_id"] = "alpha"
         visible = set(db.scalars(select(Resource.id)).all())
         assert own_id in visible
         assert foreign_id not in visible
-        assert shared.id in visible
-        assert unknown_shared.id not in visible
+        assert shared_id in visible
+        assert unknown_shared_id not in visible
 
         db.execute(
             update(Resource)
