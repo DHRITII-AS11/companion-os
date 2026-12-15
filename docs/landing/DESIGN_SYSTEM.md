@@ -139,10 +139,14 @@ Implemented:
 - Reduced-motion handling scoped to opt-in motion elements.
 - Design-system documentation and explicit reuse boundaries.
 
-Validation still required on the implementation branch:
-- Exact-head GitHub Actions frontend build and browser/accessibility checks.
-- Visual review in both themes and at mobile/tablet/desktop widths.
-- Contrast audit of actual landing component combinations when those components exist.
-- Independent design-system review.
+Validation evidence:
+- GitHub Actions run 49464222433 completed successfully on implementation commit 7267ed77050ec033cb3b86d7974918aa48a30b17.
+- The exact-head frontend job passed the user-experience contract checks, Playwright browser acceptance/accessibility checks, and production frontend build.
+- The exact-head backend job passed backend tests, SQLite migrations, PostgreSQL migration integration, Docker sandbox isolation and scanned-PDF OCR checks. These are repository-wide CI gates, not visual design certification.
 
-**Phase 1 acceptance is not claimed until exact-head CI and review evidence are available.**
+Remaining acceptance:
+- Cloudflare preview build for this commit failed and no preview URL was produced; therefore a rendered visual review in Sakura Night/Day and mobile/tablet/desktop cannot be truthfully recorded.
+- Contrast must be measured against actual landing component compositions when those components are implemented in later phases.
+- Independent design-system review has not yet been submitted or recorded.
+
+**Phase 1 implementation is complete. Phase acceptance remains pending preview/visual evidence and an independent design review.**
