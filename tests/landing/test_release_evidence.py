@@ -73,3 +73,22 @@ def test_ready_requires_successful_workflow_on_exact_candidate_sha():
     data["workflow_runs"][0]["head_sha"] = "b" * 40
     with pytest.raises(release_evidence.EvidenceError, match="no successful GitHub Actions run"):
         release_evidence.validate_manifest(data, require_ready=True)
+
+
+def test_non_string_enum_values_fail_with_validation_error_not_runtime_type_error():
+    data = _ready_manifest()
+    data["gates"][0]["status"] = []
+    with pytest.raises(release_evidence.EvidenceError, match="status is invalid"):
+        release_evidence.validate_manifest(data)
+
+    data = _ready_manifest()
+    data["workflow_runs"][0]["conclusion"] = {}
+    with pytest.raises(release_evidence.EvidenceError, match="conclusion is invalid"):
+        release_evidence.validate_manifest(data)
+
+
+def test_generated_at_requires_timezone():
+    data = _ready_manifest()
+    data["generated_at"] = "2026-12-15T12:00:00"
+    with pytest.raises(release_evidence.EvidenceError, match="timezone"):
+        release_evidence.validate_manifest(data)
