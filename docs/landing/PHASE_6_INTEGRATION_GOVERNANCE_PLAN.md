@@ -345,3 +345,15 @@ This refresh supersedes earlier head/status snapshots above where the same PR is
 - [ ] Build the candidate manifest and run integrated backend/frontend, contract, security and E2E suites against the exact candidate SHA.
 
 **Disposition: BLOCKED.** The Chat 00 composition slice is implemented, but the complete integration candidate cannot safely be assembled or accepted while producer heads are failing/pending/unverified and no exact-SHA independent integrated conformance/E2E result exists. No PR was merged, rebased or retargeted, and no owner approval was requested.
+
+
+## 16. Composition candidate v3 — 2026-12-15
+
+- Compared WS-03 base `40f3d75168b138ea20020382e552c5000d2bbf27` with its current producer head `50ab4d969f1a87be3a923c4117a6a2592fb57ce9`: producer is six commits ahead, zero behind. The six-commit file set does not include `backend/app/main.py`.
+- Created Chat 00 branch `feat/chat00-phase6-ws03-composition-integration-v3` directly from exact WS-03 head `50ab4d969f1a87be3a923c4117a6a2592fb57ce9`, then applied only the Chat 00-owned `backend/app/main.py` router-registration and informational-task-recovery change.
+- New draft PR #69: `c61e87b832c79e5fd54131fb871b58bba4a3557e` → `feat/landing-ws03-intelligence-gateway`. Compare confirms exactly one commit ahead and exactly one changed file: `backend/app/main.py` (16 additions, zero deletions).
+- Superseded draft PR #61 was closed unmerged after the v3 candidate was created. No merge to main occurred.
+- No `pull_request` workflow run was returned for #69's exact head at the time of this check. #44 exact-head CI was still pending at run 49493180109. The known WS-03 pre-composition 404 assertion is still present in the fetched producer test file and remains an explicit expected integration failure until WS-03 updates its owned test.
+- Guest access remains fail-closed; capability execution remains disabled. The v3 branch improves ancestry hygiene but does not complete runtime integration or Phase 6 acceptance.
+
+**Phase 6 remains BLOCKED.** The composition change is now based directly on the current WS-03 producer head, but exact-head CI, producer fixes, WS-06 trusted actor/quota integration, WS-07 integrated conformance and the complete candidate manifest remain outstanding.
