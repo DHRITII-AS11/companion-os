@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     trusted_hosts: str = "localhost,127.0.0.1"
     scheduler_enabled: bool = True
     scheduler_interval_seconds: int = 60
+    backup_max_age_seconds: int = 172800
     max_request_bytes: int = 1048576
     max_upload_bytes: int = 12582912
     max_media_upload_bytes: int = 268435456
