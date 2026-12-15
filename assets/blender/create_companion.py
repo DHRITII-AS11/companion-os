@@ -128,6 +128,9 @@ def build_rig():
 
 
 def nearest_segment_weights(mesh_obj, rig, bone_segments):
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
     from rigging_weights import smooth_segment_weights
 
     # Only deform bones participate; animator controls remain weight-free.
