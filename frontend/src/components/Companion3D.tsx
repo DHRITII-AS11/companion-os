@@ -1,4 +1,5 @@
 import { normalizeVisemeCues, visemeAtTime } from "./visemeTimeline.mjs";
+import { createCompanionStateProjector } from "./stateProjection.mjs";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -13,12 +14,10 @@ type CompanionGestureV1 = "idle" | "wave" | "listen" | "think" | "explain" | "pr
 type CueSourceV1 = "forced_alignment" | "estimated_phoneme" | "estimated_grapheme" | "browser_boundary";
 type V1Envelope = { version: 1; event_id: string; occurred_at: string; correlation_id?: string; task_id?: string; sequence?: number };
 type CompanionStateEventV1 = V1Envelope & { source: "intelligence" | "voice" | "ui" | "system"; state: CompanionStateV1; emotion?: string; gesture?: CompanionGestureV1; status_version?: number };
+type CompanionStateSnapshotV1 = CompanionStateEventV1 & { task_id: string; sequence: number; status_version: number; request_id: string };
 type CompanionSpeechEventV1 = V1Envelope & { text?: string; language?: string; audio_url?: string; cue_source: CueSourceV1; visemes: Array<{ at_ms: number; duration_ms: number; viseme: VisemeName }> };
 type CompanionInterruptEventV1 = V1Envelope & { reason?: string };
-const V1_STATES = new Set<CompanionStateV1>(["idle", "listening", "planning", "working", "awaiting_approval", "speaking", "degraded", "error"]);
-const V1_SOURCES = new Set(["intelligence", "voice", "ui", "system"]);
 const V1_CUE_SOURCES = new Set<CueSourceV1>(["forced_alignment", "estimated_phoneme", "estimated_grapheme", "browser_boundary"]);
-const V1_GESTURES = new Set<CompanionGestureV1>(["idle", "wave", "listen", "think", "explain", "present", "point", "acknowledge", "success"]);
 const V1_VISEMES = new Set<VisemeName>(["aa", "ee", "oh", "fv", "mbp", "rest"]);
 const RFC3339_UTC = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{3}))?Z$/;
 function isRfc3339Utc(value: string): boolean {
@@ -270,8 +269,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       idle: .18, listening: .52, planning: .68, working: .82,
       awaiting_approval: .42, speaking: .64, degraded: .16, error: .12
     };
-    const taskStateCursors = new Map<string, { sequence: number; statusVersion: number }>();
-    const seenStateEventIds = new Set<string>();
+    const stateProjector = createCompanionStateProjector();
     const seenOtherEventIds = new Set<string>();
     const dispatchSpeechCue = (cue: SpeechCue) => window.dispatchEvent(new CustomEvent("companion-speech-cue", {
       detail: { ...cue, cue_source: activeCueSource, correlation_id: activeSpeechCorrelationId }
@@ -501,36 +499,19 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       return true;
     };
 
-    const onStateV1 = (event: Event) => {
-      const detail = (event as CustomEvent<CompanionStateEventV1>).detail;
-      if (!isV1Envelope(detail) || !V1_SOURCES.has(detail.source) || !V1_STATES.has(detail.state) ||
-        (detail.emotion !== undefined && !["neutral", "friendly", "happy", "sad", "angry", "curious", "confident", "concerned", "surprised", "thinking"].includes(detail.emotion)) ||
-        (detail.gesture !== undefined && !V1_GESTURES.has(detail.gesture)) || seenStateEventIds.has(detail.event_id)) return;
-      if (detail.source === "intelligence" && !detail.task_id) return;
-      if (!detail.task_id && ["planning", "working", "awaiting_approval", "degraded", "error"].includes(detail.state)) return;
-      if (detail.task_id) {
-        if (!Number.isSafeInteger(detail.sequence) || !Number.isSafeInteger(detail.status_version)) return;
-        const cursor = taskStateCursors.get(detail.task_id) ?? { sequence: 0, statusVersion: 0 };
-        if (Number(detail.sequence) <= cursor.sequence || Number(detail.status_version) < cursor.statusVersion) return;
-        if (cursor.sequence !== 0 && Number(detail.sequence) !== cursor.sequence + 1) {
-          element.dataset.stateProjection = "stale-gap";
-          window.dispatchEvent(new CustomEvent("companion:state.reconcile.v1", {
-            detail: { task_id: detail.task_id, after_sequence: cursor.sequence }
-          }));
-          return;
-        }
-        taskStateCursors.set(detail.task_id, { sequence: Number(detail.sequence), statusVersion: Number(detail.status_version) });
-        if (taskStateCursors.size > 256) taskStateCursors.delete(taskStateCursors.keys().next().value as string);
-      } else if (detail.sequence !== undefined || detail.status_version !== undefined) return;
-      seenStateEventIds.add(detail.event_id);
-      if (seenStateEventIds.size > 512) seenStateEventIds.delete(seenStateEventIds.values().next().value as string);
+    const applyStateProjection = (detail: CompanionStateEventV1, projection: "authoritative" | "reconciled" | "stale-gap") => {
       element.dataset.lastV1EventId = detail.event_id;
-      element.dataset.stateProjection = "authoritative";
+      element.dataset.stateProjection = projection;
       element.dataset.companionStateSource = detail.source;
+      if (detail.correlation_id) element.dataset.companionCorrelationId = detail.correlation_id;
       if (detail.task_id) {
         element.dataset.companionTaskId = detail.task_id;
         element.dataset.companionTaskSequence = String(detail.sequence);
         element.dataset.companionTaskStatusVersion = String(detail.status_version);
+      } else {
+        delete element.dataset.companionTaskId;
+        delete element.dataset.companionTaskSequence;
+        delete element.dataset.companionTaskStatusVersion;
       }
       element.dataset.companionState = detail.state;
       setHolographicIntensity(holographicStateIntensity[detail.state]);
@@ -540,6 +521,34 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         awaiting_approval: "idle", speaking: "talk", degraded: "idle", error: "idle"
       };
       applyGesture(detail.gesture || gestures[detail.state]);
+    };
+
+    const onStateV1 = (event: Event) => {
+      const detail = (event as CustomEvent<CompanionStateEventV1>).detail;
+      const result = stateProjector.acceptDelta(detail);
+      if (result.status === "gap") {
+        element.dataset.stateProjection = "stale-gap";
+        window.dispatchEvent(new CustomEvent("companion:state.reconcile.v1", {
+          detail: {
+            version: 1,
+            request_id: result.requestId,
+            task_id: result.taskId,
+            after_sequence: result.afterSequence,
+            requested_sequence: result.requestedSequence,
+            occurred_at: new Date().toISOString()
+          }
+        }));
+        return;
+      }
+      if (result.status !== "accepted") return;
+      applyStateProjection(detail, result.reconciling ? "stale-gap" : "authoritative");
+    };
+
+    const onStateSnapshotV1 = (event: Event) => {
+      const detail = (event as CustomEvent<CompanionStateSnapshotV1>).detail;
+      const result = stateProjector.acceptSnapshot(detail);
+      if (result.status !== "accepted") return;
+      applyStateProjection(detail, "reconciled");
     };
 
     const onSpeechV1 = (event: Event) => {
@@ -700,6 +709,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
     window.addEventListener("companion-interrupt", interruptSpeech);
     window.addEventListener("companion-voice-activity", voiceActivity);
     window.addEventListener("companion:state.v1", onStateV1);
+    window.addEventListener("companion:state.snapshot.v1", onStateSnapshotV1);
     window.addEventListener("companion:speech.v1", onSpeechV1);
     window.addEventListener("companion:interrupt.v1", onInterruptV1);
 
@@ -727,6 +737,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       window.removeEventListener("companion-interrupt", interruptSpeech);
       window.removeEventListener("companion-voice-activity", voiceActivity);
       window.removeEventListener("companion:state.v1", onStateV1);
+      window.removeEventListener("companion:state.snapshot.v1", onStateSnapshotV1);
       window.removeEventListener("companion:speech.v1", onSpeechV1);
       window.removeEventListener("companion:interrupt.v1", onInterruptV1);
       motionPreference.removeEventListener("change", onMotionPreferenceChange);
