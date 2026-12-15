@@ -137,7 +137,15 @@ def test_application_sql_escape_hatches_are_explicit_and_allowlisted():
                     if relative != "security_ops.py" or self.function != "readiness_status":
                         violations.append(f"{relative}:{node.lineno}: unapproved engine.connect()")
             if isinstance(func, ast.Attribute) and func.attr in {"connection", "get_bind", "raw_connection"}:
-                violations.append(f"{relative}:{node.lineno}: direct connection escape hatch ({func.attr})")
+                # This one call delegates to SQLAlchemy only after the tenant guard
+                # above has rejected principal-scoped public connection access.
+                guarded_session_delegate = (
+                    relative == "db.py" and self.function == "connection"
+                    and func.attr == "connection" and isinstance(func.value, ast.Call)
+                    and isinstance(func.value.func, ast.Name) and func.value.func.id == "super"
+                )
+                if not guarded_session_delegate:
+                    violations.append(f"{relative}:{node.lineno}: direct connection escape hatch ({func.attr})")
             self.generic_visit(node)
 
     for path in APP_ROOT.rglob("*.py"):
