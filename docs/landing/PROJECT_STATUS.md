@@ -213,3 +213,26 @@ Owner coordination comments were posted to #37, #44 and #57 (IDs `7728402607`, `
 - Phase 7 PR #71 current head `b4a23893b27dd6a56539455608729a989c52b126`, run `49503077516`: in progress after latest audit updates.
 - WS-07 PR #78 Wave A still has no exact-head run; it must synchronize to workflow-enabled Chat 00 PR #75 base.
 - Phase 7 remains IN PROGRESS / NOT ACCEPTED. Phase 6 remains BLOCKED.
+
+
+## Chat 00 implementation checkpoint — Phases 7–10
+
+**Implementation branch:** `feat/chat00-phases7-10-implementation`  
+**Approval policy:** All owner approvals, independent sign-offs and merges remain deferred to the collective final pass.
+
+| Phase | Implementation status | Delivered in this branch | Still outstanding |
+|---|---|---|---|
+| 7 — Security and AI governance | IN PROGRESS | Secret scanning utility, regression tests, security findings register and governance CI gate. | Full route authorization and raw SQL/Core inventory; guest A0 and WS-03 prompt/retrieval controls; PostgreSQL concurrency evidence; producer-owned voice/capability safeguards; integrated WS-07 security run. |
+| 8 — QA and acceptance | IN PROGRESS | QA strategy, 12 acceptance journeys, exact-SHA evidence rules, test tooling and dedicated CI gate. | Producer suites and exact-head integrated browser/security/E2E evidence; device/accessibility/performance evidence. |
+| 9 — Release and deployment | IN PROGRESS | Exact-SHA release preflight, production configuration validator and regression tests; deployment secrets excluded from PR CI. | Protected deployment environment, real provider configuration, artifact digest, backup/restore, rollback and production smoke evidence. |
+| 10 — Documentation and project memory | IN PROGRESS | Documentation source-of-truth policy, workstream record schema, documentation integrity gate, release evidence template and security register. | Backfill current WS-01–WS-07 exact heads; ADR linking and final historical reconciliation. |
+
+### New automated controls
+
+- `scripts/landing_secret_scan.py`
+- `scripts/landing_release_gate.py`
+- `scripts/landing_docs_gate.py`
+- `backend/tests/test_landing_governance_tooling.py`
+- `.github/workflows/landing-governance-gates.yml`
+
+These additions are implementation deliverables, not proof that producer security requirements, integrated acceptance or production readiness are complete. No deployment or merge was performed.
