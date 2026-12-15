@@ -83,11 +83,25 @@ test("generated Blender GLB loads in the existing Three.js Character Studio view
     version: 2, event_id: "ws01-invalid-version", occurred_at: new Date().toISOString(),
     source: "intelligence", state: "error"
   } })));
-  await expect(viewer).toHaveAttribute("data-companion-state", "idle");
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
     version: 1, event_id: "ws01-state-stale-acceptance", occurred_at: new Date().toISOString(),
     source: "intelligence", task_id: "task-ws01-acceptance", sequence: 1, status_version: 1, state: "error"
   } })));
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:state.v1", { detail: {
+    version: 1, event_id: "ws01-state-gap-acceptance", occurred_at: new Date().toISOString(),
+    source: "intelligence", task_id: "task-ws01-acceptance", sequence: 3, status_version: 2, state: "working"
+  } })));
+  await expect(viewer).toHaveAttribute("data-state-projection", "stale-gap");
+  await expect(viewer).toHaveAttribute("data-companion-state", "planning");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("companion:speech.v1", { detail: {
+    version: 1, event_id: "ws01-speech-untrusted-url", occurred_at: new Date().toISOString(),
+    correlation_id: "ws01-untrusted-correlation", text: "Fallback text", language: "en-IN",
+    cue_source: "estimated_grapheme", audio_url: "https://untrusted.example/audio.mp3",
+    visemes: [{ at_ms: 0, duration_ms: 120, viseme: "aa" }]
+  } })));
+  await expect(viewer).toHaveAttribute("data-audio-playback", "degraded");
   await expect(viewer).toHaveAttribute("data-companion-state", "planning");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(viewer).toHaveAttribute("data-reduced-motion", "true");
