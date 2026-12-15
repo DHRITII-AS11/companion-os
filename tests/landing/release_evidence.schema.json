@@ -161,7 +161,39 @@
           "notes": {
             "type": "string"
           }
-        }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "enum": [
+                    "integrated_backend_frontend_e2e",
+                    "guest_actor_boundary",
+                    "trusted_capability_policy",
+                    "task_stream_reconnect",
+                    "companion_voice_lifecycle",
+                    "security_negative_matrix",
+                    "privacy_and_retention",
+                    "accessibility_and_resilience",
+                    "durability_and_concurrency",
+                    "supported_device_matrix"
+                  ]
+                }
+              },
+              "required": [
+                "id"
+              ]
+            },
+            "then": {
+              "properties": {
+                "required": {
+                  "const": true
+                }
+              }
+            }
+          }
+        ]
       }
     }
   }
