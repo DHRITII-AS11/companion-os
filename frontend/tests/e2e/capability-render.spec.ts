@@ -19,7 +19,7 @@ test("capability card renders semantic metadata and only supplied actions", asyn
     module.mountCapabilityCard("capability-test-mount", "available", true);
   });
 
-  await expect(page.getByRole("article")).toBeVisible();
+  await expect(page.locator("#capability-test-mount").getByRole("article")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Research Assistant" })).toBeVisible();
   await expect(page.getByText("Guest access")).toBeVisible();
   await expect(page.getByText("No", { exact: true })).toHaveCount(0);
