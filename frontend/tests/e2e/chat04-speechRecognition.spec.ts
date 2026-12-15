@@ -41,4 +41,8 @@ test.describe("Chat 04 speech recognition adapter",()=>{
  test("fails closed when recognition is unavailable",()=>{let received: string | undefined; const onError=(value: string)=>{received=value;}; expect(startSpeechRecognition("hi-IN",{onError},targetWith())).toBeNull(); expect(received).toBe("unsupported");});
  test("uses explicit user locale before character default",()=>{expect(resolveSpeechLocale("hi-IN","en-IN")).toBe("hi-IN");expect(resolveSpeechLocale(undefined,"hi-IN")).toBe("hi-IN");expect(resolveSpeechLocale()).toBe("en-IN");});
  test("does not silently relabel an unsupported explicit locale",()=>{expect(resolveSpeechLocale("fr-FR","en-IN")).toBeNull();});
+ test("canonicalizes supported locale casing and separators",()=>{expect(resolveSpeechLocale("HI_in","en-IN")).toBe("hi-IN");expect(resolveSpeechLocale(undefined,"en_us")).toBe("en-US");});
+ test("classifies Hindi, Latin and Hinglish scripts without changing locale",()=>{expect(classifySpeechText("नमस्ते")).toBe("hindi");expect(classifySpeechText("Hello there")).toBe("latin");expect(classifySpeechText("Hello दोस्त")).toBe("mixed");expect(classifySpeechText("123 !?")).toBe("other");});
+ test("preserves code-switched transcript content without transliteration",()=>{const original="  Hello दोस्त, कैसे हो?  ";expect(preserveSpeechTranscript(original)).toBe("Hello दोस्त, कैसे हो?");});
+
 });
