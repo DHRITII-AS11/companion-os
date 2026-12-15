@@ -200,12 +200,21 @@ def _process_task(actor_id: str, task_id: str) -> None:
             if failed.status in {"completed", "partially_completed", "cancelled"}:
                 return
             failed_payload = dict(failed.payload)
+            expected_updated_at = failed.updated_at
             failed_payload["status_version"] = int(failed_payload.get("status_version", 1)) + 1
             failed_payload["updated_at"] = now()
             failed_payload["completed_at"] = failed_payload["updated_at"]
             append_event(failed_payload, "task.failed", {"code": "PROCESSING_FAILED"})
-            failed.status = "failed"
-            failed.payload = failed_payload
+            failed_update = db.execute(update(Resource).where(
+                Resource.id == failed.id,
+                Resource.resource_type == TASK_TYPE,
+                Resource.owner_id == actor_id,
+                Resource.status == failed.status,
+                Resource.updated_at == expected_updated_at,
+            ).values(status="failed", payload=failed_payload).execution_options(synchronize_session=False))
+            if failed_update.rowcount != 1:
+                db.rollback()
+                return
             db.commit()
 
 
