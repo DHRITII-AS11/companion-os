@@ -16,7 +16,7 @@ def test_recovery_reclaims_only_stale_planning_tasks(monkeypatch):
     fresh_task_id = str(uuid.uuid4())
     conversation_id = str(uuid.uuid4())
     calls = []
-    monkeypatch.setattr(worker, "_process_task", lambda actor_id, task_id: calls.append((actor_id, task_id)))
+    process_task = lambda actor_id, task_id: calls.append((actor_id, task_id))
 
     with SessionLocal() as db:
         if db.get(UserIdentity, owner) is None:
@@ -44,7 +44,7 @@ def test_recovery_reclaims_only_stale_planning_tasks(monkeypatch):
         db.commit()
 
     try:
-        result = worker.recover_pending_tasks(stale_after_seconds=120, limit=100)
+        result = worker.recover_pending_tasks(process_task=process_task, stale_after_seconds=120, limit=100)
         assert result["reclaimed"] == 1
         assert result["resumed"] == 1
         assert (owner, stale_task_id) in calls
