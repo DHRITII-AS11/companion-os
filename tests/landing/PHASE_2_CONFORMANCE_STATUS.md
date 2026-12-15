@@ -1,6 +1,7 @@
 # WS-07 Phase 2 — Contract Conformance Status
 
-**Status:** IN PROGRESS — test suite implemented; source-contract defects and CI activation gap recorded.  
+**Status:** IN PROGRESS — 47 parametrized/standalone cases implemented; source-contract defects and CI activation gap recorded.
+**Current WS-07 head:** `3646dfa33dcc2ba9561cde43e60071f01f2df0a7` (verify from GitHub before relying on this line).  
 **Contract baseline:** Landing v1.0.0, PR #39 head `3632a55ceac6a88bedc436af09754bc01b23c719`.  
 **Implementation branch:** `feat/chat07-phase2-contract-conformance`.  
 **Scope:** WS-07-owned `tests/landing/**` only.
@@ -46,6 +47,7 @@ Therefore this WS-07-only branch/PR does not automatically run the new suite in 
 - A static scan confirmed the schema files use only the assertion keywords supported by this focused test harness.
 - The over-escaped semver pattern was independently checked against `1.0.0` and did not match.
 - The Python test suite has **not yet been executed** in a repository checkout; no pass count or green CI claim is made.
+- PR #53 currently has no GitHub Actions workflow run for its exact head. Its Cloudflare preview is failed/not deployed; that is not a test result and is not a production deployment.
 - The Phase 2 runner and test file are committed on the WS-07 branch. The CI activation gap is explicit.
 
 ## Phase 2 exit criteria
@@ -56,6 +58,7 @@ Therefore this WS-07-only branch/PR does not automatically run the new suite in 
 - [x] Reuse the canonical repository contract validator.
 - [x] Record source-contract defect with exact owner and regression coverage.
 - [ ] Chat 00 corrects semver regex in the canonical contract source and updated schema SHAs are pinned.
+- [ ] Reconcile branch ancestry so the test PR contains the canonical schema/docs/validator baseline without bypassing the Phase 1 / Chat 00 integration sequence.
 - [ ] Execute the suite in a real repository checkout and resolve all failures.
 - [ ] Wire `tests/landing/**` into CI through the approved integration change.
 - [ ] Record exact-head CI evidence and final Phase 2 acceptance.
