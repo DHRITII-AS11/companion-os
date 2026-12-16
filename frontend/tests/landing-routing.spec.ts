@@ -100,3 +100,12 @@ test("landing palette offers four accessible modes and persists the selected mod
   await page.reload();
   await expect(page.locator(".cos-landing")).toHaveAttribute("data-palette", "glacier");
 });
+
+test("landing companion presents its introduction and keeps conversation behind principal sign-in", async ({ page }) => {
+  await page.goto("/");
+  const assistant = page.getByRole("region", { name: "Talk with your Companion" });
+  await expect(assistant.getByText(/Hello, and welcome to Companion OS/i)).toBeVisible();
+  await expect(assistant.getByRole("button", { name: /Hear the introduction/i })).toBeVisible();
+  await expect(assistant.getByRole("link", { name: /Sign in to chat/i })).toHaveAttribute("href", "/app#/overview");
+  await expect(assistant.getByRole("textbox", { name: /Ask Companion OS a question/i })).toHaveCount(0);
+});
