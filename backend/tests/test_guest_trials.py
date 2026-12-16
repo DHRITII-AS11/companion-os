@@ -257,3 +257,31 @@ def test_guest_quota_rolls_back_with_rejected_work():
         with SessionLocal() as db:
             quota = db.get(GuestQuota, payload["guest_id"])
             assert quota.interactions_used == 0
+
+
+def test_landing_guest_session_is_composed_with_real_resolver_and_revocation():
+    """Exercise Chat 06 auth -> Chat 03 actor adapter through the real app root."""
+    with TestClient(app) as client:
+        payload, guest_headers = _create_guest(client)
+        response = client.get("/api/v1/landing/guest/session", headers=guest_headers)
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data["actor"] == {
+            "kind": "guest_trial_user",
+            "guest_id": payload["guest_id"],
+            "guest_session_id": data["actor"]["guest_session_id"],
+            "principal_id": None,
+        }
+        assert data["actor"]["guest_session_id"]
+        assert data["landing_access"] == "identity_only"
+        assert data["policy"]["model_access"] is False
+        assert data["policy"]["requests_per_session"] == 0
+        assert data["policy"]["tools"] is False
+        assert data["policy"]["agents"] is False
+        assert data["policy"]["file_uploads"] is False
+        assert data["policy"]["external_integrations"] is False
+
+        revoked = client.delete("/api/v1/guest-trials/me", headers=guest_headers)
+        assert revoked.status_code == 200, revoked.text
+        denied = client.get("/api/v1/landing/guest/session", headers=guest_headers)
+        assert denied.status_code == 401
