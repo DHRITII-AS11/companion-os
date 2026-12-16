@@ -184,11 +184,11 @@ def validate_production_settings(settings) -> None:
     upload_bytes = getattr(settings, "max_upload_bytes", 0)
     if not (16384 <= upload_bytes <= 52_428_800):
         raise RuntimeError("Production MAX_UPLOAD_BYTES must be between 16 KB and 50 MB.")
-    guest_ttl = getattr(settings, "guest_trial_ttl_seconds", 7200)
-    guest_retention = getattr(settings, "guest_trial_retention_days", 7)
-    guest_interactions = getattr(settings, "guest_trial_interaction_limit", 20)
-    guest_start_limit = getattr(settings, "guest_trial_start_limit", 5)
-    guest_start_window = getattr(settings, "guest_trial_start_window_seconds", 3600)
+    guest_ttl = getattr(settings, "guest_trial_ttl_seconds", 0)
+    guest_retention = getattr(settings, "guest_trial_retention_days", 0)
+    guest_interactions = getattr(settings, "guest_trial_interaction_limit", 0)
+    guest_start_limit = getattr(settings, "guest_trial_start_limit", 0)
+    guest_start_window = getattr(settings, "guest_trial_start_window_seconds", 0)
     if not (300 <= guest_ttl <= 86400):
         raise RuntimeError("Production GUEST_TRIAL_TTL_SECONDS must be between 5 minutes and 24 hours.")
     if not (1 <= guest_retention <= 30):
