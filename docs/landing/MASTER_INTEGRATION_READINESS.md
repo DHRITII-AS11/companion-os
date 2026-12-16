@@ -92,3 +92,30 @@ This register coordinates WS-00 through WS-07. A workstream's implementation com
 ## Current decision
 
 **Master integration is NOT ACCEPTED and is NOT RELEASE-READY.** The coordination register is complete enough to drive execution, but the blockers above remain. This report does not authorize approval, merge, deployment, production enablement, or release.
+
+
+## 2026-12-16 follow-up audit — synchronization feasibility
+
+A fresh GitHub comment audit of PRs #42, #44, #54, #75, #87, #92 and #95 found **no producer-owner replies** to the outstanding contract requests. Comments from the coordination account and Cloudflare automation are not owner confirmations.
+
+### Public Landing shell lineage
+
+GitHub compare for Chat 00 composition head `71ffe21b584a4f50512a268fbab5312e2a442dd3` against Chat 02 public-shell head `93134a01555e946bfc4452f6fb58b264eb573670` reports:
+- `diverged`, common merge base `7a8388c55b1aca9ac8fe0d148b51cdcb15812ab5`;
+- public-shell head is 30 commits ahead and 203 commits behind the composition head;
+- 12 changed paths in the public-shell side of the comparison, including `frontend/src/AppRouter.tsx`, `frontend/src/landing/LandingExperience.tsx`, `frontend/src/landing/LandingCompanionStage.tsx`, `frontend/src/main.tsx`, `frontend/src/styles.css`, `frontend/wrangler.jsonc`, and browser tests.
+
+This is not a fast-forward synchronization. The shell's `AppRouter.tsx`, entrypoint, global styles and route tests must be reconciled against the current integrated frontend, not copied wholesale. Chat 02 owns the shell; Chat 00 owns backend composition; Chat 01 owns renderer internals; Chat 07 owns independent browser tests. A composed candidate should be created only after Chat 02/00 confirm the integration target and the owner of each overlap.
+
+### Voice/avatar lineage
+
+The Chat 04 PR #92 head `e402dc83684d5ad802f4ac56d2dac7888a5d188b` compared with Chat 00 PR #75 head `71ffe21b584a4f50512a268fbab5312e2a442dd3` is also `diverged` (102 commits ahead, 203 behind, common merge base `7a8388c55b1aca9ac8fe0d148b51cdcb15812ab5`). The WS-01 PR #95 head is likewise diverged (176 ahead, 203 behind). This reinforces that isolated CI runs do not represent one synchronized tree. Chat 04 and Chat 01 have not yet supplied the requested versioned playback-clock/viseme bridge contract. Do not forward voice metadata through the renderer's existing speak event because it can start a second audio source.
+
+### Capability and guest contract status
+
+- Chat 05's `catalogueAdapter.ts` is explicitly a presentation-only consumer of the Landing v1.0.0 response. WS-03's `CanonicalCapabilityRegistry` is a protocol; the inspected Chat 00 `AGENTS` and `TOOL_PERMISSIONS` are not equivalent canonical registry implementations. No registry owner or concrete API has been confirmed. Empty catalogue and suggest-only execution remain the safe behavior.
+- Chat 06's `require_guest_access` returns `guest_id`, while WS-03's trusted actor mapper expects `guest_session_id`. The narrow adapter must derive that field solely from the trusted resolver result. Guest-specific Landing storage/worker isolation is still absent in the inspected WS-03 router path; guest remains disabled.
+
+### Execution decision
+
+No cross-branch integration branch was created in this audit: the public shell and voice/avatar branches are substantially diverged, overlap shared frontend files, and the responsible producers have not confirmed the synchronization contract. Creating a synthetic candidate now would risk silently taking ownership of Chat 02/01/04 changes. Next safe action is owner-confirmed shell synchronization and voice bridge contract, followed by a draft integration candidate and exact-SHA CI. All PRs remain open/unmerged; no approval, merge or deployment is authorized.
