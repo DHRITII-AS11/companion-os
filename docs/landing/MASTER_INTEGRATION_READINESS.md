@@ -1,0 +1,94 @@
+# Master Integration Readiness — Chat 02
+
+**Status: BLOCKED — coordination register complete; integrated acceptance is not granted.**  
+**Last repository audit:** 2026-12-16 (UTC).  
+**Governance:** no PR approval, merge, production deployment, or release authorization is included in this report.
+
+## Purpose and acceptance rule
+
+This register coordinates WS-00 through WS-07. A workstream's implementation completion or isolated CI pass is not equivalent to integrated product acceptance. Final acceptance requires a single identified candidate SHA, synchronized dependency lineage, passing required CI on that exact candidate, cross-workstream security and behavior evidence, and owner sign-off for any human/device-only gates.
+
+## Workstream register
+
+| Chat | Ownership | Last recorded evidence | Master status |
+|---|---|---|---|
+| 00 | Composition root, router registration, governance, shared CI orchestration | PR #75 head `71ffe21b584a4f50512a268fbab5312e2a442dd3`; Actions run #49694271133 passed (backend, frontend, WS-07 real-composition suite) | Draft composition CI verified; formal acceptance pending |
+| 01 | Companion renderer, assets, animation, renderer QA | PR #95 head `35cb320e301a02996379858410833f18f51516c7`; run #49578127192 passed; 330 backend, 28 frontend unit tests, GLB viewer acceptance and frontend build | Implementation phases 0–12 and cumulative hosted CI complete; physical-device visual calibration not claimed |
+| 02 | Master integration coordination and final evidence consolidation | This report and ownership/dependency register | Coordination artifact in progress; final acceptance blocked |
+| 03 | Landing Intelligence gateway, orchestration, producer security and recovery | PR #44 head `ac3a21aa642c1f9a68344d3a80f2a86758ff1922`; run #49638297989 passed (backend 458 passed/4 skipped, migration and live sandbox/OCR suites, frontend build) | Producer branch evidence green; must be retested on synchronized integrated candidate |
+| 04 | Voice runtime, neural VAD, duplex/barge-in, chunked TTS | PR #90 head `a8025c018bb1212125595609dabbbebb81381109`, run #49571378628 passed; PR #92 head `e402dc83684d5ad802f4ac56d2dac7888a5d188b`, run #49580233456 passed | Implementation CI evidence green; end-to-end full-duplex/avatar acceptance pending |
+| 05 | Capability discovery and registry integration | PR #54 head `8df9d336874f84dc90e09d0a941dfd5379e5bcfa`; run #49568419063 passed; phases 0–16 reported complete | Implementation CI evidence green; canonical registry verification in composed app pending |
+| 06 | Guest identity, conversion, trusted actor binding and tenant isolation | PR #80 head `4fc4b21d4ce600ac2a9a65c56d42af48331f5903`, run #49568103951 passed; PR #87 head `154f256eded51a26c11eb42e23e3d76ce08b6e2e`, run #49569387635 passed | Implementation/security CI evidence green; trusted guest actor integration with Landing pending; guest execution remains fail-closed |
+| 07 | Independent composition, integration conformance and release-evidence tests | PR #85 head `5dd99fe4ac0d1a41bfeea50f7c97a508baaf5e0d`, run #49583093810 failed; PR #94 head `f043e1ad0a7f20653bea5af9cb700742182df297`, run #49631535734 failed | Open blocker; conformance and release gates not yet green |
+
+## Verified blockers and ownership
+
+### INT-07-01 — WS-07 composition test branch is stale
+
+- PR #85 / run #49583093810: frontend job passed; backend and Landing integration jobs failed.
+- The composition assertion inspected `app.routes` and did not see `/api/v1/landing/session`. The newer PR #94 suite correctly exercises HTTP dispatch through `TestClient(app)`.
+- The corrected real-composition test is present in PR #94 and was pinned by Chat 00's workflow.
+- Owner: Chat 07. Keep the real HTTP dispatch test; do not revert to internal route-table introspection.
+
+### INT-07-02 — WS-07 Phase 5 full backend suite fails on an outdated stacked lineage
+
+- PR #94 / run #49631535734: frontend-build passed; Landing integration passed (2 tests); backend suite failed (5 failed, 393 passed, 4 skipped).
+- The failures are three orchestration tests blocked by the descriptor validation guard, the old router-governance assertion expecting HTTP 404 (actual composed behavior is 200 under decision `GOV-LANDING-ROUTER-001`), and a task-recovery skipped-count assertion.
+- The old 404 assertion conflicts with the explicit Chat 00 governance decision authorizing router registration for draft integration testing.
+- Chat 03's later producer PR #44 run #49638297989 passed its backend suite, indicating PR #94's stacked producer/test lineage is stale relative to the current producer evidence. The recovery assertion likewise must be checked against the current producer implementation, not “fixed” by weakening recovery behavior.
+- Owner: Chat 07 to synchronize its stacked conformance branch and rerun against current Chat 00/Chat 03 lineage. Chat 03 owns any producer-code defect if one remains after synchronization.
+- Do not remove descriptor validation, approval enforcement, step-up requirements, A4 denial, fail-closed behavior, or tenant boundaries to make tests pass.
+
+### INT-06 — Exact-candidate release evidence is not ready
+
+- PR #94 implements a schema/validator and deliberately blocked starter manifest.
+- No manifest may claim readiness until all mandatory evidence is present and bound to one exact candidate SHA, including integrated E2E, guest boundary, capability policy, task streaming/reconnect, voice/Companion lifecycle, security/privacy, accessibility/resilience, durability/concurrency and supported-device matrix.
+- Owner: Chat 07; dependent workstream owners supply their evidence. Chat 02 consolidates it.
+
+### INT-03 — Voice/renderer end-to-end acceptance
+
+- Chat 04's implementation CI and Chat 01's cumulative renderer CI are green on their respective branch heads.
+- This does not establish integrated full-duplex barge-in, streaming TTS, speech-driven avatar lifecycle, interruption/recovery, or physical-device behavior.
+- Owners: Chat 04 (voice runtime) and Chat 01 (renderer behavior); Chat 07 owns independent cross-workstream tests.
+
+### INT-04 — Capability discovery in composed application
+
+- Chat 05's phases 0–16 implementation CI is green.
+- Canonical registry discovery and policy-safe capability presentation must still be verified through the composed app on the eventual candidate SHA.
+- Owner: Chat 05; Chat 00 supplies composition; Chat 07 supplies independent integration evidence.
+
+### INT-02 — Trusted guest identity integration
+
+- Chat 06 implementation/security CI is green, but the trusted guest-session actor resolver is not yet proven end-to-end with Landing.
+- Guest access must remain principal-only/fail-closed until trusted actor binding, tenant isolation, conversion/revocation and non-disclosure are verified.
+- Owners: Chat 06 (identity binding), Chat 03 (Landing integration), Chat 07 (independent conformance).
+
+### INT-01 — Synchronized composition and CI
+
+- Chat 00 PR #75 exact-head run #49694271133 passed all three required jobs: backend-tests, frontend-build and landing-integration.
+- This is draft integration CI only, not formal acceptance or release authorization.
+- Owner: Chat 00 for composition/workflow wiring; Chat 07 for independent conformance.
+
+## Required execution order
+
+1. Chat 07: synchronize PR #85/#94 stacked test lineage to the current Chat 00 composition and Chat 03 producer heads; fix only WS-07-owned tests/harness; preserve security assertions.
+2. Chat 03 + Chat 06: complete trusted guest actor binding and verify tenant isolation; keep guest execution disabled until proven.
+3. Chat 04 + Chat 01: run full-duplex voice/Companion lifecycle and device acceptance; record device matrix and limitations.
+4. Chat 05 + Chat 00: verify canonical capability registry and policy behavior through the composed application.
+5. Chat 07: run the full cross-workstream conformance suite and populate release evidence against one frozen candidate SHA.
+6. Chat 00: rerun synchronized backend, frontend and real-composition CI on that exact candidate.
+7. Chat 02: independently reconcile every required gate, record owner sign-offs, and issue the final accept/reject decision.
+
+## Non-negotiable release gates
+
+- All required CI jobs pass on the same exact candidate SHA.
+- No unresolved failing tests, skipped required gates, or stale branch lineage.
+- Principal/guest separation, tenant isolation, capability approval/policy, descriptor validation, A3 step-up, A4 denial, cancellation/recovery safety and fail-closed execution remain intact.
+- Voice, renderer, capability registry and Landing flows pass integrated tests.
+- Required accessibility, resilience, concurrency/durability, privacy/security and supported-device evidence is recorded.
+- Release manifest validates with `--require-ready` for that exact candidate SHA.
+- Human/device-only checks are explicitly signed off; hosted CI is not represented as a substitute.
+
+## Current decision
+
+**Master integration is NOT ACCEPTED and is NOT RELEASE-READY.** The coordination register is complete enough to drive execution, but the blockers above remain. This report does not authorize approval, merge, deployment, production enablement, or release.
