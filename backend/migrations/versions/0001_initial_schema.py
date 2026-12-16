@@ -6,6 +6,7 @@ Revises:
 from alembic import op
 from app.db import Base
 from app import models  # noqa: F401 - register all ORM metadata
+from app import guest_models  # noqa: F401 - register isolated guest identity metadata
 
 revision = "0001_initial_schema"
 down_revision = None
