@@ -169,12 +169,17 @@ def test_all_landing_routes_keep_principal_auth_dependency():
     from fastapi.routing import APIRoute
     from app.landing.orchestration.router import router
     from app.security import require_local_access
+    from app.guest_trial_routes import require_guest_access
 
     protected = [route for route in router.routes if isinstance(route, APIRoute)]
     assert protected
     for route in protected:
         dependencies = [item.call for item in route.dependant.dependencies]
-        assert require_local_access in dependencies, f"missing principal guard: {route.path}"
+        if route.path == "/api/v1/landing/guest/session":
+            assert require_guest_access in dependencies, f"missing guest resolver: {route.path}"
+            assert require_local_access not in dependencies, f"unexpected principal guard: {route.path}"
+        else:
+            assert require_local_access in dependencies, f"missing principal guard: {route.path}"
 
 
 def test_landing_auth_rejects_missing_malformed_expired_and_legacy_local_tokens(monkeypatch):
