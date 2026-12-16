@@ -1,0 +1,13 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Landing capability metadata",
+  "type":"object","additionalProperties":false,"required":["id","version","name","description","category","input_schema","output_schema","risk_tier","required_permissions","guest_allowed","requires_confirmation","idempotency","timeout_ms","verification","availability"],
+  "properties":{
+    "id":{"type":"string","maxLength":100},"version":{"type":"string","pattern":"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$"},"name":{"type":"string","minLength":1,"maxLength":100},"description":{"type":"string","maxLength":500},
+    "category":{"enum":["research","workspace","learning","productivity","creative","system"]},"input_schema":{"type":"object"},"output_schema":{"type":"object"},
+    "risk_tier":{"enum":["A0","A1","A2","A3","A4"]},"required_permissions":{"type":"array","items":{"type":"string","maxLength":100},"uniqueItems":true},
+    "guest_allowed":{"type":"boolean"},"requires_confirmation":{"type":"boolean"},"idempotency":{"enum":["none","natural_key","keyed"]},"timeout_ms":{"type":"integer","minimum":100,"maximum":120000},
+    "verification":{"type":"object","additionalProperties":false,"required":["mode","verifier_id"],"properties":{"mode":{"enum":["authoritative_read","domain_receipt","none_read_only"]},"verifier_id":{"type":["string","null"],"maxLength":100}}},
+    "availability":{"enum":["available","disabled","unavailable"]},"feature_flag":{"type":["string","null"],"maxLength":100},"owner_workstream":{"type":["string","null"],"maxLength":32}
+  }
+}

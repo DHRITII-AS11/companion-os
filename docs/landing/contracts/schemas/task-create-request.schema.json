@@ -1,0 +1,5 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "title":"Landing task create request","type":"object","additionalProperties":false,"required":["message","execution_preference"],
+ "properties":{"message":{"type":"string","minLength":1,"maxLength":12000},"execution_preference":{"enum":["suggest_only","execute_allowed"]},"client_context":{"type":"object","additionalProperties":false,"properties":{"locale":{"type":"string","maxLength":32},"timezone":{"type":"string","maxLength":64}}}}
+}
