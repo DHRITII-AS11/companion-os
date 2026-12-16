@@ -237,3 +237,42 @@ The expanded Chat 03 × Chat 06 integration candidate is now green on its exact 
 - The previous Growth goal browser smoke failure was transient: frontend retry passed on the same parent candidate SHA, and the expanded latest-head run passed frontend browser acceptance and production build without a retry.
 
 **Updated guest blocker status:** implementation + exact-head CI = PASS for the identity-only/A0 scope. Remaining is Chat 00 owner review/acceptance of the candidate-only composition-root router registration and final master integration acceptance. This does **not** enable guest task execution, model access, tools, agents, uploads, or integrations; those remain explicitly disabled by A0 policy and are not claimed as complete. PR #100 remains open/draft/unmerged.
+
+
+## 2026-12-16 — latest integration execution audit (issue #101)
+
+**Decision remains BLOCKED / NOT ACCEPTED / NOT RELEASE-READY.** The previous sections record earlier snapshots; the following is the latest direct code/PR inspection.
+
+### Current draft candidates and exact-head CI
+
+| Candidate | Exact head | Workflow run | Result | What it proves |
+|---|---|---:|---|---|
+| Chat 00 composition PR #75 | `71ffe21b584a4f50512a268fbab5312e2a442dd3` | #49694271133 | 3/3 pass | Composition CI for the Chat 00-owned base |
+| Chat 02 shell PR #98 | `54dfc2683d20c08050ba720c838de4574fb380e0` | #49700270330 | 3/3 pass | Public shell candidate on Chat 00 base; it still does not mount Chat 05's actual CapabilityExplorer |
+| Chat 03 × Chat 06 PR #100 | `eb0145ed2f35bd2ee91b5eb3d299a358edb75879` | #49705618994 | 3/3 pass | Guest A0 identity-only integration and migration/worker isolation tests |
+| Chat 03 producer PR #44 | `ac3a21aa642c1f9a68344d3a80f2a86758ff1922` | #49701730498 | 2/2 pass | Producer backend/frontend CI |
+| Chat 05 PR #54 | `8df9d336874f84dc90e09d0a941dfd5379e5bcfa` | #49568428594 | 2/2 pass | Explorer component/adapter implementation CI only |
+| Chat 04 PR #92 | `e402dc83684d5ad802f4ac56d2dac7888a5d188b` | #49580248021 | 2/2 pass | Voice implementation CI only |
+| Chat 01 PR #95 | `35cb320e301a02996379858410833f18f51516c7` | #49578127192 | 3/3 pass | Renderer QA increment CI only |
+| Chat 07 PR #97 | `33e24afd4df946e38e2b6abcb8550bc74a20dcee` | #49696263807 | 3/3 pass | Current-lineage composition/conformance candidate CI only |
+
+These candidates are separate trees and are not a unified release candidate. Passing isolated runs must not be added together and described as a single integrated pass.
+
+### Newly verified blockers
+
+1. **Canonical capability registry is not concretely bound.** The synchronized WS-03 module `backend/app/landing/orchestration/capabilities.py` contains protocols and a fail-closed `LandingCapabilityService`, but no concrete registry, policy, one-time plan-bound approval consumer or executor is injected. The current `GET /api/v1/landing/capabilities` handler returns an empty `items` list. The current `backend/app/agent_runtime.py` specialist `TOOL_PERMISSIONS`/ `_execute` is not by itself a safe Landing capability registry: the inspected legacy resource/memory search helpers do not apply principal ownership filters, and specialist allowlists are not principal-specific policy. Do not wire these handlers directly into Landing execution.
+2. **Actual Chat 05 explorer is not mounted in the public Landing shell.** Chat 02's PR #98 `LandingExperience` still renders static capability-area links. Chat 05's PR #54 supplies `CapabilityExplorer` and its presentation adapter, but the public route is unauthenticated while the existing Landing capability endpoint uses the authenticated dependency and returns no descriptors. The product must decide whether this is an authenticated workspace surface or a reviewed public A0 surface before transport wiring; frontend metadata must not grant guest access.
+3. **Voice/avatar bridge lacks a safe single-playback owner.** Chat 01's renderer consumes `companion-speech.v1` and `companion-interrupt.v1`; the legacy Character Studio flow already dispatches `companion-speak` with an audio URL and viseme metadata. Chat 04's `createCharacterSpeechOutput` also owns audio playback and exposes metadata callbacks. Simply forwarding those callbacks into a second renderer speak event would start duplicate audio. A versioned bridge must define one audio owner, shared playback clock, cumulative chunk offsets, cancellation, error and cleanup semantics before wiring.
+4. **No single synchronized candidate exists.** PR #98 and PR #100 are distinct draft candidates on the Chat 00 base. Chat 01/04 implementation branches and dependencies are not composed into either candidate. PR #97's green CI is a separate conformance candidate, not evidence that all eight workstreams share one SHA.
+
+### Tracking and next acceptance sequence
+
+GitHub issue [#101 — Master integration blockers](https://github.com/DHRITII-AS11/companion-os/issues/101) records owners, code evidence, required implementation and acceptance tests for these four blocking areas.
+
+Required order:
+1. Chat 00 defines/binds the canonical registry and principal-specific policy source; Chat 03 integrates the transactional approval/executor seam; Chat 05 consumes the actor-filtered projection. Keep guest A0 identity-only.
+2. Chat 02 and Chat 05 agree the explorer route/audience and mount the real component using the correct authenticated or explicitly approved guest transport.
+3. Chat 01 and Chat 04 define and implement the single-owner playback/viseme bridge in authenticated Character Studio; Chat 07 adds real combined browser coverage.
+4. Reconcile Chats 00–07 onto one owner-reviewed candidate, then run all required CI and conformance on that exact SHA. Complete the release-evidence manifest only after every mandatory gate and human/device sign-off is available.
+
+**No merge, approval, production guest enablement, deployment or release authorization is granted.**
