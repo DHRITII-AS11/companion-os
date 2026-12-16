@@ -7,18 +7,7 @@ import Companion3D from "../components/Companion3D";
  */
 export default function LandingCompanionStage({ characterId, speechEventTarget }: { characterId?: number; speechEventTarget?: EventTarget }) {
   const host = useRef<HTMLDivElement>(null);
-  const [reducedMotion, setReducedMotion] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
   const [isNearViewport, setIsNearViewport] = useState(false);
-
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updateMotionPreference = () => setReducedMotion(media.matches);
-    updateMotionPreference();
-    media.addEventListener?.("change", updateMotionPreference);
-    return () => media.removeEventListener?.("change", updateMotionPreference);
-  }, []);
 
   useEffect(() => {
     const element = host.current;
@@ -44,7 +33,7 @@ export default function LandingCompanionStage({ characterId, speechEventTarget }
   // Add landing-context semantics without changing the shared renderer.
   // Its workspace fallback mentions chat, which is not exposed on this public page.
   useEffect(() => {
-    if (!isNearViewport || reducedMotion) return;
+    if (!isNearViewport) return;
     const element = host.current;
     if (!element) return;
 
@@ -65,7 +54,7 @@ export default function LandingCompanionStage({ characterId, speechEventTarget }
     const observer = new MutationObserver(adaptRenderer);
     observer.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
     return () => observer.disconnect();
-  }, [isNearViewport, reducedMotion]);
+  }, [isNearViewport]);
 
   return (
     <div
@@ -75,17 +64,7 @@ export default function LandingCompanionStage({ characterId, speechEventTarget }
       role="region"
       aria-label="Companion visual preview"
     >
-      {reducedMotion ? (
-        <div
-          className="cos-landing__companion-static"
-          role="img"
-          aria-label="Static Companion preview shown because reduced motion is enabled"
-        >
-          <span aria-hidden="true">✧</span>
-          <strong>Companion OS</strong>
-          <small>Static visual mode · motion preference respected</small>
-        </div>
-      ) : isNearViewport ? (
+      {isNearViewport ? (
         <Companion3D characterId={characterId} speechEventTarget={speechEventTarget} />
       ) : (
         <div className="cos-landing__companion-loading" aria-hidden="true" />
