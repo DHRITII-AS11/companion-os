@@ -25,6 +25,10 @@ LATER_MIGRATIONS = {
     "notifications",
     "security_audit_events",
     "rate_limit_buckets",
+    "guest_trials",
+    "guest_sessions",
+    "guest_quotas",
+    "guest_trial_records",
 }
 
 
