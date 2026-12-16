@@ -109,3 +109,16 @@ test("landing companion presents its introduction and keeps conversation behind 
   await expect(assistant.getByRole("link", { name: /Sign in to chat/i })).toHaveAttribute("href", "/app#/overview");
   await expect(assistant.getByRole("textbox", { name: /Ask Companion OS a question/i })).toHaveCount(0);
 });
+
+test("authenticated landing binds the selected Character Studio identity to voice controls", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("companion_api_token", "test-principal-token"));
+  await page.route("**/api/v1/character-studio/characters", route => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify([{ id: 73, title: "Landing Companion", language: "en-IN" }]),
+  }));
+  await page.goto("/");
+  const assistant = page.getByRole("region", { name: "Talk with your Companion" });
+  await expect.poll(() => page.locator(".cos-landing").getAttribute("data-palette")).toBe("sakura");
+  await expect(assistant.getByRole("button", { name: "Start voice conversation" })).toBeEnabled();
+  await expect(page.getByTestId("landing-companion-preview")).toBeVisible();
+});
