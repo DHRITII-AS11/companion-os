@@ -79,3 +79,24 @@ test("landing hero presents an accurate accessible fallback when WebGL is unavai
   await expect(fallback).toHaveText("3D preview unavailable in this browser.");
   await expect(fallback).not.toContainText("chat remains available");
 });
+
+test("landing palette offers four accessible modes and persists the selected mode", async ({ page }) => {
+  await page.goto("/");
+  const picker = page.getByRole("group", { name: "Landing page colour mode" });
+  const sakura = picker.getByRole("button", { name: "Sakura colour mode" });
+  const aurora = picker.getByRole("button", { name: "Aurora colour mode" });
+  const ember = picker.getByRole("button", { name: "Ember colour mode" });
+  const glacier = picker.getByRole("button", { name: "Glacier colour mode" });
+  await expect(picker.getByRole("button")).toHaveCount(4);
+  await expect(sakura).toHaveAttribute("aria-pressed", "true");
+  await aurora.click();
+  await expect(page.locator(".cos-landing")).toHaveAttribute("data-palette", "aurora");
+  await expect(aurora).toHaveAttribute("aria-pressed", "true");
+  await expect(sakura).toHaveAttribute("aria-pressed", "false");
+  await ember.click();
+  await expect(page.locator(".cos-landing")).toHaveAttribute("data-palette", "ember");
+  await glacier.click();
+  await expect(page.locator(".cos-landing")).toHaveAttribute("data-palette", "glacier");
+  await page.reload();
+  await expect(page.locator(".cos-landing")).toHaveAttribute("data-palette", "glacier");
+});
