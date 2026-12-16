@@ -54,23 +54,3 @@ class GuestTrialRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
 
-
-class GuestTrialConversion(Base):
-    """One-time challenge binding an independently authenticated guest and principal."""
-    __tablename__ = "guest_trial_conversions"
-    __table_args__ = (
-        Index("ix_guest_conversion_guest_status", "guest_id", "status"),
-        Index("ix_guest_conversion_principal_status", "principal_id", "status"),
-        Index("uq_guest_conversion_principal_idempotency", "principal_id", "idempotency_key", unique=True),
-    )
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    guest_id: Mapped[str] = mapped_column(ForeignKey("guest_trials.id", ondelete="CASCADE"), nullable=False)
-    principal_id: Mapped[str] = mapped_column(ForeignKey("user_identities.id", ondelete="CASCADE"), nullable=False)
-    challenge_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
-    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    imported_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    imported_resource_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
