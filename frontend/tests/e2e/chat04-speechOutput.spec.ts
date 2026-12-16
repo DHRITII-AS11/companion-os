@@ -88,7 +88,7 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
     });
     await wait();
     expect(fixture.calls.fetch).toBe(0);
-    expect(fixture.calls.browser).toBe(1);
+    expect(browserCalls).toBe(1);
     expect(events).toEqual(["fallback", "start"]);
   });
 
@@ -113,6 +113,7 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
 
   test("forwards browser speech boundaries from the same fallback utterance", async () => {
     const boundaries: Array<{ text: string; charIndex: number; charLength: number }> = [];
+    let browserCalls = 0;
     const fixture = runtime({
       synthesize: async () => ({
         character_id: 7, audio_id: null, audio_url: null,
@@ -120,6 +121,7 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
         warning: "No local engine configured.",
       }),
       speakBrowser: (_text, _locale, callbacks) => {
+        browserCalls += 1;
         callbacks.onStart?.();
         callbacks.onBoundary?.({ charIndex: 2, charLength: 3 });
         return { stop() {} };
