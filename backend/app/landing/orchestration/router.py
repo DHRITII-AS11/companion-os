@@ -18,6 +18,8 @@ from app.db import get_db, SessionLocal
 from app.models import Resource, UserIdentity
 from app.security import require_local_access, consume_shared_rate_limit
 from app.config import settings
+from app.guest_trial_routes import require_guest_access
+from app.landing.intelligence.access import actor_context_from_guest_resolver, intelligence_limits
 from app.landing.intelligence.gateway import synthesize_response
 from app.landing.orchestration.store import (
     CONVERSATION_TYPE, TASK_TYPE, append_event, canonical_digest,
@@ -75,6 +77,31 @@ def _conversation(db: Session, actor_id: str, conversation_id: str) -> Resource:
     if row is None:
         raise HTTPException(404, "Conversation not found")
     return row
+
+
+@router.get("/guest/session")
+def get_guest_session(request: Request, context=Depends(require_guest_access)):
+    """Expose the trusted guest identity and its A0 policy without enabling model work."""
+    actor = actor_context_from_guest_resolver(context)
+    limits = intelligence_limits(actor)
+    return _envelope({
+        "actor": {
+            "kind": actor.kind,
+            "guest_id": actor.actor_id,
+            "guest_session_id": actor.guest_session_id,
+            "principal_id": None,
+        },
+        "policy": {
+            "model_access": limits.model_access,
+            "requests_per_session": limits.requests_per_session,
+            "conversation_messages": limits.conversation_messages,
+            "tools": limits.tools,
+            "agents": limits.agents,
+            "file_uploads": limits.file_uploads,
+            "external_integrations": limits.external_integrations,
+        },
+        "landing_access": "identity_only",
+    }, _request_id(request))
 
 
 @router.get("/session")
