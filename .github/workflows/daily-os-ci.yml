@@ -74,7 +74,16 @@ jobs:
           COMPANION_RUN_LIVE_SANDBOX_TESTS: "1"
         run: python -m pytest -q tests/test_sandbox_live.py
       - name: Install optional scanned-PDF OCR runtime
-        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr fonts-dejavu-core
+        run: |
+          # GitHub-hosted images can contain a Microsoft apt source that returns 403.
+          # OCR uses Ubuntu packages only, so disable only that unavailable third-party source.
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && sudo grep -q "packages.microsoft.com" "$source"; then
+              sudo mv "$source" "${source}.disabled"
+            fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr fonts-dejavu-core
       - name: Verify real scanned-PDF OCR
         env:
           COMPANION_RUN_OCR_TESTS: "1"
