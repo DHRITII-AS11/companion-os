@@ -2,6 +2,7 @@ import { normalizeVisemeCues, visemeAtTime } from "./visemeTimeline.mjs";
 import { createCompanionStateProjector } from "./stateProjection.mjs";
 import { capabilityCardReaction, normalizeCapabilityCardInteraction } from "./cardInteraction.mjs";
 import { useEffect, useRef } from "react";
+import { COMPANION_SPEECH_EVENT_V1, isCompanionSpeechEventV1, type CompanionSpeechEventV1 as CompanionSpeechOutputEventV1 } from "./companionSpeechContract";
 import { cappedPixelRatio, shouldRenderFrame } from "./rendererPerformance.mjs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -111,7 +112,7 @@ function disposeObjectResources(root: THREE.Object3D): void {
   geometries.forEach(geometry => geometry.dispose());
 }
 
-export default function Companion3D() {
+export default function Companion3D({ characterId, speechEventTarget }: { characterId?: number; speechEventTarget?: EventTarget } = {}) {
   const host = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -288,7 +289,10 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
     let cardSelectionTimer: number | null = null;
     let activeAudioRequest = 0;
     let activeCues: VisemeCue[] = [];
+    let activeSpeechSegmentStartMs = 0;
     let lastCueIndex = -2;
+    const seenSpeechOutputEventIds = new Set<string>();
+    const speechOutputSequences = new Map<string, number>();
     let activeSpeechCues: SpeechCue[] = [];
     let lastSpeechCueIndex = -1;
     let activeCueSource: CueSourceV1 | undefined;
@@ -523,6 +527,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       activeAudio?.pause();
       activeAudio = null;
       activeCues = [];
+      activeSpeechSegmentStartMs = 0;
       lastCueIndex = -2;
       activeSpeechCues = [];
       lastSpeechCueIndex = -1;
@@ -566,6 +571,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       cancelCardPresentation();
       const detail = (event as CustomEvent<SpeakDetail>).detail;
       if (!detail?.text && !detail?.audioUrl) return;
+      activeSpeechSegmentStartMs = 0;
       activeCueSource = V1_CUE_SOURCES.has(detail.cueSource as CueSourceV1)
         ? detail.cueSource as CueSourceV1 : legacyCueSource(detail.cueSource);
       activeSpeechCorrelationId = detail.correlationId;
@@ -716,6 +722,65 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       interruptSpeech();
     };
 
+    /** Observe Chat 04 output; never construct, play, pause or replace its audio element. */
+    const onSpeechOutputV1 = (event: Event) => {
+      const detail = (event as CustomEvent<CompanionSpeechOutputEventV1>).detail;
+      if (!isCompanionSpeechEventV1(detail) || !speechEventTarget ||
+          (characterId !== undefined && detail.character_id !== characterId) ||
+          seenSpeechOutputEventIds.has(detail.event_id)) return;
+      const previousSequence = speechOutputSequences.get(detail.correlation_id) ?? -1;
+      if (detail.sequence <= previousSequence) return;
+      seenSpeechOutputEventIds.add(detail.event_id);
+      if (seenSpeechOutputEventIds.size > 512) seenSpeechOutputEventIds.delete(seenSpeechOutputEventIds.values().next().value as string);
+      speechOutputSequences.set(detail.correlation_id, detail.sequence);
+      if (speechOutputSequences.size > 64) speechOutputSequences.delete(speechOutputSequences.keys().next().value as string);
+      element.dataset.lastSpeechOutputEventId = detail.event_id;
+      element.dataset.speechCorrelationId = detail.correlation_id;
+      element.dataset.speechPlaybackOwner = "chat04-output";
+      if (detail.kind === "segment") {
+        cancelCardPresentation();
+        window.speechSynthesis?.cancel();
+        activeAudioRequest += 1;
+        activeAudio = detail.audio_element;
+        activeCues = normalizeVisemeCues(detail.visemes.map(cue => ({
+          atMs: cue.at_ms, durationMs: cue.duration_ms, viseme: cue.viseme
+        })));
+        activeSpeechSegmentStartMs = detail.segment_start_ms;
+        activeSpeechCues = [];
+        lastSpeechCueIndex = -1;
+        lastCueIndex = -2;
+        activeCueSource = detail.cue_source;
+        element.dataset.lastSpeechCueSource = detail.cue_source;
+        element.dataset.speechSegmentIndex = String(detail.segment_index);
+        element.dataset.speechSegmentStartMs = String(detail.segment_start_ms);
+        element.dataset.visemeCueCount = String(activeCues.length);
+        return;
+      }
+      if (detail.kind === "browser_boundary") {
+        const spoken = detail.text.slice(detail.char_index, detail.char_index + Math.max(1, detail.char_length));
+        setViseme(visemeFor(spoken));
+        speakingUntil = performance.now() + 180;
+        element.dataset.speechState = "speaking";
+        return;
+      }
+      element.dataset.speechState = detail.state;
+      if (detail.state === "started") return;
+      if (detail.state === "fallback" || detail.state === "ended" || detail.state === "interrupted" || detail.state === "error") {
+        activeAudio = null;
+        activeCues = [];
+        activeSpeechSegmentStartMs = 0;
+        activeSpeechCues = [];
+        lastSpeechCueIndex = -1;
+        lastCueIndex = -2;
+        speakingUntil = 0;
+        setViseme("rest");
+        if (detail.state === "interrupted") applyExpression("listening");
+        else applyExpression("neutral");
+        applyGesture("idle");
+        if (detail.state === "error") element.dataset.speechError = detail.reason || "speech_output_failed";
+      }
+    };
+
     const onModel = (event: Event) => {
       const file = (event as CustomEvent<File>).detail;
       if (!file) return;
@@ -826,7 +891,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         head.rotation.y = Math.sin(frame * .65) * .035;
       }
       if (activeAudio && activeCues.length) {
-        const timeMs = activeAudio.currentTime * 1000;
+        const timeMs = activeSpeechSegmentStartMs + activeAudio.currentTime * 1000;
         const cue = visemeAtTime(activeCues, timeMs);
         const nextViseme = cue?.viseme ?? "rest";
         if (nextViseme !== element.dataset.activeViseme) setViseme(nextViseme);
@@ -882,6 +947,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
     window.addEventListener("companion:state.snapshot.v1", onStateSnapshotV1);
     window.addEventListener("companion:speech.v1", onSpeechV1);
     window.addEventListener("companion:interrupt.v1", onInterruptV1);
+    speechEventTarget?.addEventListener(COMPANION_SPEECH_EVENT_V1, onSpeechOutputV1);
 
     return () => {
       disposed = true;
@@ -921,12 +987,13 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
       window.removeEventListener("companion:state.snapshot.v1", onStateSnapshotV1);
       window.removeEventListener("companion:speech.v1", onSpeechV1);
       window.removeEventListener("companion:interrupt.v1", onInterruptV1);
+      speechEventTarget?.removeEventListener(COMPANION_SPEECH_EVENT_V1, onSpeechOutputV1);
       motionPreference.removeEventListener("change", onMotionPreferenceChange);
       releaseHolographicMaterials(scene);
       renderer?.dispose();
       renderer?.domElement.remove();
       disposeObjectResources(scene);
     };
-  }, []);
+  }, [characterId, speechEventTarget]);
   return <div className="avatar-stage" ref={host} aria-label="3D companion with speech-driven mouth animation" />;
 }
