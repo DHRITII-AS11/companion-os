@@ -81,17 +81,22 @@ function LandingAssistant() {
         setConversationId(id);
       }
       const idempotencyKey = crypto.randomUUID();
-      const admitted = await api.post<Envelope<{ task: { task_id: string } }>>(
-        `/api/v1/landing/conversations/${id}/tasks`,
-        { message, execution_preference: "suggest_only" },
-        { timeoutMs: 30000 },
-      );
+      const taskResponse = await api.response(`/api/v1/landing/conversations/${id}/tasks`, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({ message, execution_preference: "suggest_only" }),
+      }, 30000);
+      const admitted = await taskResponse.json() as Envelope<{ task: { task_id: string }; user_message_id: string }>;
       const taskId = admitted.data.task.task_id;
+      const userMessageId = admitted.data.user_message_id;
       let answer: string | null = null;
       for (let attempt = 0; attempt < 55; attempt += 1) {
         await new Promise(resolve => window.setTimeout(resolve, 1000));
         const snapshot = await api.get<Envelope<{ messages: LandingMessage[] }>>(`/api/v1/landing/conversations/${id}`);
-        const assistant = [...snapshot.data.messages].reverse().find(item => item.role === "assistant");
+        const userIndex = snapshot.data.messages.findIndex(item => item.message_id === userMessageId);
+        const assistant = userIndex >= 0
+          ? snapshot.data.messages.slice(userIndex + 1).find(item => item.role === "assistant")
+          : undefined;
         if (assistant?.content) { answer = assistant.content; break; }
         const task = await api.get<Envelope<{ task: { status: string } }>>(`/api/v1/landing/tasks/${taskId}`);
         if (["failed", "cancelled", "rejected"].includes(task.data.task.status)) break;
