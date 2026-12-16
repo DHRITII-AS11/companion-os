@@ -209,3 +209,19 @@ The first CI remediation experiment briefly changed missing guest-setting fallba
 ### Acceptance boundary
 
 The Chat 03 × Chat 06 guest identity integration is implementation-complete and exact-head CI-green on PR #100. It is **not** a formal merge/production acceptance. Chat 00 must review the candidate composition-root registration; guest execution remains disabled; all other Master Integration blockers (canonical capability registry, combined voice/avatar acceptance and remaining workstream synchronization) remain open. No approval, merge, deployment or production enablement is authorized.
+
+
+### Guest A0 candidate — expanded composition and migration acceptance tests
+
+The earlier frontend failure was isolated to the existing Growth goal browser smoke assertion in `frontend/tests/platform-smoke.spec.ts`; PR #100 does not change frontend files. The failed frontend job was rerun on the same parent candidate SHA and passed. Exact rerun attempt for `2c3d2e9002931d0f44d8749830a53d8538198ded`, workflow run `49704463223`:
+
+- `frontend-build`: PASS (browser acceptance and production build passed on retry).
+- `backend-tests`: PASS (backend suite, SQLite migration suite, PostgreSQL migration integration suite all passed).
+- `landing-integration`: PASS.
+
+Two additional explicit guest acceptance tests were then added:
+
+- `backend/tests/test_guest_trials.py` now exercises the actual composed `app.main:app` guest-to-Landing endpoint using a real guest token, asserts the A0 identity-only policy, and verifies revocation immediately blocks the Landing guest endpoint.
+- `backend/tests/test_guest_migrations.py` asserts fresh Alembic upgrade creates all four guest tables, guest-only foreign keys, no principal `owner_id` columns, and the allowlisted trial-note check constraint.
+
+The expanded candidate head is `eb0145ed2f35bd2ee91b5eb3d299a358edb75879`. Fresh push run `49705612110` and PR run `49705618994` are pending. The previous green run applies only to parent SHA `2c3d2e9002931d0f44d8749830a53d8538198ded`; the new tests remain **exact-head CI pending** until all three jobs pass on `eb0145e...`.
