@@ -225,3 +225,15 @@ Two additional explicit guest acceptance tests were then added:
 - `backend/tests/test_guest_migrations.py` asserts fresh Alembic upgrade creates all four guest tables, guest-only foreign keys, no principal `owner_id` columns, and the allowlisted trial-note check constraint.
 
 The expanded candidate head is `eb0145ed2f35bd2ee91b5eb3d299a358edb75879`. Fresh push run `49705612110` and PR run `49705618994` are pending. The previous green run applies only to parent SHA `2c3d2e9002931d0f44d8749830a53d8538198ded`; the new tests remain **exact-head CI pending** until all three jobs pass on `eb0145e...`.
+
+
+### Final exact-head guest A0 verification — PASS
+
+The expanded Chat 03 × Chat 06 integration candidate is now green on its exact current head:
+
+- PR #100 head: `eb0145ed2f35bd2ee91b5eb3d299a358edb75879` (base remains Chat 00 PR #75 head `71ffe21b584a4f50512a268fbab5312e2a442dd3`).
+- PR workflow run `49705618994`: `landing-integration` PASS, `frontend-build` PASS, `backend-tests` PASS.
+- Backend job completed the full backend suite, SQLite migration suite, and PostgreSQL migration integration suite successfully. The new guest-specific tests prove real application-root guest resolver → Landing identity route behavior, A0 policy projection, immediate revocation denial, and fresh-install guest schema constraints/isolation.
+- The previous Growth goal browser smoke failure was transient: frontend retry passed on the same parent candidate SHA, and the expanded latest-head run passed frontend browser acceptance and production build without a retry.
+
+**Updated guest blocker status:** implementation + exact-head CI = PASS for the identity-only/A0 scope. Remaining is Chat 00 owner review/acceptance of the candidate-only composition-root router registration and final master integration acceptance. This does **not** enable guest task execution, model access, tools, agents, uploads, or integrations; those remain explicitly disabled by A0 policy and are not claimed as complete. PR #100 remains open/draft/unmerged.
