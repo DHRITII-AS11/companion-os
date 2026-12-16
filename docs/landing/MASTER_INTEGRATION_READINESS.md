@@ -173,3 +173,39 @@ PR #100 is a draft integration candidate only. Chat 00 owns the composition root
 ### Follow-up correction — preserve strict production configuration validation
 
 The first CI remediation experiment briefly changed missing guest-setting fallbacks in production validation. That approach was reverted because missing guest configuration must remain fail-closed. The correct fix is test-only: integration commit `39899c85caf211de47fa893d5035debd2220d739` updates `backend/tests/test_services.py` to supply the explicit bounded guest-trial settings expected by the production configuration validator. Commit `2c3d2e9002931d0f44d8749830a53d8538198ded` restores strict zero-default validation for absent settings. Fresh push run `49704457552` and PR run `49704463223` are pending on this exact head; no green CI claim is made yet.
+
+
+## 2026-12-16 — Chat 03 × Chat 06 guest A0 integration verified
+
+### Producer workstream evidence
+
+- Chat 03 / WS-03 PR #44 remains open and unmerged at producer head `ac3a21aa642c1f9a68344d3a80f2a86758ff1922`. Its exact-head CI evidence remains green: main backend suite 458 passed, 4 skipped; PostgreSQL migrations 5 passed; live sandbox 3 passed; live OCR 1 passed; frontend build passed.
+- Chat 06 PR #87 remains open and unmerged at producer head `a672c94a3e351b6a4ef5400cdb0978294abefc7b`. Exact-head run `49701648297` passed frontend-build and backend-tests; backend suite 354 passed, 4 skipped; PostgreSQL migrations 5 passed. This includes the trusted guest resolver's session-row binding and worker revalidation helper.
+
+### Synchronized integration candidate
+
+- PR #100: `integration: synchronize WS-03 with Chat 06 guest A0 identity`
+- Branch: `integration/chat03-chat06-guest-a0-v1`
+- Base: Chat 00 PR #75 exact composition head `71ffe21b584a4f50512a268fbab5312e2a442dd3`
+- Current head: `2cdd964a879248a0b28115c9be295b18b716f4da`
+- PR state: **open, draft, unmerged, mergeable**.
+- Exact-head workflow run: `49704776485` — **SUCCESS**:
+  - `backend-tests`: 476 passed, 4 skipped, 1 warning.
+  - PostgreSQL migration integration: 5 passed.
+  - Live Docker sandbox: 3 passed.
+  - Live OCR: 1 passed.
+  - `frontend-build`: 28 Playwright/browser/accessibility tests passed; UX contract smoke checks passed for 18 navigation destinations; production build passed.
+  - `landing-integration`: 2 passed.
+
+### Implemented boundary
+
+- Chat 06's trusted `require_guest_access` result is adapted into a typed `guest_trial_user` actor; guest ID, session-row ID and principal ID remain distinct.
+- Added identity-only `GET /api/v1/landing/guest/session` and composed the guest-trial router on this draft integration branch.
+- Added ordered migrations `0012_guest_trial_foundation` → `0013_guest_trial_data` after Chat 00's `0011_business_proactive_security` head; Alembic metadata registration and baseline exclusions are synchronized.
+- Principal task processing rejects IDs that do not resolve to an active `UserIdentity`; task recovery selects only active principal-owned rows. Regression tests prove guest-owned rows cannot enter principal worker/recovery paths.
+- Guest policy remains **A0 / identity-only**. Model access, guest tasks, tools, agents, uploads, external integrations and principal-owned Resource persistence remain disabled. `GUEST_TRIAL_ENABLED=False` remains fail-closed.
+- A browser smoke-test race was corrected in the integration candidate by polling the owner-scoped goal list after the successful create response; no production UI behavior was relaxed.
+
+### Acceptance boundary
+
+The Chat 03 × Chat 06 guest identity integration is implementation-complete and exact-head CI-green on PR #100. It is **not** a formal merge/production acceptance. Chat 00 must review the candidate composition-root registration; guest execution remains disabled; all other Master Integration blockers (canonical capability registry, combined voice/avatar acceptance and remaining workstream synchronization) remain open. No approval, merge, deployment or production enablement is authorized.
