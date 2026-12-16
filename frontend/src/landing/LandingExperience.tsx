@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, BookOpen, BrainCircuit, Code2, MessageCircle, Mic, Palette, Send, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ArrowRight, BookOpen, BrainCircuit, Code2, MessageCircle, Mic, MicOff, Palette, Send, Sparkles, Volume2 } from "lucide-react";
 import { api } from "../api";
 import LandingCompanionStage from "./LandingCompanionStage";
+import { VoiceConversationController, type VoiceConversationState } from "../chat04/voiceConversation";
+import { createRendererBoundSpeechOutput } from "../chat04/companionSpeechBridge";
+import { createLandingTaskAdmissionAdapter } from "../chat04/landingTaskAdmission";
+import { resolveSpeechLocale } from "../chat04/speechLocale";
 
 const appHref = "/app#/overview";
 const palettes = [
@@ -37,7 +41,7 @@ function speakText(text: string, onEnd?: () => void) {
   window.speechSynthesis.speak(utterance);
 }
 
-function LandingAssistant() {
+function LandingAssistant({ characterId, speechEventTarget }: { characterId?: number; speechEventTarget: EventTarget }) {
   const [authenticated, setAuthenticated] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<LandingMessage[]>([]);
@@ -46,22 +50,65 @@ function LandingAssistant() {
   const [status, setStatus] = useState("Ready to help");
   const [speaking, setSpeaking] = useState(false);
   const [error, setError] = useState("");
+  const [voiceState, setVoiceState] = useState<VoiceConversationState>("idle");
+  const [pendingTranscript, setPendingTranscript] = useState("");
+  const voiceController = useRef<VoiceConversationController | null>(null);
+  const speechOutput = useMemo(() => characterId ? createRendererBoundSpeechOutput(characterId, speechEventTarget) : null, [characterId, speechEventTarget]);
   const bottom = useRef<HTMLDivElement>(null);
   const activeRequest = useRef(false);
 
   useEffect(() => {
     const signedIn = Boolean(localStorage.getItem("companion_api_token"));
     setAuthenticated(signedIn);
-    return () => window.speechSynthesis?.cancel();
+    return () => { voiceController.current?.dispose(); voiceController.current = null; window.speechSynthesis?.cancel(); };
   }, []);
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages]);
 
-  const introduce = () => {
+  const speakWithCompanion = (text: string) => {
+    if (!speechOutput) { speakText(text, () => { setSpeaking(false); setStatus("Ready to help"); }); return; }
     setSpeaking(true);
-    setStatus("Introducing Companion OS");
-    speakText(INTRO_SCRIPT, () => { setSpeaking(false); setStatus("Ready to help"); });
+    speechOutput(text, "en-IN", {
+      onStart: () => { setSpeaking(true); setStatus("Speaking"); },
+      onEnd: () => { setSpeaking(false); setStatus("Ready to help"); },
+      onError: () => { setSpeaking(false); setStatus("Speech unavailable"); },
+      onFallback: () => setStatus("Using browser speech fallback"),
+    });
   };
+  const introduce = () => { setStatus("Introducing Companion OS"); speakWithCompanion(INTRO_SCRIPT); };
+  const startVoice = () => {
+    if (!characterId || !speechOutput || voiceController.current) return;
+    const locale = resolveSpeechLocale(undefined, "en-IN");
+    if (!locale) { setError("Voice language is not supported."); return; }
+    try {
+      const controller = new VoiceConversationController({
+        locale, submitUserText: createLandingTaskAdmissionAdapter(characterId), speak: speechOutput,
+        callbacks: {
+          onStateChange: state => { setVoiceState(state); setStatus(state.replaceAll("_", " ")); },
+          onTranscriptReady: setPendingTranscript,
+          onAssistantText: text => setMessages(current => [...current, { role: "assistant", content: text }]),
+          onError: error => setError(String(error)),
+          onSpeechFallback: reason => setStatus(`Speech fallback: ${reason}`),
+          onInterrupted: () => setStatus("Listening · response interrupted"),
+        },
+      });
+      voiceController.current = controller;
+      if (!controller.start()) {
+        controller.dispose(); voiceController.current = null;
+        setError("Microphone capture could not start. Check browser support and microphone permission.");
+      }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Unable to start voice conversation."); }
+  };
+  const stopVoice = () => {
+    voiceController.current?.stop(); voiceController.current = null;
+    setVoiceState("completed"); setPendingTranscript(""); setSpeaking(false);
+  };
+  const confirmVoice = async () => {
+    const controller = voiceController.current;
+    if (!controller || !pendingTranscript.trim()) return;
+    if (await controller.confirmTranscript(pendingTranscript)) setPendingTranscript("");
+  };
+  const discardVoice = () => { voiceController.current?.cancelPendingTranscript(); setPendingTranscript(""); };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -104,8 +151,7 @@ function LandingAssistant() {
       if (!answer) throw new Error("The assistant did not return a response in time. Please try again.");
       setMessages(current => [...current, { role: "assistant", content: answer! }]);
       setStatus("Responded");
-      setSpeaking(true);
-      speakText(answer, () => { setSpeaking(false); setStatus("Ready to help"); });
+      speakWithCompanion(answer);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to reach the Companion OS assistant.");
       setStatus("Unavailable");
@@ -132,7 +178,7 @@ function LandingAssistant() {
         {messages.map((item, index) => (
           <div className={`cos-landing__message cos-landing__message--${item.role}`} key={item.message_id ?? `${item.role}-${index}`}>
             <span>{item.role === "assistant" ? "Companion" : "You"}</span><p>{item.content}</p>
-            {item.role === "assistant" && <button type="button" aria-label="Read response aloud" onClick={() => speakText(item.content)}><Volume2 size={14} /></button>}
+            {item.role === "assistant" && <button type="button" aria-label="Read response aloud" onClick={() => speakWithCompanion(item.content)}><Volume2 size={14} /></button>}
           </div>
         ))}
         {busy && <p className="cos-landing__assistant-status">Companion is thinking…</p>}
@@ -143,7 +189,15 @@ function LandingAssistant() {
           <label className="cos-visually-hidden" htmlFor="cos-companion-message">Ask Companion OS a question</label>
           <input id="cos-companion-message" value={draft} onChange={event => setDraft(event.target.value)} placeholder="Ask me anything about Companion OS…" maxLength={12000} disabled={busy} />
           <button type="submit" aria-label="Send message" disabled={busy || !draft.trim()}><Send size={17} /></button>
+          {["listening","transcribing","awaiting_confirmation","understanding","speaking"].includes(voiceState)
+            ? <button type="button" aria-label="Stop voice conversation" onClick={stopVoice}><MicOff size={17} /></button>
+            : <button type="button" aria-label="Start voice conversation" onClick={startVoice} disabled={!characterId || busy}><Mic size={17} /></button>}
         </form>
+        {pendingTranscript && <div className="cos-landing__voice-confirm">
+          <label htmlFor="cos-voice-transcript">Review recognized speech before sending</label>
+          <textarea id="cos-voice-transcript" value={pendingTranscript} onChange={event => setPendingTranscript(event.target.value)} />
+          <div><button type="button" onClick={confirmVoice} disabled={!pendingTranscript.trim()}>Confirm and send</button><button type="button" onClick={discardVoice}>Discard</button></div>
+        </div>}
       ) : (
         <div className="cos-landing__assistant-signin">
           <p>Sign in to start a private, intelligent conversation with your Companion.</p>
@@ -151,18 +205,28 @@ function LandingAssistant() {
         </div>
       )}
       {error && <p className="cos-landing__assistant-error" role="alert">{error}</p>}
-      <p className="cos-landing__assistant-note"><Mic size={13} /> Voice introduction and spoken replies are available. Text chat uses your authenticated Companion OS session.</p>
+      <p className="cos-landing__assistant-note"><Mic size={13} /> Microphone input uses browser speech recognition. Review and confirm every transcript before authenticated task admission. Spoken replies use the selected Character Studio voice and drive the same 3D renderer audio clock.</p>
     </section>
   );
 }
 
 export default function LandingExperience() {
+  const [characterId, setCharacterId] = useState<number>();
+  const speechEventTarget = useMemo(() => new EventTarget(), []);
   const [palette, setPalette] = useState<PaletteId>(() => {
     if (typeof window === "undefined") return "sakura";
     const saved = window.localStorage.getItem("cos-landing-palette");
     return palettes.some((item) => item.id === saved) ? (saved as PaletteId) : "sakura";
   });
   useEffect(() => { window.localStorage.setItem("cos-landing-palette", palette); }, [palette]);
+  useEffect(() => {
+    if (!localStorage.getItem("companion_api_token")) return;
+    let active = true;
+    api.get<Array<{ id: number }>>("/api/v1/character-studio/characters")
+      .then(characters => { if (active && Array.isArray(characters) && characters[0]?.id) setCharacterId(characters[0].id); })
+      .catch(() => { if (active) setCharacterId(undefined); });
+    return () => { active = false; };
+  }, []);
 
   return (
     <div className="cos-landing" data-palette={palette}>
@@ -203,11 +267,11 @@ export default function LandingExperience() {
           <div className="cos-landing__hero-visual">
             <div className="cos-landing__visual-label"><span aria-hidden="true" /> COMPANION · AI ASSISTANT</div>
             <div className="cos-landing__visual-orbit" aria-hidden="true" />
-            <LandingCompanionStage />
+            <LandingCompanionStage characterId={characterId} speechEventTarget={speechEventTarget} />
             <p className="cos-landing__visual-caption">Your intelligent guide to the Companion OS experience.</p>
           </div>
         </section>
-        <LandingAssistant />
+        <LandingAssistant characterId={characterId} speechEventTarget={speechEventTarget} />
         <section id="cos-platform" className="cos-landing__section" aria-labelledby="cos-platform-title">
           <p className="cos-eyebrow">THE PLATFORM</p><h2 id="cos-platform-title">A connected environment for meaningful progress.</h2>
           <p>Learning, intelligence, creative work and personal workflows come together in one evolving workspace.</p>
