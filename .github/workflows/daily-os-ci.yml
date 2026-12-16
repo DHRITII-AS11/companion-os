@@ -8,6 +8,7 @@ on:
       - "frontend/**"
       - "docs/**"
       - "scripts/**"
+      - "tests/landing/**"
       - ".github/**"
       - "README.md"
       - "CONTRIBUTING.md"
@@ -120,3 +121,41 @@ jobs:
         run: npm run test:e2e
       - name: Build frontend
         run: npm run build
+
+  landing-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-lock.txt
+      # Pin the independent WS-07 suite revision; only its tests are overlaid
+      # into this CI workspace. Production and Chat 00 files remain from this PR.
+      - uses: actions/checkout@v5
+        with:
+          repository: DHRITII-AS11/companion-os
+          ref: f043e1ad0a7f20653bea5af9cb700742182df297
+          path: ws07-tests
+          persist-credentials: false
+      - name: Install backend runtime for WS-07 composition suite
+        run: python -m pip install --upgrade pip && pip install -r backend/requirements-lock.txt
+      - name: Stage independent WS-07 test suite
+        run: |
+          test -f ws07-tests/tests/landing/run_phase4_composition.sh
+          test -f ws07-tests/tests/landing/integration/test_ws00_composition.py
+          mkdir -p tests/landing
+          cp -R ws07-tests/tests/landing/. tests/landing/
+      - name: Run actual WS-07 real-composition suite
+        env:
+          DATABASE_URL: sqlite:///./ci_landing_integration.db
+          SCHEDULER_ENABLED: "false"
+          PRINCIPAL_TOKEN_SECRET: "ci-only-principal-token-secret-not-for-production"
+        run: |
+          cd backend
+          alembic upgrade head
+          PYTHONPATH="$PWD" python -m pytest -q ../tests/landing/integration/test_ws00_composition.py
