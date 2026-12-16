@@ -28,6 +28,11 @@ class CapabilityDescriptor:
     capability_version: str
     label: str
     risk_tier: str
+    description: str = ""
+    category: str = "research"
+    guest_allowed: bool = False
+    requires_confirmation: bool = False
+    availability: str = "available"
 
 
 @dataclass(frozen=True)
@@ -214,6 +219,26 @@ class LandingCapabilityService:
         self._approvals = approvals
         self._executor = executor
 
+    def list_available(self, actor_id: str) -> list[CapabilityDescriptor]:
+        if self._registry is None:
+            return []
+        return self._registry.list_available(actor_id)
+
+    def public_catalogue(self, actor_id: str) -> list[dict[str, Any]]:
+        if self._registry is None:
+            return []
+        public_view = getattr(self._registry, "public_catalogue", None)
+        if callable(public_view):
+            return public_view(actor_id)
+        return [{
+            "id": item.capability_id, "version": item.capability_version,
+            "name": item.label, "description": item.description,
+            "category": item.category, "risk_tier": item.risk_tier,
+            "guest_allowed": item.guest_allowed,
+            "requires_confirmation": item.requires_confirmation,
+            "availability": item.availability,
+        } for item in self._registry.list_available(actor_id)]
+
     def invoke(self, db: Any, invocation: CapabilityInvocation) -> CapabilityExecutionResult:
         if not all((self._registry, self._policy, self._approvals, self._executor)):
             raise RuntimeError("Canonical capability execution seam is not configured.")
@@ -305,5 +330,14 @@ class LandingCapabilityService:
 
 
 def default_landing_capability_service() -> LandingCapabilityService:
-    """Unconfigured by default until Chat 00 injects approved canonical services."""
-    return LandingCapabilityService()
+    """Return the concrete principal-scoped registry, policy, approval gate and executor."""
+    from app.landing.orchestration.canonical_capabilities import (
+        CANONICAL_CAPABILITY_APPROVALS, CANONICAL_CAPABILITY_EXECUTOR,
+        CANONICAL_CAPABILITY_POLICY, CANONICAL_CAPABILITY_REGISTRY,
+    )
+    return LandingCapabilityService(
+        registry=CANONICAL_CAPABILITY_REGISTRY,
+        policy=CANONICAL_CAPABILITY_POLICY,
+        approvals=CANONICAL_CAPABILITY_APPROVALS,
+        executor=CANONICAL_CAPABILITY_EXECUTOR,
+    )
