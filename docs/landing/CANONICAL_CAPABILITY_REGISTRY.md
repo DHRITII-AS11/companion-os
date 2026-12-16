@@ -20,7 +20,7 @@ The graph is created by `default_landing_capability_service()` and injected into
 
 Both operations are read-only. Their result projections omit arbitrary payloads and return bounded metadata/content. Guest discovery is disabled for both.
 
-No write, external integration, publishing, payment, shell, filesystem or A2/A3/A4 capability is registered. Unknown capability IDs and versions are denied. The `LANDING_CAPABILITIES_ENABLED` environment flag can disable discovery and execution; when false, the registry returns no entries and refuses resolution.
+No write, external integration, publishing, payment, shell, filesystem or A2/A3/A4 capability is registered. Unknown capability IDs and versions are denied. The `LANDING_CAPABILITIES_ENABLED` environment flag is **off by default** and must be explicitly set to `true` to expose discovery and execution. When false or unset, the registry returns no entries and refuses resolution.
 
 ## Approval contract
 
