@@ -35,6 +35,10 @@ export type SpeechOutputCallbacks = {
   onMetadata?: (metadata: CharacterSpeechMetadata) => void;
   onFallback?: (reason: string) => void;
   onBufferingDelay?: (delayMs: number) => void;
+  /** The exact audio element that this output adapter owns and plays. */
+  onAudioElement?: (audio: HTMLAudioElement, metadata: CharacterSpeechMetadata) => void;
+  /** Browser speech boundary from the same utterance; renderer must not synthesize a second utterance. */
+  onBrowserBoundary?: (detail: { text: string; charIndex: number; charLength: number }) => void;
 };
 
 export type SpeechOutputRuntime = {
@@ -43,7 +47,7 @@ export type SpeechOutputRuntime = {
   createAudio: (url: string) => HTMLAudioElement;
   createObjectURL: (blob: Blob) => string;
   revokeObjectURL: (url: string) => void;
-  speakBrowser: (text: string, locale: SpeechLocale, callbacks: Pick<SpeechOutputCallbacks, "onStart" | "onEnd" | "onError">) => SpeechOutputSession | null;
+  speakBrowser: (text: string, locale: SpeechLocale, callbacks: Pick<SpeechOutputCallbacks, "onStart" | "onEnd" | "onError"> & { onBoundary?: (detail: { charIndex: number; charLength: number }) => void }) => SpeechOutputSession | null;
 };
 
 const AUDIO_PATH = /^\/api\/v1\/character-studio\/audio\/[0-9a-f-]{36}\.wav$/i;
@@ -78,6 +82,7 @@ const defaultRuntime: SpeechOutputRuntime = {
     utterance.onstart = () => callbacks.onStart?.();
     utterance.onend = () => callbacks.onEnd?.();
     utterance.onerror = (event) => callbacks.onError?.(event);
+    utterance.onboundary = (event) => callbacks.onBoundary?.({ charIndex: event.charIndex, charLength: event.charLength || 0 });
     window.speechSynthesis.speak(utterance);
     return { stop: () => window.speechSynthesis.cancel() };
   },
@@ -186,6 +191,7 @@ export function createCharacterSpeechOutput(
             onStart: () => { if (!stopped && !completed) callbacks.onStart?.(); },
             onEnd: finish,
             onError: fail,
+            onBoundary: (detail) => callbacks.onBrowserBoundary?.({ text: remainder, ...detail }),
           });
           if (!browser) {
             fail(new Error("Neither local audio playback nor browser speech synthesis is available."));
@@ -197,7 +203,7 @@ export function createCharacterSpeechOutput(
         }
       };
 
-      const playLocalAudio = (blob: Blob, onDone: () => void, onFailure: (alreadyStarted: boolean) => void) => {
+      const playLocalAudio = (blob: Blob, metadata: CharacterSpeechMetadata, onDone: () => void, onFailure: (alreadyStarted: boolean) => void) => {
         if (stopped || completed) return;
         objectUrl = runtime.createObjectURL(blob);
         const audio = runtime.createAudio(objectUrl);
@@ -238,6 +244,7 @@ export function createCharacterSpeechOutput(
           onFailure(playbackStarted);
         };
         active = { stop: release };
+        try { callbacks.onAudioElement?.(audio, metadata); } catch { /* Renderer observation must not own or interrupt audio playback. */ }
         try {
           const result = audio.play();
           if (result && typeof result.catch === "function") {
@@ -269,7 +276,7 @@ export function createCharacterSpeechOutput(
           const result = await runtime.synthesize(characterId, segment, locale, request.signal);
           if (stopped || request.signal.aborted) return;
           const offset = elapsedMs;
-          callbacks.onMetadata?.({
+          const metadata: CharacterSpeechMetadata = {
             engine: result.engine,
             language: result.language,
             duration_ms: result.duration_ms,
@@ -280,7 +287,8 @@ export function createCharacterSpeechOutput(
             streaming: chunks.length > 1,
             segment_index: index,
             segment_start_ms: offset,
-          });
+          };
+          callbacks.onMetadata?.(metadata);
 
           if (result.browser_speech_fallback || !isSafeAudioPath(result.audio_url)) {
             speakBrowserRemainder(result.warning || "A local speech engine is not configured.", index);
@@ -307,6 +315,7 @@ export function createCharacterSpeechOutput(
 
           playLocalAudio(
             blob,
+            metadata,
             () => {
               elapsedMs += Math.max(0, Number.isFinite(result.duration_ms) ? result.duration_ms : 0);
               void runSegment(index + 1);
