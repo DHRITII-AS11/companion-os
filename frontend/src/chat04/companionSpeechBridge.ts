@@ -1,4 +1,4 @@
-import { createCharacterSpeechOutput, type CharacterSpeechMetadata } from "./speechOutput";
+import { createCharacterSpeechOutput, type CharacterSpeechMetadata, type SpeechOutputRuntime } from "./speechOutput";
 import type { SpeechLocale } from "./speechRecognition";
 import type { SpeechOutputCallbacks, SpeechOutputSession } from "./voiceConversation";
 import {
@@ -25,6 +25,7 @@ const cueSource = (alignmentMode: string): "forced_alignment" | "estimated_phone
 export function createRendererBoundSpeechOutput(
   characterId: number,
   target: EventTarget,
+  runtime?: SpeechOutputRuntime,
 ): (text: string, locale: SpeechLocale, callbacks: SpeechOutputCallbacks) => SpeechOutputSession {
   if (!Number.isSafeInteger(characterId) || characterId <= 0) {
     throw new Error("A valid selected Character Studio character ID is required.");
@@ -47,7 +48,7 @@ export function createRendererBoundSpeechOutput(
       } as CompanionSpeechEventV1);
     };
 
-    const output = createCharacterSpeechOutput(characterId).speak(text, locale, {
+    const output = createCharacterSpeechOutput(characterId, runtime).speak(text, locale, {
       ...callbacks,
       onAudioElement: (audio: HTMLAudioElement, metadata: CharacterSpeechMetadata) => {
         emit({
