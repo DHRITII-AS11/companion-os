@@ -1,6 +1,7 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { Activity, BookOpen, Bot, BriefcaseBusiness, CalendarDays, CreditCard, Bell, ChevronRight, Code2, FileText, FolderKanban, GraduationCap, LayoutDashboard, Mic, Plus, Radio, Send, ShieldCheck, Sparkles, Target, Video, Workflow, Zap, Palette, Moon, Sun, Flower2, BookMarked, FlaskConical, BrainCircuit, Layers3, Trophy } from "lucide-react";
 import { api, API_BASE_URL } from "./api";
+import AuthenticatedCapabilityExplorer from "./capabilities/AuthenticatedCapabilityExplorer";
 import Companion3D from "./components/Companion3D";
 import CharacterStudio from "./components/CharacterStudio";
 import EngineeringArena from "./components/EngineeringArena";
@@ -15,12 +16,12 @@ import SakuraAcademy from "./components/SakuraAcademy";
 import IntelligenceHub from "./components/IntelligenceHub";
 import DailyOS from "./components/DailyOS";
 
-type Section="Overview"|"Intelligence Hub"|"Daily OS"|"Daily"|"Academy"|"Academy Workflows"|"Engineering Lab"|"Engineering Arena"|"Creator Studio"|"Workspaces"|"Agents"|"Career & Earning"|"Growth"|"Billing"|"Companion"|"Character Studio"|"Settings"|"Theme Studio";
+type Section="Overview"|"Capabilities"|"Intelligence Hub"|"Daily OS"|"Daily"|"Academy"|"Academy Workflows"|"Engineering Lab"|"Engineering Arena"|"Creator Studio"|"Workspaces"|"Agents"|"Career & Earning"|"Growth"|"Billing"|"Companion"|"Character Studio"|"Settings"|"Theme Studio";
 const sectionSlug=(value:Section)=>value.toLowerCase().replace(/&/g,"and").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 
 type Resource={id:number;type?:string;resource_type?:string;title:string;status:string;payload:any};
 const nav:{name:Section;icon:any;phase:number}[]=[
- {name:"Overview",icon:LayoutDashboard,phase:1},{name:"Intelligence Hub",icon:BrainCircuit,phase:2},{name:"Daily OS",icon:CalendarDays,phase:22},{name:"Daily",icon:CalendarDays,phase:7},{name:"Academy",icon:GraduationCap,phase:20},{name:"Academy Workflows",icon:BriefcaseBusiness,phase:17},{name:"Engineering Lab",icon:Code2,phase:8},{name:"Engineering Arena",icon:Target,phase:16},{name:"Creator Studio",icon:Video,phase:9},{name:"Workspaces",icon:FolderKanban,phase:5},{name:"Agents",icon:Bot,phase:4},{name:"Career & Earning",icon:BriefcaseBusiness,phase:17},{name:"Growth",icon:Target,phase:12},{name:"Billing",icon:CreditCard,phase:11},{name:"Companion",icon:Sparkles,phase:3},{name:"Character Studio",icon:Video,phase:15},{name:"Theme Studio",icon:Palette,phase:14},{name:"Settings",icon:ShieldCheck,phase:14}
+ {name:"Overview",icon:LayoutDashboard,phase:1},{name:"Intelligence Hub",icon:BrainCircuit,phase:2},{name:"Daily OS",icon:CalendarDays,phase:22},{name:"Daily",icon:CalendarDays,phase:7},{name:"Academy",icon:GraduationCap,phase:20},{name:"Academy Workflows",icon:BriefcaseBusiness,phase:17},{name:"Engineering Lab",icon:Code2,phase:8},{name:"Engineering Arena",icon:Target,phase:16},{name:"Creator Studio",icon:Video,phase:9},{name:"Workspaces",icon:FolderKanban,phase:5},{name:"Agents",icon:Bot,phase:4},{name:"Career & Earning",icon:BriefcaseBusiness,phase:17},{name:"Growth",icon:Target,phase:12},{name:"Billing",icon:CreditCard,phase:11},{name:"Companion",icon:Sparkles,phase:3},{name:"Character Studio",icon:Video,phase:15},{name:"Theme Studio",icon:Palette,phase:14},{name:"Settings",icon:ShieldCheck,phase:14},{name:"Capabilities",icon:Sparkles,phase:0}
 ];
 const sectionFromLocation=():Section=>{
  const slug=window.location.hash.replace(/^#\/?/,"").replace(/\/$/,"");
@@ -100,6 +101,7 @@ export default function App(){
  </div>
  <div className="overview-loop surface-card"><div><div className="eyebrow">THE COMPANION GROWTH LOOP</div><h3>From knowledge to income</h3><p>Build capability, create proof, turn proof into opportunity.</p></div><div className="growth-loop-steps"><span>Knowledge</span><ChevronRight size={14}/><span>Skills</span><ChevronRight size={14}/><span>Products</span><ChevronRight size={14}/><span>Opportunities</span><ChevronRight size={14}/><span>Income</span></div></div>
  </>}
+ {section==="Capabilities"&&<AuthenticatedCapabilityExplorer/>}
  {section==="Intelligence Hub"&&<IntelligenceHub onError={setError}/> }
  {section==="Daily OS"&&<DailyOS onError={setError} onNotice={setNotice} onNavigate={navigateSection}/> }
  {section==="Daily"&&<><Header eyebrow="FINITE DAILY FEED" title="A better scroll." desc="A balanced daily selection across technical foundations, engineering, technology awareness, creativity and career growth."/><div className="daily-toolbar"><div><b>{items.length} learning moments</b><small>Designed to be completed, not endlessly consumed.</small></div><button className="secondary-button" disabled={loading} onClick={async()=>{setLoading(true);try{await api.post("/api/v1/daily/generate");await load();}catch(e:any){setError(e.message||"Unable to generate today’s feed.");}finally{setLoading(false);}}}><Zap size={15}/> Generate today's feed</button></div><div className="daily-list">{items.map((r,i)=><div className={`daily-item ${done.includes(r.id)?"is-done":""}`}><button className="check-circle" aria-label={`${done.includes(r.id)?"Mark incomplete":"Mark complete"}: ${r.title}`} aria-pressed={done.includes(r.id)} onClick={()=>toggleDaily(r)}>{done.includes(r.id)?"✓":String(i+1).padStart(2,"0")}</button><div className="daily-copy"><span>{r.payload?.category} · {r.payload?.format}</span><b>{r.title}</b><p>{r.payload?.body}</p></div><div className="duration">{r.payload?.estimated_minutes} min</div></div>)}</div><TechnologyFeed/></>}

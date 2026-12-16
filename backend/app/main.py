@@ -45,11 +45,14 @@ from app.intelligence_hub import router as intelligence_hub_router
 from app.daily_os_intelligence import router as daily_os_intelligence_router, emit_activity_event
 from app.daily_os_ml import router as daily_os_ml_router
 from app.auth_routes import router as auth_router
+from app.guest_trial_routes import router as guest_trial_router
 from app.business_intelligence import router as business_router
 from app.personal_analytics import router as personal_analytics_router
 from app.proactive import router as proactive_router
 from app.companion_intelligence import seed_companion_knowledge
 from app.security_ops import router as security_ops_router
+from app.landing.orchestration.router import router as landing_intelligence_router, _process_task as process_landing_task
+from app.landing.orchestration.worker import recover_pending_tasks
 import logging
 import uuid
 import hashlib
@@ -137,6 +140,18 @@ async def lifespan(app: FastAPI):
             finally:
                 db.info.pop("principal_id", None)
     task=asyncio.create_task(scheduler_loop()) if settings.scheduler_enabled else None
+    # Recover durable informational Landing tasks after migrations and tenant setup.
+    # Recovery schedules processing on the event loop and never executes capabilities.
+    loop = asyncio.get_running_loop()
+    def schedule_landing_recovery(actor_id: str, task_id: str) -> None:
+        loop.call_soon_threadsafe(
+            lambda: asyncio.create_task(asyncio.to_thread(process_landing_task, actor_id, task_id))
+        )
+    try:
+        await asyncio.to_thread(recover_pending_tasks, process_task=schedule_landing_recovery)
+    except Exception:
+        logger.exception("Landing task recovery failed during startup")
+
     yield
     if task: task.cancel()
 
@@ -157,10 +172,13 @@ app.include_router(intelligence_hub_router)
 app.include_router(daily_os_intelligence_router)
 app.include_router(daily_os_ml_router)
 app.include_router(auth_router)
+app.include_router(guest_trial_router)
 app.include_router(business_router)
 app.include_router(personal_analytics_router)
 app.include_router(proactive_router)
 app.include_router(security_ops_router)
+# Guest identity lifecycle is composed separately; Landing guest access remains A0/fail-closed.
+app.include_router(landing_intelligence_router)
 app.add_middleware(CORSMiddleware,allow_origins=settings.allowed_origins,allow_credentials=False,allow_methods=["GET","POST","PUT","PATCH","DELETE"],allow_headers=["Authorization","Content-Type","X-Request-ID"],expose_headers=["Content-Disposition","X-Request-ID"])
 app.add_middleware(RequestSizeLimitMiddleware,max_bytes=settings.max_request_bytes,upload_max_bytes=settings.max_upload_bytes,media_upload_max_bytes=settings.max_media_upload_bytes)
 
