@@ -924,3 +924,25 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 @media(max-width:900px){
   .cos-landing__intro--hero h1 span{white-space:normal}
 }
+
+/* Landing palette modes: scoped to the public page; workspace theme tokens are untouched. */
+.cos-landing{--cos-palette-glow:rgba(184,168,232,.17);--cos-palette-orbit:rgba(174,195,238,.18);background:radial-gradient(ellipse at 50% -18%,var(--cos-palette-glow),transparent 48%),var(--cos-color-canvas)}
+.cos-landing[data-palette="sakura"]{--cos-color-canvas:#111016;--cos-color-surface:rgba(42,31,49,.76);--cos-color-surface-solid:#211b29;--cos-color-text:#f6eef7;--cos-color-text-muted:#c0afc5;--cos-color-text-subtle:#a99ab0;--cos-color-accent:#e3a5ca;--cos-color-accent-secondary:#b8a8e8;--cos-color-border:rgba(231,207,225,.18);--cos-palette-glow:rgba(218,145,196,.20);--cos-palette-orbit:rgba(228,178,221,.2)}
+.cos-landing[data-palette="aurora"]{--cos-color-canvas:#071513;--cos-color-surface:rgba(13,49,45,.76);--cos-color-surface-solid:#0d2926;--cos-color-text:#eafff8;--cos-color-text-muted:#a9d2c8;--cos-color-text-subtle:#83b8ad;--cos-color-accent:#70e0bb;--cos-color-accent-secondary:#72d9ee;--cos-color-border:rgba(137,232,210,.2);--cos-palette-glow:rgba(39,210,169,.2);--cos-palette-orbit:rgba(105,232,218,.2)}
+.cos-landing[data-palette="ember"]{--cos-color-canvas:#1a100f;--cos-color-surface:rgba(58,34,31,.78);--cos-color-surface-solid:#2c1c1a;--cos-color-text:#fff4ec;--cos-color-text-muted:#dfb9a8;--cos-color-text-subtle:#c69b8a;--cos-color-accent:#ffb16e;--cos-color-accent-secondary:#ff7e78;--cos-color-border:rgba(255,190,151,.2);--cos-palette-glow:rgba(247,119,75,.2);--cos-palette-orbit:rgba(255,171,117,.2)}
+.cos-landing[data-palette="glacier"]{--cos-color-canvas:#0b1220;--cos-color-surface:rgba(27,43,68,.78);--cos-color-surface-solid:#17243a;--cos-color-text:#eff7ff;--cos-color-text-muted:#b3c9e2;--cos-color-text-subtle:#91abc9;--cos-color-accent:#8dc9ff;--cos-color-accent-secondary:#b9a9ff;--cos-color-border:rgba(173,208,255,.2);--cos-palette-glow:rgba(101,158,236,.22);--cos-palette-orbit:rgba(171,185,255,.2)}
+.cos-landing__header-tools{display:flex;align-items:center;gap:12px}
+.cos-landing__palette-picker{display:inline-flex;align-items:center;gap:6px;padding:5px;border:1px solid var(--cos-color-border);border-radius:999px;background:var(--cos-color-surface);backdrop-filter:blur(var(--cos-glass-blur))}
+.cos-landing__palette-button{width:24px;height:24px;padding:3px;border:1px solid transparent;border-radius:50%;background:transparent;cursor:pointer;display:grid;place-items:center}
+.cos-landing__palette-button[aria-pressed="true"]{border-color:var(--cos-color-text);box-shadow:0 0 0 2px color-mix(in srgb,var(--cos-color-accent) 30%,transparent)}
+.cos-landing__palette-button>span:first-child{width:14px;height:14px;border-radius:50%;background:var(--palette-swatch);box-shadow:0 0 10px color-mix(in srgb,var(--palette-swatch) 55%,transparent)}
+.cos-landing__palette-button[data-palette-option="sakura"]{--palette-swatch:linear-gradient(135deg,#e3a5ca 0 50%,#b8a8e8 50%)}
+.cos-landing__palette-button[data-palette-option="aurora"]{--palette-swatch:linear-gradient(135deg,#70e0bb 0 50%,#72d9ee 50%)}
+.cos-landing__palette-button[data-palette-option="ember"]{--palette-swatch:linear-gradient(135deg,#ffb16e 0 50%,#ff7e78 50%)}
+.cos-landing__palette-button[data-palette-option="glacier"]{--palette-swatch:linear-gradient(135deg,#8dc9ff 0 50%,#b9a9ff 50%)}
+.cos-landing__palette-button:focus-visible{outline:2px solid var(--cos-color-accent-secondary);outline-offset:3px}
+.cos-landing__hero-visual{border-color:color-mix(in srgb,var(--cos-color-accent-secondary) 38%,var(--cos-color-border));background:radial-gradient(ellipse at 50% 42%,var(--cos-palette-glow),transparent 58%),linear-gradient(145deg,var(--cos-color-surface-solid),var(--cos-color-surface))}
+.cos-landing__hero-visual::after{border-color:var(--cos-palette-orbit);box-shadow:0 0 0 22px color-mix(in srgb,var(--cos-palette-orbit) 22%,transparent),0 0 0 48px color-mix(in srgb,var(--cos-palette-orbit) 14%,transparent),0 0 55px var(--cos-palette-glow)}
+.cos-landing__capability-card{background:linear-gradient(145deg,var(--cos-color-surface),color-mix(in srgb,var(--cos-color-surface) 78%,var(--cos-color-accent) 22%))}
+@media(max-width:680px){.cos-landing__header-tools{margin-left:auto;gap:8px}.cos-landing__palette-picker{gap:2px}.cos-landing__palette-button{width:22px;height:22px}.cos-landing__login{padding:9px 12px}}
+@media(prefers-reduced-motion:reduce){.cos-landing__palette-button{transition:none}}
