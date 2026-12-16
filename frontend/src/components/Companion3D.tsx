@@ -798,14 +798,8 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         element.dataset.pendingModelCount = String(pendingModelUrls.size);
         const loadedModel = gltf.scene as THREE.Object3D;
         if (disposed || requestId !== latestModelRequest) { disposeObjectResources(loadedModel); return; }
-        if (model) {
-          scene.remove(model);
-          releaseHolographicMaterials(model);
-          mixer?.stopAllAction();
-          mixer?.uncacheRoot(model);
-          mixer = null;
-          disposeObjectResources(model);
-        }
+        // Validate and frame the incoming asset before replacing the current
+        // model. A malformed upload must never blank a working companion preview.
         // Frame arbitrary GLB exports consistently instead of assuming every
         // authored model uses the same units, origin, or axis-aligned dimensions.
         loadedModel.updateMatrixWorld(true);
@@ -816,7 +810,8 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
           .every(Number.isFinite) && modelSize.y > 0.001 && modelSize.x > 0.001;
         if (!dimensionsAreValid) {
           disposeObjectResources(loadedModel);
-          element.dataset.modelLoaded = "false";
+          element.dataset.modelLoaded = model ? "true" : "false";
+          if (!model) avatar.visible = true;
           element.dataset.modelError = "The selected GLB/glTF has no renderable model bounds.";
           return;
         }
@@ -830,6 +825,14 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         loadedModel.position.y += -1.08 - modelBounds.min.y * fitScale;
         loadedModel.position.z -= modelCenter.z * fitScale;
         loadedModel.updateMatrixWorld(true);
+        if (model) {
+          scene.remove(model);
+          releaseHolographicMaterials(model);
+          mixer?.stopAllAction();
+          mixer?.uncacheRoot(model);
+          mixer = null;
+          disposeObjectResources(model);
+        }
 
         model = loadedModel;
         element.dataset.modelInstalledRequestId = String(requestId);
