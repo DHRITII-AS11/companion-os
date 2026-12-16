@@ -90,7 +90,7 @@ export default function AuthenticatedCapabilityExplorer() {
       )}
 
       {!loading && !error && items && items.length > 0 && (
-        <CapabilityExplorer capabilities={items} />
+        <CapabilityExplorer capabilities={items} initialView="all" />
       )}
     </section>
   );
