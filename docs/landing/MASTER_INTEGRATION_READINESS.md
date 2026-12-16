@@ -136,3 +136,35 @@ Exact-head workflow evidence:
 - At this report update, `landing-integration`, `frontend-build` and `backend-tests` were still in progress. No pass/fail conclusion is claimed.
 
 PR #98 remains draft/open/unmerged. This is not yet the final integrated candidate: Chat 01's latest renderer branch, Chat 04 voice/avatar bridge, Chat 06 guest actor integration, and the concrete canonical capability registry are not yet included or verified. The candidate must not be approved, merged, deployed or described as release-ready based on this partial composition.
+
+
+## 2026-12-16 — Guest A0 integration candidate and CI correction
+
+### Corrected migration finding
+
+The earlier audit statement that Chat 06 had no guest-trial migration was too broad: it inspected only the incremental patch of PR #87 and missed the migration work inherited from earlier stacked Chat 06 phases. PR #55 introduced the guest-trial foundation; PR #59 introduced guest-owned trial data. The current cross-workstream candidate, PR #100, explicitly carries forward these ordered migrations on the current Chat 00 composition base:
+
+- `0012_guest_trial_foundation` revises `0011_business_proactive_security` and creates `guest_trials`, `guest_sessions`, and `guest_quotas`.
+- `0013_guest_trial_data` revises `0012_guest_trial_foundation` and creates `guest_trial_records`.
+- `backend/migrations/env.py` registers the guest models; `0001_initial_schema.py` excludes these tables from baseline creation so the ordered revisions own their lifecycle.
+
+### Current guest integration candidate
+
+- PR #100: [integration: synchronize WS-03 with Chat 06 guest A0 identity](https://github.com/DHRITII-AS11/companion-os/pull/100)
+- Branch: `integration/chat03-chat06-guest-a0-v1`
+- Base: Chat 00 PR #75 exact head `71ffe21b584a4f50512a268fbab5312e2a442dd3`.
+- Candidate head before the latest CI correction: `34f6c3c3e6483cc4331783082399ede789df5ef7`; the branch subsequently advanced to `39899c85caf211de47fa893d5035debd2220d739` and then received the CI correction commit below.
+- The candidate carries WS-03 files from producer head `ac3a21aa642c1f9a68344d3a80f2a86758ff1922` and Chat 06 identity code from head `a672c94a3e351b6a4ef5400cdb0978294abefc7b`.
+- It adds a trusted resolver-to-actor adapter, identity-only `GET /api/v1/landing/guest/session`, guest route composition on this draft candidate, and worker/recovery guards that prevent guest IDs from entering principal task processing.
+- Guest access remains A0/identity-only: no guest task execution, model access, tools, agents, uploads, integrations, or principal-owned Resource persistence. `GUEST_TRIAL_ENABLED=False` remains fail-closed.
+
+### Exact CI result and correction
+
+- Workflow run `49703559325` checked out PR merge commit `29ed378c6a4798688185bd7a3e94d40ab7a10661`: frontend-build PASS; landing-integration PASS; backend-tests FAIL with 475 passed, 4 skipped, 1 failed.
+- The sole failure was `test_production_configuration_fails_closed`: the legacy test settings object omitted newly added guest-trial settings, and production validation defaulted those absent attributes to zero before reaching the expected encryption-key assertion.
+- Fix committed to the integration branch as `bca54e2d10e662c66bb6a2b989abf7098e1c19ab`: use the same bounded guest configuration defaults as the application Settings model when an optional settings object omits those fields. No validation ranges, security checks, or guest permissions were relaxed.
+- Fresh exact-commit push run `49704187722` and PR run `49704199072` were triggered for the correction. At the time of this update, final job completion is not yet verified; the guest integration gate remains **CI verification pending** until backend-tests, frontend-build and landing-integration pass on the latest exact PR head.
+
+### Ownership and release boundary
+
+PR #100 is a draft integration candidate only. Chat 00 owns the composition root and workflow; the guest router registration is isolated to this candidate and still requires Chat 00 review/acceptance. Chat 06 owns guest credential/session lifecycle and schema semantics; Chat 03 owns Landing actor adaptation and worker boundaries. GOV-LANDING-ROUTER-001 remains preserved. No approval, merge, deployment, production guest enablement, or release authorization is granted.
