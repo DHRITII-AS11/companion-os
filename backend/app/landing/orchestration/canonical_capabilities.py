@@ -77,21 +77,21 @@ class PrincipalCapabilityRegistry(CanonicalCapabilityRegistry):
 
     def resolve(self, capability_id: str, version: str) -> RegisteredCapability | None:
         item = self._by_key.get((capability_id, version))
-        if item is None or os.getenv("LANDING_CAPABILITIES_ENABLED", "true").casefold() not in {"1", "true", "yes", "on"}:
+        if item is None or os.getenv("LANDING_CAPABILITIES_ENABLED", "false").casefold() not in {"1", "true", "yes", "on"}:
             return None
         return item
 
     def list_available(self, actor_id: str) -> list[CapabilityDescriptor]:
         if not self._active_principal(actor_id):
             return []
-        if os.getenv("LANDING_CAPABILITIES_ENABLED", "true").casefold() not in {"1", "true", "yes", "on"}:
+        if os.getenv("LANDING_CAPABILITIES_ENABLED", "false").casefold() not in {"1", "true", "yes", "on"}:
             return []
         return [item.descriptor for item in self._entries]
 
     def public_catalogue(self, actor_id: str) -> list[dict[str, Any]]:
         if not self._active_principal(actor_id):
             return []
-        if os.getenv("LANDING_CAPABILITIES_ENABLED", "true").casefold() not in {"1", "true", "yes", "on"}:
+        if os.getenv("LANDING_CAPABILITIES_ENABLED", "false").casefold() not in {"1", "true", "yes", "on"}:
             return []
         return [{
             "id": item.descriptor.capability_id,
@@ -126,7 +126,7 @@ class PrincipalReadOnlyCapabilityPolicy(LandingCapabilityPolicy):
             and isinstance(arguments.get("query"), str)
             and 1 <= len(arguments["query"].strip()) <= 500
         )
-        enabled = os.getenv("LANDING_CAPABILITIES_ENABLED", "true").casefold() in {"1", "true", "yes", "on"}
+        enabled = os.getenv("LANDING_CAPABILITIES_ENABLED", "false").casefold() in {"1", "true", "yes", "on"}
         allowed = active and enabled and valid_args and descriptor.risk_tier == "A1"
         return CapabilityPolicyDecision(
             allowed=allowed,
