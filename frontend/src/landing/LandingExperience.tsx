@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { ArrowRight, BookOpen, BrainCircuit, Code2, Palette, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowRight, BookOpen, BrainCircuit, Code2, MessageCircle, Mic, Palette, Send, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { api } from "../api";
 import LandingCompanionStage from "./LandingCompanionStage";
 
 const appHref = "/app#/overview";
@@ -10,6 +11,8 @@ const palettes = [
   { id: "glacier", label: "Glacier", description: "Arctic blue and violet glass" },
 ] as const;
 type PaletteId = (typeof palettes)[number]["id"];
+type LandingMessage = { message_id?: string; role: "user" | "assistant"; content: string };
+type Envelope<T> = { data: T };
 
 const capabilityAreas = [
   { icon: BookOpen, title: "Learn", description: "Build knowledge through guided learning and focused practice." },
@@ -17,6 +20,136 @@ const capabilityAreas = [
   { icon: Palette, title: "Create", description: "Shape concepts into creative work and useful outcomes." },
   { icon: BrainCircuit, title: "Explore", description: "Research, connect information and move ideas forward." },
 ];
+
+const INTRO_SCRIPT = "Hello, and welcome to Companion OS. I'm your AI companion. I can help you learn new skills, build technical projects, create things, and explore ideas. You can ask me questions about the platform or tell me what you would like to accomplish. Let's take the next step together.";
+
+function speakText(text: string, onEnd?: () => void) {
+  if (!(typeof window !== "undefined" && "speechSynthesis" in window)) {
+    onEnd?.();
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "en-IN";
+  utterance.rate = .96;
+  utterance.pitch = 1.02;
+  utterance.onend = () => onEnd?.();
+  window.speechSynthesis.speak(utterance);
+}
+
+function LandingAssistant() {
+  const [authenticated, setAuthenticated] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<LandingMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("Ready to help");
+  const [speaking, setSpeaking] = useState(false);
+  const [error, setError] = useState("");
+  const bottom = useRef<HTMLDivElement>(null);
+  const activeRequest = useRef(false);
+
+  useEffect(() => {
+    const signedIn = Boolean(localStorage.getItem("companion_api_token"));
+    setAuthenticated(signedIn);
+    return () => window.speechSynthesis?.cancel();
+  }, []);
+
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages]);
+
+  const introduce = () => {
+    setSpeaking(true);
+    setStatus("Introducing Companion OS");
+    speakText(INTRO_SCRIPT, () => { setSpeaking(false); setStatus("Ready to help"); });
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const message = draft.trim();
+    if (!message || busy || !authenticated || activeRequest.current) return;
+    activeRequest.current = true;
+    setBusy(true);
+    setError("");
+    setDraft("");
+    setMessages(current => [...current, { role: "user", content: message }]);
+    setStatus("Thinking");
+    try {
+      let id = conversationId;
+      if (!id) {
+        const created = await api.post<Envelope<{ conversation_id: string }>>("/api/v1/landing/conversations", { title: "Landing companion" });
+        id = created.data.conversation_id;
+        setConversationId(id);
+      }
+      const idempotencyKey = crypto.randomUUID();
+      const admitted = await api.post<Envelope<{ task: { task_id: string } }>>(
+        `/api/v1/landing/conversations/${id}/tasks`,
+        { message, execution_preference: "suggest_only" },
+        { timeoutMs: 30000 },
+      );
+      const taskId = admitted.data.task.task_id;
+      let answer: string | null = null;
+      for (let attempt = 0; attempt < 55; attempt += 1) {
+        await new Promise(resolve => window.setTimeout(resolve, 1000));
+        const snapshot = await api.get<Envelope<{ messages: LandingMessage[] }>>(`/api/v1/landing/conversations/${id}`);
+        const assistant = [...snapshot.data.messages].reverse().find(item => item.role === "assistant");
+        if (assistant?.content) { answer = assistant.content; break; }
+        const task = await api.get<Envelope<{ task: { status: string } }>>(`/api/v1/landing/tasks/${taskId}`);
+        if (["failed", "cancelled", "rejected"].includes(task.data.task.status)) break;
+      }
+      if (!answer) throw new Error("The assistant did not return a response in time. Please try again.");
+      setMessages(current => [...current, { role: "assistant", content: answer! }]);
+      setStatus("Responded");
+      setSpeaking(true);
+      speakText(answer, () => { setSpeaking(false); setStatus("Ready to help"); });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Unable to reach the Companion OS assistant.");
+      setStatus("Unavailable");
+    } finally {
+      setBusy(false);
+      activeRequest.current = false;
+    }
+  };
+
+  return (
+    <section className="cos-landing__assistant" aria-label="Talk with your Companion">
+      <div className="cos-landing__assistant-heading">
+        <span className="cos-landing__assistant-icon"><MessageCircle size={18} /></span>
+        <div><strong>Meet your Companion</strong><small>{status}</small></div>
+        <span className="cos-landing__assistant-presence" aria-label="Assistant interface" />
+      </div>
+      <div className="cos-landing__assistant-intro">
+        <p>{INTRO_SCRIPT}</p>
+        <button type="button" className="cos-landing__speak-button" onClick={introduce} disabled={speaking}>
+          <Volume2 size={16} /> {speaking ? "Speaking…" : "Hear the introduction"}
+        </button>
+      </div>
+      <div className="cos-landing__assistant-messages" aria-live="polite" aria-relevant="additions text">
+        {messages.map((item, index) => (
+          <div className={`cos-landing__message cos-landing__message--${item.role}`} key={item.message_id ?? `${item.role}-${index}`}>
+            <span>{item.role === "assistant" ? "Companion" : "You"}</span><p>{item.content}</p>
+            {item.role === "assistant" && <button type="button" aria-label="Read response aloud" onClick={() => speakText(item.content)}><Volume2 size={14} /></button>}
+          </div>
+        ))}
+        {busy && <p className="cos-landing__assistant-status">Companion is thinking…</p>}
+        <div ref={bottom} />
+      </div>
+      {authenticated ? (
+        <form className="cos-landing__assistant-form" onSubmit={submit}>
+          <label className="cos-visually-hidden" htmlFor="cos-companion-message">Ask Companion OS a question</label>
+          <input id="cos-companion-message" value={draft} onChange={event => setDraft(event.target.value)} placeholder="Ask me anything about Companion OS…" maxLength={12000} disabled={busy} />
+          <button type="submit" aria-label="Send message" disabled={busy || !draft.trim()}><Send size={17} /></button>
+        </form>
+      ) : (
+        <div className="cos-landing__assistant-signin">
+          <p>Sign in to start a private, intelligent conversation with your Companion.</p>
+          <a href={appHref}>Sign in to chat <ArrowRight size={15} /></a>
+        </div>
+      )}
+      {error && <p className="cos-landing__assistant-error" role="alert">{error}</p>}
+      <p className="cos-landing__assistant-note"><Mic size={13} /> Voice introduction and spoken replies are available. Text chat uses your authenticated Companion OS session.</p>
+    </section>
+  );
+}
 
 export default function LandingExperience() {
   const [palette, setPalette] = useState<PaletteId>(() => {
@@ -35,13 +168,11 @@ export default function LandingExperience() {
           <span>Companion <b>OS</b></span>
         </a>
         <nav className="cos-landing__nav" aria-label="Main navigation">
-          <a href="#cos-platform">Platform</a>
-          <a href="#cos-capabilities">Capabilities</a>
-          <a href="#cos-about">About</a>
+          <a href="#cos-platform">Platform</a><a href="#cos-capabilities">Capabilities</a><a href="#cos-about">About</a>
         </nav>
         <div className="cos-landing__header-tools">
           <div className="cos-landing__palette-picker" role="group" aria-label="Landing page colour mode">
-            {palettes.map((item) => (
+            {palettes.map(item => (
               <button className="cos-landing__palette-button" type="button" key={item.id}
                 aria-label={`${item.label} colour mode`} aria-pressed={palette === item.id}
                 title={item.description} data-palette-option={item.id} onClick={() => setPalette(item.id)}>
@@ -52,52 +183,37 @@ export default function LandingExperience() {
           <a className="cos-landing__login" href={appHref}>Sign in <ArrowRight size={15} /></a>
         </div>
       </header>
-
       <main id="cos-main" className="cos-landing__main">
         <section className="cos-landing__hero" aria-labelledby="cos-title">
           <div className="cos-landing__intro cos-landing__intro--hero">
             <p className="cos-eyebrow">A PERSONAL GROWTH OPERATING SYSTEM</p>
             <h1 id="cos-title">One companion.<br /><span>Every possibility.</span></h1>
-            <p className="cos-landing__lead">
-              A connected space to learn, create, build and move your ideas forward.
-              Your workspace stays yours; your next step starts here.
-            </p>
+            <p className="cos-landing__lead">A connected space to learn, create, build and move your ideas forward. Your workspace stays yours; your next step starts here.</p>
             <div className="cos-landing__actions">
               <a className="cos-landing__primary" href={appHref}>Explore Companion OS <ArrowRight size={16} /></a>
               <a className="cos-landing__secondary" href="#cos-platform">Discover the platform</a>
             </div>
             <p className="cos-landing__note">Your connected workspace opens through the existing secure sign-in flow.</p>
           </div>
-
           <div className="cos-landing__hero-visual">
-            <div className="cos-landing__visual-label"><span aria-hidden="true" /> COMPANION · VISUAL PREVIEW</div>
+            <div className="cos-landing__visual-label"><span aria-hidden="true" /> COMPANION · AI ASSISTANT</div>
             <div className="cos-landing__visual-orbit" aria-hidden="true" />
             <LandingCompanionStage />
-            <p className="cos-landing__visual-caption">An evolving visual identity for your connected workspace.</p>
+            <p className="cos-landing__visual-caption">Your intelligent guide to the Companion OS experience.</p>
           </div>
         </section>
-
+        <LandingAssistant />
         <section id="cos-platform" className="cos-landing__section" aria-labelledby="cos-platform-title">
-          <p className="cos-eyebrow">THE PLATFORM</p>
-          <h2 id="cos-platform-title">A connected environment for meaningful progress.</h2>
+          <p className="cos-eyebrow">THE PLATFORM</p><h2 id="cos-platform-title">A connected environment for meaningful progress.</h2>
           <p>Learning, intelligence, creative work and personal workflows come together in one evolving workspace.</p>
         </section>
-
         <section id="cos-capabilities" className="cos-landing__capabilities" aria-labelledby="cos-capabilities-title">
-          <div className="cos-landing__capabilities-heading">
-            <div>
-              <p className="cos-eyebrow">POSSIBILITIES TO EXPLORE</p>
-              <h2 id="cos-capabilities-title">One space. Many ways forward.</h2>
-              <p>Explore the areas Companion OS brings together. Available tools and workflows depend on your workspace access.</p>
-            </div>
-            <a className="cos-landing__text-link" href={appHref}>Explore workspace <ArrowRight size={15} /></a>
-          </div>
+          <div className="cos-landing__capabilities-heading"><div><p className="cos-eyebrow">POSSIBILITIES TO EXPLORE</p><h2 id="cos-capabilities-title">One space. Many ways forward.</h2><p>Explore the areas Companion OS brings together. Available tools and workflows depend on your workspace access.</p></div><a className="cos-landing__text-link" href={appHref}>Explore workspace <ArrowRight size={15} /></a></div>
           <div className="cos-landing__capability-grid">
             {capabilityAreas.map(({ icon: Icon, title, description }) => (
               <a className="cos-landing__capability-card" href={appHref} key={title}>
                 <span className="cos-landing__capability-icon"><Icon size={20} aria-hidden="true" /></span>
-                <span className="cos-landing__capability-title">{title}</span>
-                <span className="cos-landing__capability-description">{description}</span>
+                <span className="cos-landing__capability-title">{title}</span><span className="cos-landing__capability-description">{description}</span>
                 <span className="cos-landing__capability-link">Explore <ArrowRight size={13} aria-hidden="true" /></span>
               </a>
             ))}
@@ -105,18 +221,12 @@ export default function LandingExperience() {
           <p className="cos-landing__note">Capability details are available inside your signed-in workspace.</p>
           <a className="cos-landing__text-link" href="/app#/capabilities">Sign in to explore your capabilities <ArrowRight size={15} /></a>
         </section>
-
         <section id="cos-about" className="cos-landing__closing" aria-labelledby="cos-about-title">
-          <Sparkles size={20} aria-hidden="true" />
-          <h2 id="cos-about-title">Make room for what comes next.</h2>
+          <Sparkles size={20} aria-hidden="true" /><h2 id="cos-about-title">Make room for what comes next.</h2>
           <a className="cos-landing__primary" href={appHref}>Enter Companion OS <ArrowRight size={16} /></a>
         </section>
       </main>
-
-      <footer className="cos-landing__footer">
-        <span>© {new Date().getFullYear()} Companion OS</span>
-        <a href={appHref}>Open workspace</a>
-      </footer>
+      <footer className="cos-landing__footer"><span>© {new Date().getFullYear()} Companion OS</span><a href={appHref}>Open workspace</a></footer>
     </div>
   );
 }
