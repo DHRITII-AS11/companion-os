@@ -10,9 +10,15 @@ const principalCatalogue = {
   meta: { api_version: "1.0", request_id: "req-capability-test", served_at: "2026-12-16T00:00:00Z" },
 };
 
-async function mockWorkspaceApi(page) {
+type CapabilityRoute = (route: import("@playwright/test").Route) => Promise<void>;
+
+async function mockWorkspaceApi(page, capabilityRoute?: CapabilityRoute) {
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/landing/capabilities") && capabilityRoute) {
+      await capabilityRoute(route);
+      return;
+    }
     let body = [];
     if (path.endsWith("/analytics")) body = { total_records: 0, completed_records: 0, memory_count: 0, workflow_count: 0 };
     else if (path.endsWith("/implementation")) body = [];
@@ -46,8 +52,7 @@ test("public Landing remains metadata-only and routes capability discovery throu
 });
 
 test("authenticated shell mounts the actual Chat 05 explorer and renders server catalogue cards", async ({ page }) => {
-  await mockWorkspaceApi(page);
-  await page.route("**/api/v1/landing/capabilities", async (route) => {
+  await mockWorkspaceApi(page, async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(principalCatalogue) });
   });
   await page.goto("/app");
@@ -65,8 +70,7 @@ test("authenticated explorer exposes a truthful empty state when the server cata
 });
 
 test("authenticated explorer announces loading while the catalogue request is pending", async ({ page }) => {
-  await mockWorkspaceApi(page);
-  await page.route("**/api/v1/landing/capabilities", async (route) => {
+  await mockWorkspaceApi(page, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 250));
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(principalCatalogue) });
   });
@@ -77,8 +81,7 @@ test("authenticated explorer announces loading while the catalogue request is pe
 });
 
 test("malformed catalogue payload is rejected atomically instead of partially rendered", async ({ page }) => {
-  await mockWorkspaceApi(page);
-  await page.route("**/api/v1/landing/capabilities", async (route) => {
+  await mockWorkspaceApi(page, async (route) => {
     const malformed = structuredClone(principalCatalogue);
     malformed.data.items[1].version = "not-a-semver";
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(malformed) });
@@ -90,9 +93,8 @@ test("malformed catalogue payload is rejected atomically instead of partially re
 });
 
 test("API failures expose retry without crashing the authenticated shell", async ({ page }) => {
-  await mockWorkspaceApi(page);
   let attempts = 0;
-  await page.route("**/api/v1/landing/capabilities", async (route) => {
+  await mockWorkspaceApi(page, async (route) => {
     attempts += 1;
     if (attempts === 1) {
       await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "Capability service temporarily unavailable." }) });
@@ -110,8 +112,7 @@ test("API failures expose retry without crashing the authenticated shell", async
 });
 
 test("expired or absent principal session is denied and directs the user to sign in", async ({ page }) => {
-  await mockWorkspaceApi(page);
-  await page.route("**/api/v1/landing/capabilities", async (route) => {
+  await mockWorkspaceApi(page, async (route) => {
     await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ detail: "A valid principal access token is required" }) });
   });
   await page.goto("/app");
