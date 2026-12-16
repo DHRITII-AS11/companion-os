@@ -31,6 +31,8 @@ export type SpeechOutputCallbacks = {
   onMetadata?: (metadata: CharacterSpeechMetadata) => void;
   onFallback?: (reason: string) => void;
   onBufferingDelay?: (delayMs: number) => void;
+  onAudioElement?: (audio: HTMLAudioElement, metadata: CharacterSpeechMetadata) => void;
+  onBrowserBoundary?: (detail: { text: string; charIndex: number; charLength: number }) => void;
 };
 
 export type VoiceConversationCallbacks = {
@@ -40,6 +42,8 @@ export type VoiceConversationCallbacks = {
   onAssistantText?: (text: string) => void;
   onInterrupted?: () => void;
   onSpeechMetadata?: (metadata: CharacterSpeechMetadata) => void;
+  onSpeechAudio?: (audio: HTMLAudioElement, metadata: CharacterSpeechMetadata) => void;
+  onSpeechBrowserBoundary?: (detail: { text: string; charIndex: number; charLength: number }) => void;
   onSpeechFallback?: (reason: string) => void;
   onError?: (error: SpeechRecognitionFailure | "response-failed" | "speech-output-failed") => void;
   onVoiceActivityError?: (error: Error) => void;
@@ -464,6 +468,12 @@ export class VoiceConversationController {
       },
       onMetadata: (metadata) => {
         if (turn === this.turn && !this.disposed) this.callbacks.onSpeechMetadata?.(metadata);
+      },
+      onAudioElement: (audio, metadata) => {
+        if (turn === this.turn && !this.disposed) this.callbacks.onSpeechAudio?.(audio, metadata);
+      },
+      onBrowserBoundary: (detail) => {
+        if (turn === this.turn && !this.disposed) this.callbacks.onSpeechBrowserBoundary?.(detail);
       },
       onBufferingDelay: (delayMs) => {
         if (turn === this.turn && !this.disposed) this.recordMetric("audio_buffering_delay_ms", delayMs);
