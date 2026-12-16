@@ -148,8 +148,8 @@ jobs:
         run: |
           test -f ws07-tests/tests/landing/run_phase4_composition.sh
           test -f ws07-tests/tests/landing/integration/test_ws00_composition.py
-          mkdir -p tests/landing
-          cp -R ws07-tests/tests/landing/. tests/landing/
+          mkdir -p tests/landing/integration
+          cp -R ws07-tests/tests/landing/integration/. tests/landing/integration/
       - name: Run actual WS-07 real-composition suite
         env:
           DATABASE_URL: sqlite:///./ci_landing_integration.db
