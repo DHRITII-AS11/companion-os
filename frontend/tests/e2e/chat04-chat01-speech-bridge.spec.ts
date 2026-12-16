@@ -42,7 +42,7 @@ async function installVoiceFixtures(page: Page) {
       (window as any).__playedSpeechAudio.push(audio);
       audio.dispatchEvent(new Event("play"));
       audio.__playTimer = window.setTimeout(() => {
-        if (!audio.__testPaused) audio.dispatchEvent(new Event("ended"));
+        if (!audio.__testPaused) audio.onended?.(new Event("ended") as any);
       }, 900);
       return Promise.resolve();
     };
@@ -171,7 +171,7 @@ test.describe("Chat 04 voice controller ↔ Chat 01 renderer integration", () =>
     await expect(stage).toHaveAttribute("data-speech-segment-index", "0", { timeout: 10_000 });
     await expect.poll(() => page.evaluate(() => Boolean((window as any).__vadOptions))).toBe(true);
 
-    await page.evaluate(() => (window as any).__vadOptions.onSpeechStart());
+    await page.evaluate(() => (window as any).__vadOptions.onSpeechRealStart());
     await expect(stage).toHaveAttribute("data-speech-state", "interrupted", { timeout: 5_000 });
     await expect.poll(() => page.evaluate(() => (window as any).__playedSpeechAudio.every((audio: any) => audio.paused))).toBe(true);
     await page.waitForTimeout(1_000);
@@ -185,7 +185,7 @@ test.describe("Chat 04 voice controller ↔ Chat 01 renderer integration", () =>
     await startAndConfirmVoiceTurn(page);
     await expect(page.locator(".character-live-3d .avatar-stage")).toHaveAttribute("data-speech-segment-index", "0", { timeout: 10_000 });
     await page.getByRole("button", { name: "Overview" }).click();
-    await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening)/ })).toBeVisible();
+    await expect(page.getByTestId("character-voice-conversation")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as any).__playedSpeechAudio.every((audio: any) => audio.paused))).toBe(true);
   });
 });
