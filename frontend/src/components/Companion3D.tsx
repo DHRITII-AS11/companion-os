@@ -512,6 +512,7 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
         activeAudio?.pause();
         activeAudio = null;
         activeCues = [];
+        activeSpeechSegmentStartMs = 0;
         setViseme("rest");
         applyExpression("listening");
       } else if (performance.now() > speakingUntil) {
