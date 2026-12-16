@@ -76,6 +76,8 @@ export default function LandingExperience() {
               </a>
             ))}
           </div>
+          <p className="cos-landing__note">Capability details are available inside your signed-in workspace.</p>
+          <a className="cos-landing__text-link" href="/app#/capabilities">Sign in to explore your capabilities <ArrowRight size={15} /></a>
         </section>
 
         <section id="cos-about" className="cos-landing__closing" aria-labelledby="cos-about-title">
