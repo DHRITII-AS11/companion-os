@@ -22,8 +22,9 @@ The evidence schema, fail-closed validator, blocked starter manifest, unit tests
 ## Exact candidate CI evidence
 
 Candidate branch: `integration/task4-unified-landing-candidate-v1`  
-Verified candidate SHA: `7bb8d161e68926e257ccbf8a07b0d66b35f75de2`  
-GitHub Actions run #3185: https://github.com/DHRITII-AS11/companion-os/actions/runs/49810799993
+Verified candidate SHA: `85657f8f744c24a803e59483082efb164e2cc023`  
+GitHub Actions PR run #3191: https://github.com/DHRITII-AS11/companion-os/actions/runs/49813219800  
+GitHub Actions push run #3190: https://github.com/DHRITII-AS11/companion-os/actions/runs/49813205081
 
 All three jobs completed successfully on this exact SHA:
 - `backend-tests`: PASS (backend compile/contracts, live sandbox isolation, OCR, backend tests and SQLite/PostgreSQL migration suites).
@@ -34,10 +35,10 @@ This is exact-head automated CI evidence only. It does not establish that all te
 
 ## Deployment / preview status
 
-Cloudflare's PR integration reports exact candidate SHA `7bb8d161e68926e257ccbf8a07b0d66b35f75de2` as **Deployed**.
+Cloudflare's PR integration reports exact candidate SHA `85657f8f744c24a803e59483082efb164e2cc023` as **Deployed**.
 
-Preview URL: https://85c6b7d4-companion-os.dhritii-designs.workers.dev  
-Deployment ID: `85c6b7d4-3abe-48db-b8db-ed7862a8e0c3`
+Preview URL: https://ac6c9568-companion-os.dhritii-designs.workers.dev  
+Deployment ID: `ac6c9568-dd9c-4ba8-97d5-bc8a92000c2e`
 
 A successful provider deployment is not a substitute for browser, device, microphone or full journey acceptance against the preview; those checks remain pending.
 
@@ -53,4 +54,4 @@ Keep all mandatory gates required. Do not mark unverified gates passing, enable 
 
 ## Decision
 
-**Automated unified-candidate CI: PASS. Cloudflare preview deployment: DEPLOYED. Release acceptance: BLOCKED.** This document records evidence and outstanding gates; it does not authorize merge, production deployment or production feature enablement.
+**Automated unified-candidate CI (SHA `85657f8`): PASS on PR run #3191 and push run #3190. Cloudflare preview deployment: DEPLOYED. Release acceptance: BLOCKED.** This document records evidence and outstanding gates; it does not authorize merge, production deployment or production feature enablement.
