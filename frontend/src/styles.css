@@ -1181,3 +1181,87 @@ body{
 :root[data-theme="sakura-day"] .nav-item{color:#625363}
 :root[data-theme="sakura-day"] .nav-item.active{color:#302632;background:#eadfe8;box-shadow:inset 3px 0 #80506e}
 :root[data-theme="sakura-day"] .primary-button{color:#fff;background:linear-gradient(110deg,#80506e,#887bb1)}
+
+
+/* Four selectable atmosphere palettes. Sakura Day remains the accessible light mode. */
+:root[data-theme="aurora-dusk"]{
+  --cos-glass-line:rgba(113,238,218,.2);
+  color-scheme:dark;
+}
+:root[data-theme="aurora-dusk"] body,
+:root[data-theme="aurora-dusk"] .app-shell{
+  color:#e4fff9;
+  background:
+    radial-gradient(ellipse at 78% 4%,rgba(80,222,196,.2),transparent 38%),
+    radial-gradient(ellipse at 8% 58%,rgba(133,112,255,.18),transparent 42%),
+    linear-gradient(145deg,#061318,#0b2830 55%,#10152d);
+}
+:root[data-theme="aurora-dusk"] .sidebar,
+:root[data-theme="aurora-dusk"] .topbar{background:rgba(5,24,29,.78);border-color:rgba(113,238,218,.16)}
+:root[data-theme="aurora-dusk"] .nav-item.active{color:#aaffeb;background:linear-gradient(90deg,rgba(73,220,190,.2),rgba(111,126,255,.08));box-shadow:inset 2px 0 #62e5cb}
+:root[data-theme="aurora-dusk"] .primary-button,
+:root[data-theme="aurora-dusk"] .send-button{color:#06201e;background:linear-gradient(110deg,#75f0d2,#9aa7ff)}
+:root[data-theme="aurora-dusk"] .surface-card,
+:root[data-theme="aurora-dusk"] .focus-panel,
+:root[data-theme="aurora-dusk"] .form-card,
+:root[data-theme="aurora-dusk"] .chat-card,
+:root[data-theme="aurora-dusk"] .theme-studio-side,
+:root[data-theme="aurora-dusk"] .theme-controls{
+  color:#e4fff9;border-color:rgba(113,238,218,.2)!important;
+  background:linear-gradient(145deg,rgba(12,52,58,.82),rgba(8,27,43,.88))!important;
+}
+:root[data-theme="aurora-dusk"] .page-heading h1,
+:root[data-theme="aurora-dusk"] .section-header h2,
+:root[data-theme="aurora-dusk"] .section-row h2,
+:root[data-theme="aurora-dusk"] .theme-controls h3{color:#edfffb}
+:root[data-theme="aurora-dusk"] .text-button,
+:root[data-theme="aurora-dusk"] .hero-content h2 em{color:#76ecd4}
+
+:root[data-theme="ember-glow"]{
+  --cos-glass-line:rgba(255,177,126,.2);
+  color-scheme:dark;
+}
+:root[data-theme="ember-glow"] body,
+:root[data-theme="ember-glow"] .app-shell{
+  color:#fff0e5;
+  background:
+    radial-gradient(ellipse at 82% 0%,rgba(255,139,87,.2),transparent 38%),
+    radial-gradient(ellipse at 10% 62%,rgba(255,194,103,.12),transparent 40%),
+    linear-gradient(145deg,#120d0c,#2a1916 56%,#17111b);
+}
+:root[data-theme="ember-glow"] .sidebar,
+:root[data-theme="ember-glow"] .topbar{background:rgba(24,15,13,.8);border-color:rgba(255,177,126,.16)}
+:root[data-theme="ember-glow"] .nav-item.active{color:#ffd0ad;background:linear-gradient(90deg,rgba(255,144,92,.2),rgba(255,197,109,.07));box-shadow:inset 2px 0 #ff9a68}
+:root[data-theme="ember-glow"] .primary-button,
+:root[data-theme="ember-glow"] .send-button{color:#2b160e;background:linear-gradient(110deg,#ffad7c,#ffd27a)}
+:root[data-theme="ember-glow"] .surface-card,
+:root[data-theme="ember-glow"] .focus-panel,
+:root[data-theme="ember-glow"] .form-card,
+:root[data-theme="ember-glow"] .chat-card,
+:root[data-theme="ember-glow"] .theme-studio-side,
+:root[data-theme="ember-glow"] .theme-controls{
+  color:#fff0e5;border-color:rgba(255,177,126,.2)!important;
+  background:linear-gradient(145deg,rgba(64,37,29,.84),rgba(30,22,25,.9))!important;
+}
+:root[data-theme="ember-glow"] .page-heading h1,
+:root[data-theme="ember-glow"] .section-header h2,
+:root[data-theme="ember-glow"] .section-row h2,
+:root[data-theme="ember-glow"] .theme-controls h3{color:#fff4e9}
+:root[data-theme="ember-glow"] .text-button,
+:root[data-theme="ember-glow"] .hero-content h2 em{color:#ffb27f}
+
+/* Ambient switch controls the decorative glow layer, not content contrast. */
+:root[data-ambient="off"] .app-shell::before{opacity:0!important}
+:root[data-ambient="off"] .cos-landing{background-image:linear-gradient(145deg,#050914,#0b1831 58%,#070d1b)}
+:root[data-theme="aurora-dusk"] .hero-card,
+:root[data-theme="aurora-dusk"] .cos-landing__hero-visual{background:radial-gradient(ellipse at 80% 15%,rgba(89,237,204,.26),transparent 45%),linear-gradient(125deg,#103c43,#102b3b 60%,#25214b)}
+:root[data-theme="ember-glow"] .hero-card,
+:root[data-theme="ember-glow"] .cos-landing__hero-visual{background:radial-gradient(ellipse at 80% 15%,rgba(255,165,105,.25),transparent 45%),linear-gradient(125deg,#49271e,#30201d 60%,#342333)}
+.theme-choice{transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.theme-choice:hover{transform:translateY(-3px);box-shadow:0 16px 38px rgba(0,0,0,.2)}
+.theme-preview{position:relative;overflow:hidden}
+.theme-preview.aurora-dusk{background:radial-gradient(circle at 72% 22%,#55dfc1,transparent 38%),linear-gradient(135deg,#071a20,#26305a)}
+.theme-preview.ember-glow{background:radial-gradient(circle at 72% 22%,#ff9a68,transparent 38%),linear-gradient(135deg,#17100e,#563326)}
+.theme-preview.aurora-dusk .preview-sidebar{background:rgba(3,22,27,.8)}
+.theme-preview.ember-glow .preview-sidebar{background:rgba(25,15,12,.8)}
+@media(prefers-reduced-motion:reduce){.theme-choice{transition:none}}
