@@ -13,6 +13,8 @@ import "./capabilityDetails.css";
 export type CapabilityExplorerProps = {
   capabilities: CapabilityCardModel[];
   featuredIds?: readonly string[];
+  /** Initial browse mode selected by the containing workspace surface. */
+  initialView?: "featured" | "categories" | "all";
   onCapabilitySelect?: (capability: CapabilityCardModel) => void;
   /** Validated output from Chat 03 intent_classification; never raw user text. */
   intentClassification?: unknown;
@@ -24,6 +26,7 @@ export type CapabilityExplorerProps = {
 export function CapabilityExplorer({
   capabilities,
   featuredIds = [],
+  initialView = "featured",
   onCapabilitySelect,
   intentClassification,
   preferences,
@@ -32,7 +35,7 @@ export function CapabilityExplorer({
     () => buildCapabilityExplorerIA(capabilities, featuredIds),
     [capabilities, featuredIds],
   );
-  const [state, setState] = useState(INITIAL_CAPABILITY_EXPLORER_STATE);
+  const [state, setState] = useState(() => ({ ...INITIAL_CAPABILITY_EXPLORER_STATE, view: initialView }));
   const [searchQuery, setSearchQuery] = useState("");
   const searchId = useId();
   const resultsId = useId();
