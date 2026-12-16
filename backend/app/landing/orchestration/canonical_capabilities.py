@@ -8,11 +8,13 @@ plan-bound approval implementation and security review.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import os
 import re
+import uuid
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, SHARED_RESOURCE_TYPES
@@ -138,17 +140,77 @@ class PrincipalReadOnlyCapabilityPolicy(LandingCapabilityPolicy):
         )
 
 
-class DenyUnimplementedPlanBoundApprovals(PlanBoundApprovalConsumer):
-    """Fail-closed adapter until durable approval issuance/consumption is implemented.
+def issue_plan_bound_approval(db: Session, *, actor_id: str, task_id: str, step_id: str,
+                             plan_revision: int, capability_id: str, capability_version: str,
+                             argument_digest: str, target_effect_digest: str,
+                             approved_by: str) -> str:
+    """Persist an approval only after the trusted approval route verifies human intent.
 
-    The current registry contains no A2/A3 capability, so this adapter cannot
-    block any registered supported operation. It deliberately never accepts a
-    caller-supplied approval or treats UI confirmation as authorization.
+    This function is deliberately not exposed as a public route by this increment.
+    Callers must establish ownership, plan revision and explicit confirmation first.
     """
+    if db.info.get("principal_id") != actor_id or approved_by != actor_id:
+        raise PermissionError("Approval issuer must be the active task principal")
+    if (not task_id or not step_id or isinstance(plan_revision, bool)
+            or not isinstance(plan_revision, int) or plan_revision < 1
+            or not capability_id or not capability_version
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", argument_digest)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", target_effect_digest)):
+        raise ValueError("Plan-bound approval binding is invalid")
+    approval_id = str(uuid.uuid4())
+    db.add(Resource(
+        owner_id=actor_id,
+        resource_type="landing_capability_approval",
+        title=f"Approval for {capability_id}",
+        status="approved",
+        payload={
+            "approval_id": approval_id, "task_id": task_id, "step_id": step_id,
+            "plan_revision": plan_revision, "capability_id": capability_id,
+            "capability_version": capability_version, "argument_digest": argument_digest,
+            "target_effect_digest": target_effect_digest, "approved_by": approved_by,
+            "approved_at": datetime.now(timezone.utc).isoformat(),
+        },
+    ))
+    db.flush()
+    return approval_id
+
+
+class DatabasePlanBoundApprovalConsumer(PlanBoundApprovalConsumer):
+    """Atomically consume an owner-scoped, one-time approval in the caller transaction."""
 
     def consume_once(self, db: Any, *, actor_id: str, task_id: str, step_id: str,
                      plan_revision: int, capability_id: str, capability_version: str,
                      argument_digest: str, target_effect_digest: str) -> bool:
+        if db.info.get("principal_id") != actor_id:
+            return False
+        rows = db.scalars(select(Resource).where(
+            Resource.owner_id == actor_id,
+            Resource.resource_type == "landing_capability_approval",
+            Resource.status == "approved",
+        ).order_by(Resource.created_at.asc()).with_for_update()).all()
+        for row in rows:
+            payload = row.payload if isinstance(row.payload, dict) else {}
+            expected = {
+                "task_id": task_id, "step_id": step_id, "plan_revision": plan_revision,
+                "capability_id": capability_id, "capability_version": capability_version,
+                "argument_digest": argument_digest,
+                "target_effect_digest": target_effect_digest,
+                "approved_by": actor_id,
+            }
+            if any(payload.get(key) != value for key, value in expected.items()):
+                continue
+            consumed_payload = dict(payload)
+            consumed_payload["consumed_at"] = datetime.now(timezone.utc).isoformat()
+            changed = db.execute(update(Resource).where(
+                Resource.id == row.id,
+                Resource.owner_id == actor_id,
+                Resource.resource_type == "landing_capability_approval",
+                Resource.status == "approved",
+            ).values(status="consumed", payload=consumed_payload,
+                     updated_at=datetime.now(timezone.utc)).execution_options(synchronize_session=False))
+            if changed.rowcount == 1:
+                db.flush()
+                return True
         return False
 
 
@@ -198,5 +260,5 @@ class PrincipalReadOnlyCapabilityExecutor(CanonicalCapabilityExecutor):
 
 CANONICAL_CAPABILITY_REGISTRY = PrincipalCapabilityRegistry()
 CANONICAL_CAPABILITY_POLICY = PrincipalReadOnlyCapabilityPolicy()
-CANONICAL_CAPABILITY_APPROVALS = DenyUnimplementedPlanBoundApprovals()
+CANONICAL_CAPABILITY_APPROVALS = DatabasePlanBoundApprovalConsumer()
 CANONICAL_CAPABILITY_EXECUTOR = PrincipalReadOnlyCapabilityExecutor()
