@@ -139,7 +139,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: DHRITII-AS11/companion-os
-          ref: 917a9af9b60fcd4afd81403fe908f02d36eb8c20
+          ref: f043e1ad0a7f20653bea5af9cb700742182df297
           path: ws07-tests
           persist-credentials: false
       - name: Install backend runtime for WS-07 composition suite
