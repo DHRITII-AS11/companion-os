@@ -119,3 +119,20 @@ The Chat 04 PR #92 head `e402dc83684d5ad802f4ac56d2dac7888a5d188b` compared with
 ### Execution decision
 
 No cross-branch integration branch was created in this audit: the public shell and voice/avatar branches are substantially diverged, overlap shared frontend files, and the responsible producers have not confirmed the synchronization contract. Creating a synthetic candidate now would risk silently taking ownership of Chat 02/01/04 changes. Next safe action is owner-confirmed shell synchronization and voice bridge contract, followed by a draft integration candidate and exact-SHA CI. All PRs remain open/unmerged; no approval, merge or deployment is authorized.
+
+
+## 2026-12-16 — first synchronized public-shell draft candidate
+
+A first-pass integration experiment is now available as [PR #98](https://github.com/DHRITII-AS11/companion-os/pull/98).
+
+- Branch: `integration/chat02-public-shell-chat00-candidate-v1`
+- Base: Chat 00 PR #75 exact head `71ffe21b584a4f50512a268fbab5312e2a442dd3`
+- Candidate head: `a5b0e9649e4c1c6f73b9cee7c88f03bcf8b52507`
+- Scope: Chat 02 public route selection, LandingExperience, lazy/reduced-motion Companion presentation adapter, landing design tokens/isolated styles, public/authenticated route browser tests, and frontend entrypoint routing.
+- Workspace routes `/app` and legacy root hash routes remain behind the existing `AuthGate`. Renderer internals are not modified.
+
+Exact-head workflow evidence:
+- Push run `49699074569` was created for candidate SHA `a5b0e9649e4c1c6f73b9cee7c88f03bcf8b52507`.
+- At this report update, `landing-integration`, `frontend-build` and `backend-tests` were still in progress. No pass/fail conclusion is claimed.
+
+PR #98 remains draft/open/unmerged. This is not yet the final integrated candidate: Chat 01's latest renderer branch, Chat 04 voice/avatar bridge, Chat 06 guest actor integration, and the concrete canonical capability registry are not yet included or verified. The candidate must not be approved, merged, deployed or described as release-ready based on this partial composition.
