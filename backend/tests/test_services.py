@@ -92,7 +92,10 @@ def test_production_configuration_fails_closed():
                             database_url="sqlite:///local.db", github_client_id="",
                             github_client_secret="", oauth_state_secret="", razorpay_key_id="",
                             razorpay_key_secret="", razorpay_webhook_secret="", token_encryption_key="",
-                            ai_api_key="", ai_model="", ai_base_url="https://api.example/v1")
+                            ai_api_key="", ai_model="", ai_base_url="https://api.example/v1",
+                            guest_trial_ttl_seconds=7200, guest_trial_retention_days=7,
+                            guest_trial_interaction_limit=20, guest_trial_start_limit=5,
+                            guest_trial_start_window_seconds=3600)
     import pytest
     with pytest.raises(RuntimeError, match="API_TOKEN"):
         validate_production_settings(unsafe)

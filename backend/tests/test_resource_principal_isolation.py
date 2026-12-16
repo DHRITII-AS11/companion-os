@@ -197,3 +197,41 @@ def test_sqlite_test_schema_reset_clears_alembic_state_and_restores_foreign_keys
     with engine.connect() as connection:
         assert "alembic_version" not in inspect(connection).get_table_names()
         assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
+
+
+def test_bulk_core_updates_and_deletes_are_scoped_to_active_principal():
+    """SQLAlchemy Core DML must receive the same tenant criteria as ORM reads."""
+    from sqlalchemy import delete, update
+
+    with SessionLocal() as db:
+        db.add_all([
+            UserIdentity(id="core-alpha", handle="core-alpha", display_name="Core Alpha"),
+            UserIdentity(id="core-beta", handle="core-beta", display_name="Core Beta"),
+        ])
+        db.flush()
+        alpha = Resource(owner_id="core-alpha", resource_type="private_note",
+                         title="Alpha private", payload={"owner": "alpha"})
+        beta = Resource(owner_id="core-beta", resource_type="private_note",
+                        title="Beta private", payload={"owner": "beta"})
+        db.add_all([alpha, beta])
+        db.commit()
+        beta_id = beta.id
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "core-alpha"
+        changed = db.execute(
+            update(Resource)
+            .where(Resource.id == beta_id)
+            .values(title="Cross-tenant tamper")
+        )
+        assert changed.rowcount == 0
+        removed = db.execute(delete(Resource).where(Resource.id == beta_id))
+        assert removed.rowcount == 0
+        db.commit()
+
+    with SessionLocal() as db:
+        db.info["principal_id"] = "core-beta"
+        untouched = db.get(Resource, beta_id)
+        assert untouched is not None
+        assert untouched.title == "Beta private"
+        assert untouched.payload == {"owner": "beta"}

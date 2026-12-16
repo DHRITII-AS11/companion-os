@@ -29,6 +29,7 @@ class ActorContext:
     principal_id: str | None = None
     workspace_id: str | None = None
     server_resolved: bool = True
+    guest_session_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,36 @@ def actor_context_from_server(actor: Mapping[str, Any]) -> ActorContext:
         )
 
     raise ActorResolutionError("Unsupported actor kind")
+
+
+def actor_context_from_guest_resolver(resolved: Mapping[str, Any]) -> ActorContext:
+    """Adapt only Chat 06's trusted dependency result into a Landing guest actor.
+
+    Call this with the return value of require_guest_access, never with request
+    data. The stable guest ID and session row ID are kept distinct from principal
+    identity and are suitable for worker revalidation without storing a bearer token.
+    """
+    if not isinstance(resolved, Mapping):
+        raise ActorResolutionError("A trusted guest resolver result is required")
+    guest_id = resolved.get("guest_id")
+    session_id = resolved.get("session_id")
+    if not isinstance(guest_id, str) or not guest_id:
+        raise ActorResolutionError("Trusted guest resolver result has no guest identity")
+    if not isinstance(session_id, str) or not session_id:
+        raise ActorResolutionError("Trusted guest resolver result has no session binding")
+    actor = actor_context_from_server({
+        "actor_kind": "guest_trial_user",
+        "guest_session_id": guest_id,
+        "server_resolved": True,
+    })
+    return ActorContext(
+        kind=actor.kind,
+        actor_id=actor.actor_id,
+        principal_id=None,
+        workspace_id=None,
+        server_resolved=True,
+        guest_session_id=session_id,
+    )
 
 
 def intelligence_limits(actor: ActorContext) -> IntelligenceLimits:

@@ -27,7 +27,7 @@ test("primary navigation changes the active destination", async ({ page }) => {
 });
 
 test("growth goal creation persists through a browser reload", async ({ page }) => {
-  const goalTitle = "Ship a tested learning dashboard";
+  const goalTitle = `Ship a tested learning dashboard ${Date.now()}`;
   await page.goto("/");
   const browserApiProbe = await page.evaluate(async () => {
     try {
@@ -58,19 +58,18 @@ test("growth goal creation persists through a browser reload", async ({ page }) 
     response.url().includes("/api/v1/resources/goal") && response.request().method() === "POST",
     { timeout: 10_000 },
   );
-  const listResponse = page.waitForResponse((response) =>
-    response.url().includes("/api/v1/resources/goal") && response.request().method() === "GET",
-    { timeout: 10_000 },
-  );
   await saveGoal.click({ timeout: 5_000 });
   let created;
   try { created = await createResponse; }
   catch (error) { throw new Error(`No goal POST response. Browser failures: ${browserFailures.join(" | ") || "none"}; ${String(error)}`); }
   const createBody = await created.text();
   expect(created.ok(), `Goal creation failed: ${created.status()} ${createBody}`).toBeTruthy();
-  const listed = await listResponse;
-  const records = await listed.json();
-  expect(records.some((record: { title?: string }) => record.title === goalTitle), "Saved goal must be returned by the owner-scoped resource list").toBeTruthy();
+  await expect.poll(async () => page.evaluate(async (title) => {
+    const response = await fetch("/api/v1/resources/goal");
+    if (!response.ok) return false;
+    const records = await response.json();
+    return records.some((record: { title?: string }) => record.title === title);
+  }, goalTitle), { timeout: 10_000 }).toBeTruthy();
   await expect(page.getByRole("status")).toContainText("Goal saved.");
   await expect(page.getByText(goalTitle)).toBeVisible();
 

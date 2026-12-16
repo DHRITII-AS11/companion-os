@@ -237,3 +237,83 @@ def test_recovery_continues_when_one_task_callback_raises():
                 Resource.payload["task_id"].as_string().in_(task_ids),
             ).delete(synchronize_session=False)
             db.commit()
+
+
+def test_principal_task_worker_rejects_guest_identity_even_if_resource_row_is_forged():
+    from app.landing.orchestration.router import _process_task
+
+    guest_id = "guest-worker-boundary-only"
+    task_id = str(uuid.uuid4())
+    with SessionLocal() as db:
+        db.add(Resource(
+            owner_id=guest_id,
+            resource_type=TASK_TYPE,
+            title="must not run",
+            status="accepted",
+            payload={
+                "task_id": task_id,
+                "conversation_id": str(uuid.uuid4()),
+                "status_version": 1,
+                "events": [],
+                "created_at": "2026-12-16T00:00:00+00:00",
+                "updated_at": "2026-12-16T00:00:00+00:00",
+            },
+        ))
+        db.commit()
+    try:
+        _process_task(guest_id, task_id)
+        with SessionLocal() as db:
+            row = db.scalar(select(Resource).where(
+                Resource.resource_type == TASK_TYPE,
+                Resource.owner_id == guest_id,
+                Resource.payload["task_id"].as_string() == task_id,
+            ))
+            assert row is not None
+            assert row.status == "accepted"
+            assert row.payload["events"] == []
+    finally:
+        with SessionLocal() as db:
+            db.query(Resource).filter(
+                Resource.resource_type == TASK_TYPE,
+                Resource.owner_id == guest_id,
+                Resource.payload["task_id"].as_string() == task_id,
+            ).delete(synchronize_session=False)
+            db.commit()
+
+
+def test_recovery_never_selects_guest_owned_resource_rows():
+    guest_id = "guest-recovery-boundary-only"
+    task_id = str(uuid.uuid4())
+    calls = []
+    with SessionLocal() as db:
+        db.add(Resource(
+            owner_id=guest_id,
+            resource_type=TASK_TYPE,
+            title="guest row must not enter principal recovery",
+            status="accepted",
+            payload={
+                "task_id": task_id,
+                "conversation_id": str(uuid.uuid4()),
+                "status_version": 1,
+                "events": [],
+                "created_at": "2026-12-16T00:00:00+00:00",
+                "updated_at": "2026-12-16T00:00:00+00:00",
+            },
+        ))
+        db.commit()
+    try:
+        result = worker.recover_pending_tasks(
+            process_task=lambda actor_id, recovered_task_id: calls.append(
+                (actor_id, recovered_task_id)
+            )
+        )
+        assert result == {"resumed": 0, "reclaimed": 0, "skipped": 0}
+        assert calls == []
+    finally:
+        with SessionLocal() as db:
+            db.query(Resource).filter(
+                Resource.resource_type == TASK_TYPE,
+                Resource.owner_id == guest_id,
+                Resource.payload["task_id"].as_string() == task_id,
+            ).delete(synchronize_session=False)
+            db.commit()
