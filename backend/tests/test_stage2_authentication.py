@@ -154,10 +154,20 @@ def test_character_audio_and_alignment_assets_are_tenant_scoped(monkeypatch):
 def test_every_api_route_has_an_explicit_authentication_boundary():
     from fastapi.routing import APIRoute
     from app.security import require_local_access
+    from app.guest_trial_routes import require_guest_access
+    from app.guest_conversion_routes import require_guest_conversion_access
+    from app.principal_auth import require_authenticated_principal
 
     public_security_boundaries = {
+        ("/api/v1/auth/register", "POST"),  # public signup; shared database-backed rate limit
+        ("/api/v1/auth/verification/resend", "POST"),  # public but rate-limited; email delivery is proof-bound
+        ("/api/v1/auth/verify-email", "POST"),  # high-entropy, hashed, expiring, one-time action token
+        ("/api/v1/auth/login", "POST"),  # public password authentication with shared rate limits
+        ("/api/v1/auth/password-recovery/request", "POST"),  # public, rate-limited, enumeration-safe
+        ("/api/v1/auth/password-recovery/confirm", "POST"),  # high-entropy, hashed, expiring, one-time action token
         ("/api/v1/auth/principals", "POST"),  # checks the master provisioning credential itself
         ("/api/v1/auth/tokens/rotate", "POST"),  # reissues a principal token using the master credential
+        ("/api/v1/guest-trials", "POST"),  # creates a guest identity with shared abuse throttling
         ("/api/v1/integrations/github/callback", "GET"),  # one-time signed OAuth state
         ("/api/v1/integrations/{provider}/callback", "GET"),  # one-time signed OAuth state
         ("/api/v1/payments/razorpay/webhook", "POST"),  # provider HMAC signature
@@ -178,7 +188,23 @@ def test_every_api_route_has_an_explicit_authentication_boundary():
                 continue
             if (route.path, method) in public_security_boundaries:
                 continue
-            if require_local_access not in dependency_calls(route.dependant):
+            calls = dependency_calls(route.dependant)
+            if route.path.startswith("/api/v1/guest-trials/conversions"):
+                # Conversion is deliberately dual-context: the guest proof is
+                # resolved from X-Guest-Authorization and the principal proof
+                # from a strict registered-user Bearer token. Neither legacy
+                # local fallback nor the admin credential is an acceptable
+                # substitute for either identity.
+                if require_guest_conversion_access not in calls:
+                    missing.append(f"{method} {route.path} (guest conversion boundary)")
+                if require_authenticated_principal not in calls:
+                    missing.append(f"{method} {route.path} (strict principal boundary)")
+                continue
+            if route.path.startswith("/api/v1/guest-trials"):
+                if require_guest_access not in calls:
+                    missing.append(f"{method} {route.path} (guest boundary)")
+                continue
+            if require_local_access not in calls:
                 missing.append(f"{method} {route.path}")
     assert missing == [], f"API routes missing principal authentication: {missing}"
 
