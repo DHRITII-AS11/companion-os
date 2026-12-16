@@ -182,8 +182,13 @@ def get_conversation(conversation_id: str, request: Request,
 
 
 def _process_task(actor_id: str, task_id: str) -> None:
-    """Process an admitted task in principal-scoped transactions."""
+    """Process an admitted task only for an active registered principal."""
     with SessionLocal() as db:
+        # Never reinterpret a guest ID as a principal tenant key. Guest Landing
+        # is identity-only/A0 and has no Resource-backed task execution path.
+        principal = db.get(UserIdentity, actor_id)
+        if principal is None or not principal.is_active:
+            return
         db.info["principal_id"] = actor_id
         row = get_owned_task(db, actor_id, task_id)
         if row.status != "accepted":
