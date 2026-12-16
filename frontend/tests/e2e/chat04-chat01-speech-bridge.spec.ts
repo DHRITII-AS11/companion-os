@@ -1,6 +1,26 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const assistantReply = "This response is deliberately long enough to cross the speech chunk boundary. ".repeat(5);
+const assistantReply = "This response is deliberately long enough to cross the speech chunk boundary. ".repeat(8);
+
+function silentWav(durationMs = 900): Buffer {
+  const sampleRate = 16_000;
+  const dataSize = Math.round(sampleRate * durationMs / 1000) * 2;
+  const wav = Buffer.alloc(44 + dataSize);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + dataSize, 4);
+  wav.write("WAVE", 8);
+  wav.write("fmt ", 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(dataSize, 40);
+  return wav;
+}
 
 async function installVoiceFixtures(page: Page) {
   const captured = { taskBody: null as any, idempotencyKey: "", speechSegments: [] as string[] };
@@ -114,7 +134,7 @@ async function installVoiceFixtures(page: Page) {
       });
     }
     if (path.includes("/api/v1/character-studio/audio/")) {
-      return route.fulfill({ status: 200, contentType: "audio/wav", body: Buffer.from("RIFF0000WAVEfmt ") });
+      return route.fulfill({ status: 200, contentType: "audio/wav", body: silentWav() });
     }
     if (path.includes("/api/v1/character-studio/characters/7/portrait")) {
       return route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgo=", "base64") });
