@@ -34,7 +34,8 @@ def test_default_landing_service_injects_all_canonical_runtime_services():
     assert service._executor is CANONICAL_CAPABILITY_EXECUTOR
 
 
-def test_registry_exposes_only_two_read_only_principal_capabilities():
+def test_registry_exposes_only_two_read_only_principal_capabilities(monkeypatch):
+    monkeypatch.setenv("LANDING_CAPABILITIES_ENABLED", "true")
     actor_id = "landing-capability-registry-owner"
     with SessionLocal() as db:
         _principal(db, actor_id)
@@ -56,7 +57,8 @@ def test_registry_feature_gate_is_default_deny_when_disabled(monkeypatch):
     assert CANONICAL_CAPABILITY_REGISTRY.resolve("resource.search", "1.0.0") is None
 
 
-def test_policy_rejects_unregistered_risk_and_malformed_arguments():
+def test_policy_rejects_unregistered_risk_and_malformed_arguments(monkeypatch):
+    monkeypatch.setenv("LANDING_CAPABILITIES_ENABLED", "true")
     capability = CANONICAL_CAPABILITY_REGISTRY.resolve("resource.search", "1.0.0")
     assert capability is not None
     actor_id = "landing-capability-policy-owner"
@@ -76,7 +78,8 @@ def test_policy_rejects_unregistered_risk_and_malformed_arguments():
     assert not inactive.allowed
 
 
-def test_executor_and_service_never_return_another_principals_resources_or_memory():
+def test_executor_and_service_never_return_another_principals_resources_or_memory(monkeypatch):
+    monkeypatch.setenv("LANDING_CAPABILITIES_ENABLED", "true")
     actor_id = "landing-capability-private-owner"
     other_id = "landing-capability-other-owner"
     with SessionLocal() as db:
@@ -118,7 +121,8 @@ def test_executor_and_service_never_return_another_principals_resources_or_memor
         assert memory_content == {"alpha owner memory marker"}
 
 
-def test_executor_rejects_database_principal_mismatch():
+def test_executor_rejects_database_principal_mismatch(monkeypatch):
+    monkeypatch.setenv("LANDING_CAPABILITIES_ENABLED", "true")
     actor_id = "landing-capability-context-owner"
     with SessionLocal() as db:
         _principal(db, actor_id)
@@ -132,7 +136,8 @@ def test_executor_rejects_database_principal_mismatch():
             )
 
 
-def test_unregistered_write_capabilities_are_denied_and_approvals_are_plan_bound_once():
+def test_unregistered_write_capabilities_are_denied_and_approvals_are_plan_bound_once(monkeypatch):
+    monkeypatch.setenv("LANDING_CAPABILITIES_ENABLED", "true")
     service = default_landing_capability_service()
     actor_id = "landing-capability-approval-owner"
     with SessionLocal() as db:
