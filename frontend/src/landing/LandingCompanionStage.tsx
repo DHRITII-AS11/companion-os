@@ -5,7 +5,7 @@ import Companion3D from "../components/Companion3D";
  * Landing-only presentation adapter for the existing Companion3D renderer.
  * The renderer itself remains owned by WS-01 and is deliberately not forked.
  */
-export default function LandingCompanionStage() {
+export default function LandingCompanionStage({ characterId, speechEventTarget }: { characterId?: number; speechEventTarget?: EventTarget }) {
   const host = useRef<HTMLDivElement>(null);
   const [reducedMotion, setReducedMotion] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -86,7 +86,7 @@ export default function LandingCompanionStage() {
           <small>Static visual mode · motion preference respected</small>
         </div>
       ) : isNearViewport ? (
-        <Companion3D />
+        <Companion3D characterId={characterId} speechEventTarget={speechEventTarget} />
       ) : (
         <div className="cos-landing__companion-loading" aria-hidden="true" />
       )}
