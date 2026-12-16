@@ -806,13 +806,39 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
           mixer = null;
           disposeObjectResources(model);
         }
+        // Frame arbitrary GLB exports consistently instead of assuming every
+        // authored model uses the same units, origin, or axis-aligned dimensions.
+        loadedModel.updateMatrixWorld(true);
+        const modelBounds = new THREE.Box3().setFromObject(loadedModel);
+        const modelSize = modelBounds.getSize(new THREE.Vector3());
+        const modelCenter = modelBounds.getCenter(new THREE.Vector3());
+        const dimensionsAreValid = [modelSize.x, modelSize.y, modelSize.z, modelCenter.x, modelCenter.y, modelCenter.z]
+          .every(Number.isFinite) && modelSize.y > 0.001 && modelSize.x > 0.001;
+        if (!dimensionsAreValid) {
+          disposeObjectResources(loadedModel);
+          element.dataset.modelLoaded = "false";
+          element.dataset.modelError = "The selected GLB/glTF has no renderable model bounds.";
+          return;
+        }
+        const fitScale = Math.min(
+          2.2 / modelSize.y,
+          1.85 / modelSize.x,
+          modelSize.z > 0.001 ? 1.35 / modelSize.z : Number.POSITIVE_INFINITY
+        );
+        loadedModel.scale.multiplyScalar(fitScale);
+        loadedModel.position.x -= modelCenter.x * fitScale;
+        loadedModel.position.y += -1.08 - modelBounds.min.y * fitScale;
+        loadedModel.position.z -= modelCenter.z * fitScale;
+        loadedModel.updateMatrixWorld(true);
+
         model = loadedModel;
         element.dataset.modelInstalledRequestId = String(requestId);
-        loadedModel.scale.setScalar(1.2);
-        loadedModel.position.y = -1.05;
+        element.dataset.modelFitScale = fitScale.toFixed(4);
+        element.dataset.modelBounds = [modelSize.x, modelSize.y, modelSize.z].map(value => value.toFixed(3)).join(",");
         scene.add(loadedModel);
         avatar.visible = false;
         element.dataset.modelLoaded = "true";
+        delete element.dataset.modelError;
         element.dataset.modelAnimations = gltf.animations.map(clip => clip.name).join(",");
         morphMeshes.length = 0;
         const exportedMorphTargets = new Set<string>();
