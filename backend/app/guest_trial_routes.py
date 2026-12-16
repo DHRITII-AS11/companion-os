@@ -74,7 +74,16 @@ def require_guest_access(
     quota = db.get(GuestQuota, guest.id)
     request.state.guest_id = guest.id
     # Deliberately do not set db.info["principal_id"] or request.state.principal_id.
-    return {"guest_id": guest.id, "expires_at": guest.expires_at, "quota": quota}
+    # Return a stable, non-secret actor binding for Landing workers. The raw
+    # bearer token is never copied into task payloads or persisted by this API.
+    return {
+        "guest_id": guest.id,
+        "session_id": session.id,
+        "session_expires_at": session.expires_at,
+        "expires_at": guest.expires_at,
+        "retention_until": guest.retention_until,
+        "quota": quota,
+    }
 
 
 @router.post("", status_code=201)
@@ -282,3 +291,39 @@ def consume_guest_interaction(db: Session, guest_id: str, units: int = 1) -> boo
         .values(interactions_used=GuestQuota.interactions_used + units, updated_at=now)
     ).rowcount
     return changed == 1
+
+
+def is_guest_session_active(
+    db: Session,
+    *,
+    guest_id: str,
+    session_id: str,
+    now: datetime | None = None,
+) -> bool:
+    """Revalidate a queued guest actor without retaining or replaying its bearer token.
+
+    Workers must call this before processing and again before committing results.
+    It checks both the specific session (including revocation/expiry) and the
+    owning trial (active status, expiry and retention window).
+    """
+    if not isinstance(guest_id, str) or not guest_id:
+        return False
+    if not isinstance(session_id, str) or not session_id:
+        return False
+    current = now or datetime.now(timezone.utc)
+    active_session = db.scalar(
+        select(GuestSession.id)
+        .join(GuestTrial, GuestTrial.id == GuestSession.guest_id)
+        .where(
+            GuestSession.id == session_id,
+            GuestSession.guest_id == guest_id,
+            GuestSession.revoked_at.is_(None),
+            GuestSession.expires_at > current,
+            GuestTrial.id == guest_id,
+            GuestTrial.status == "active",
+            GuestTrial.expires_at > current,
+            GuestTrial.retention_until > current,
+        )
+        .limit(1)
+    )
+    return active_session is not None

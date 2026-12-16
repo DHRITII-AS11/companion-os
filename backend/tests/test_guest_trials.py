@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.db import SessionLocal
 from app.guest_models import GuestQuota, GuestSession, GuestTrial
-from app.guest_trial_routes import consume_guest_interaction
+from app.guest_trial_routes import consume_guest_interaction, is_guest_session_active, require_guest_access
 from app.main import app
 from app.models import UserIdentity
 from app.security import issue_principal_token
@@ -178,3 +178,82 @@ def test_guest_trial_record_crud_is_guest_scoped():
         assert client.get(
             f"/api/v1/guest-trials/data/{record_id}", headers=headers
         ).status_code == 404
+
+
+def test_guest_resolver_returns_non_secret_worker_binding_and_revalidates_session():
+    from starlette.requests import Request
+
+    with TestClient(app) as client:
+        payload, guest_headers = _create_guest(client)
+        request = Request({
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/test",
+            "raw_path": b"/test",
+            "query_string": b"",
+            "headers": [],
+            "client": ("testclient", 123),
+            "server": ("testserver", 80),
+        })
+        with SessionLocal() as db:
+            context = require_guest_access(
+                request, authorization=guest_headers["Authorization"], db=db
+            )
+            assert context["guest_id"] == payload["guest_id"]
+            assert context["session_id"]
+            assert context["session_expires_at"] is not None
+            assert context["retention_until"] is not None
+            assert is_guest_session_active(
+                db,
+                guest_id=context["guest_id"],
+                session_id=context["session_id"],
+            ) is True
+
+            session = db.get(GuestSession, context["session_id"])
+            session.revoked_at = datetime.now(timezone.utc)
+            db.commit()
+            assert is_guest_session_active(
+                db,
+                guest_id=context["guest_id"],
+                session_id=context["session_id"],
+            ) is False
+
+
+def test_guest_worker_binding_rejects_revoked_or_expired_trial():
+    with TestClient(app) as client:
+        payload, guest_headers = _create_guest(client)
+        with SessionLocal() as db:
+            session = db.query(GuestSession).filter_by(
+                guest_id=payload["guest_id"]
+            ).one()
+            session_id = session.id
+            guest = db.get(GuestTrial, payload["guest_id"])
+            assert is_guest_session_active(
+                db, guest_id=guest.id, session_id=session_id
+            ) is True
+            guest.status = "revoked"
+            db.commit()
+            assert is_guest_session_active(
+                db, guest_id=guest.id, session_id=session_id
+            ) is False
+
+            guest.status = "active"
+            guest.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            db.commit()
+            assert is_guest_session_active(
+                db, guest_id=guest.id, session_id=session_id
+            ) is False
+
+
+def test_guest_quota_rolls_back_with_rejected_work():
+    with TestClient(app) as client:
+        payload, _headers = _create_guest(client)
+        with SessionLocal() as db:
+            assert consume_guest_interaction(db, payload["guest_id"], 1) is True
+            db.rollback()
+        with SessionLocal() as db:
+            quota = db.get(GuestQuota, payload["guest_id"])
+            assert quota.interactions_used == 0

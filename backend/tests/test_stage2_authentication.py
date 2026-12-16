@@ -155,6 +155,8 @@ def test_every_api_route_has_an_explicit_authentication_boundary():
     from fastapi.routing import APIRoute
     from app.security import require_local_access
     from app.guest_trial_routes import require_guest_access
+    from app.guest_conversion_routes import require_guest_conversion_access
+    from app.principal_auth import require_authenticated_principal
 
     public_security_boundaries = {
         ("/api/v1/auth/register", "POST"),  # public signup; shared database-backed rate limit
@@ -187,6 +189,17 @@ def test_every_api_route_has_an_explicit_authentication_boundary():
             if (route.path, method) in public_security_boundaries:
                 continue
             calls = dependency_calls(route.dependant)
+            if route.path.startswith("/api/v1/guest-trials/conversions"):
+                # Conversion is deliberately dual-context: the guest proof is
+                # resolved from X-Guest-Authorization and the principal proof
+                # from a strict registered-user Bearer token. Neither legacy
+                # local fallback nor the admin credential is an acceptable
+                # substitute for either identity.
+                if require_guest_conversion_access not in calls:
+                    missing.append(f"{method} {route.path} (guest conversion boundary)")
+                if require_authenticated_principal not in calls:
+                    missing.append(f"{method} {route.path} (strict principal boundary)")
+                continue
             if route.path.startswith("/api/v1/guest-trials"):
                 if require_guest_access not in calls:
                     missing.append(f"{method} {route.path} (guest boundary)")
