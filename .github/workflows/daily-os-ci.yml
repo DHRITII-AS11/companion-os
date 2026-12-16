@@ -13,6 +13,7 @@ on:
       - "CONTRIBUTING.md"
       - "SECURITY.md"
       - "CODE_OF_CONDUCT.md"
+      - "LICENSE"
       - "CHANGELOG.md"
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - "docs/**"
       - "scripts/**"
       - ".github/workflows/daily-os-ci.yml"
+      - "LICENSE"
   workflow_dispatch:
 
 permissions:
