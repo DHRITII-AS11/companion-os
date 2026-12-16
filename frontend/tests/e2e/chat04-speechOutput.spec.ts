@@ -92,6 +92,47 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
     expect(events).toEqual(["fallback", "start"]);
   });
 
+  test("exposes the exact audio element owned by playback with cumulative segment metadata", async () => {
+    const fixture = runtime();
+    let observedAudio: HTMLAudioElement | undefined;
+    let observedSegment: number | undefined;
+    let observedOffset: number | undefined;
+    createCharacterSpeechOutput(7, fixture.runtime).speak("One short utterance", "en-IN", {
+      onAudioElement: (audio, value) => {
+        observedAudio = audio;
+        observedSegment = value.segment_index;
+        observedOffset = value.segment_start_ms;
+      },
+    });
+    await wait();
+    expect(observedAudio).toBe(fixture.audio as unknown as HTMLAudioElement);
+    expect(observedSegment).toBe(0);
+    expect(observedOffset).toBe(0);
+    fixture.audio.end();
+  });
+
+  test("forwards browser speech boundaries from the same fallback utterance", async () => {
+    const boundaries: Array<{ text: string; charIndex: number; charLength: number }> = [];
+    const fixture = runtime({
+      synthesize: async () => ({
+        character_id: 7, audio_id: null, audio_url: null,
+        ...metadata, engine: "browser", browser_speech_fallback: true,
+        warning: "No local engine configured.",
+      }),
+      speakBrowser: (_text, _locale, callbacks) => {
+        callbacks.onStart?.();
+        callbacks.onBoundary?.({ charIndex: 2, charLength: 3 });
+        return { stop() {} };
+      },
+    });
+    createCharacterSpeechOutput(7, fixture.runtime).speak("Hello boundary", "en-IN", {
+      onBrowserBoundary: (detail) => boundaries.push(detail),
+    });
+    await wait();
+    expect(boundaries).toEqual([{ text: "Hello boundary", charIndex: 2, charLength: 3 }]);
+    expect(fixture.calls.browser).toBe(1);
+  });
+
   test("does not bypass an authorization failure with browser speech", async () => {
     const fixture = runtime({
       synthesize: async () => { throw Object.assign(new Error("Forbidden"), { status: 403 }); },
