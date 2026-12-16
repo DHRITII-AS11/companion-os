@@ -147,6 +147,7 @@ async function installVoiceFixtures(page: Page) {
   await page.goto("/app#/character-studio");
   await expect(page.locator("h1").filter({ hasText: "Character Studio" })).toBeVisible();
   await expect(page.getByTestId("character-voice-conversation")).toBeVisible();
+  await expect(page.locator(".character-live-3d .avatar-stage")).toHaveAttribute("data-webgl-available", "true", { timeout: 7_000 });
   return captured;
 }
 
