@@ -1265,3 +1265,9 @@ body{
 .theme-preview.aurora-dusk .preview-sidebar{background:rgba(3,22,27,.8)}
 .theme-preview.ember-glow .preview-sidebar{background:rgba(25,15,12,.8)}
 @media(prefers-reduced-motion:reduce){.theme-choice{transition:none}}
+
+
+/* WCAG AA corrections for Sakura Day's small navigation labels. */
+:root[data-theme="sakura-day"] .side-label{color:#66505f}
+:root[data-theme="sakura-day"] .nav-item.active{color:#302632;background:#eadfe8;box-shadow:inset 3px 0 #80506e}
+:root[data-theme="sakura-day"] .nav-item.active small{color:#5b4858}
