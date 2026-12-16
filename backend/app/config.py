@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     razorpay_key_id: str = ""
     razorpay_key_secret: str = ""
     razorpay_webhook_secret: str = ""
+    guest_trial_ttl_seconds: int = 7200
+    guest_trial_retention_days: int = 7
+    guest_trial_interaction_limit: int = 20
+    guest_trial_start_limit: int = 5
+    guest_trial_start_window_seconds: int = 3600
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
     @property
     def allowed_origins(self) -> list[str]:
