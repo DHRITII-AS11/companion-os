@@ -1,7 +1,15 @@
+import { useEffect, useState } from "react";
 import { ArrowRight, BookOpen, BrainCircuit, Code2, Palette, Sparkles } from "lucide-react";
 import LandingCompanionStage from "./LandingCompanionStage";
 
 const appHref = "/app#/overview";
+const palettes = [
+  { id: "sakura", label: "Sakura", description: "Rose and lavender glass" },
+  { id: "aurora", label: "Aurora", description: "Emerald and cyan glass" },
+  { id: "ember", label: "Ember", description: "Warm amber and coral glass" },
+  { id: "glacier", label: "Glacier", description: "Arctic blue and violet glass" },
+] as const;
+type PaletteId = (typeof palettes)[number]["id"];
 
 const capabilityAreas = [
   { icon: BookOpen, title: "Learn", description: "Build knowledge through guided learning and focused practice." },
@@ -11,8 +19,15 @@ const capabilityAreas = [
 ];
 
 export default function LandingExperience() {
+  const [palette, setPalette] = useState<PaletteId>(() => {
+    if (typeof window === "undefined") return "sakura";
+    const saved = window.localStorage.getItem("cos-landing-palette");
+    return palettes.some((item) => item.id === saved) ? (saved as PaletteId) : "sakura";
+  });
+  useEffect(() => { window.localStorage.setItem("cos-landing-palette", palette); }, [palette]);
+
   return (
-    <div className="cos-landing">
+    <div className="cos-landing" data-palette={palette}>
       <a className="cos-landing__skip" href="#cos-main">Skip to content</a>
       <header className="cos-landing__header">
         <a className="cos-landing__brand" href="/" aria-label="Companion OS home">
@@ -24,7 +39,18 @@ export default function LandingExperience() {
           <a href="#cos-capabilities">Capabilities</a>
           <a href="#cos-about">About</a>
         </nav>
-        <a className="cos-landing__login" href={appHref}>Sign in <ArrowRight size={15} /></a>
+        <div className="cos-landing__header-tools">
+          <div className="cos-landing__palette-picker" role="group" aria-label="Landing page colour mode">
+            {palettes.map((item) => (
+              <button className="cos-landing__palette-button" type="button" key={item.id}
+                aria-label={`${item.label} colour mode`} aria-pressed={palette === item.id}
+                title={item.description} data-palette-option={item.id} onClick={() => setPalette(item.id)}>
+                <span aria-hidden="true" /><span className="cos-visually-hidden">{item.label}</span>
+              </button>
+            ))}
+          </div>
+          <a className="cos-landing__login" href={appHref}>Sign in <ArrowRight size={15} /></a>
+        </div>
       </header>
 
       <main id="cos-main" className="cos-landing__main">
