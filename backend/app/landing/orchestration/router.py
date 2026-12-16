@@ -25,8 +25,10 @@ from app.landing.orchestration.store import (
     CONVERSATION_TYPE, TASK_TYPE, append_event, canonical_digest,
     get_owned_task, now, task_snapshot, public_task_event,
 )
+from app.landing.orchestration.capabilities import default_landing_capability_service
 
 router = APIRouter(prefix="/api/v1/landing", tags=["Living Intelligence Landing"])
+LANDING_CAPABILITY_SERVICE = default_landing_capability_service()
 
 
 class ConversationCreate(BaseModel):
@@ -445,5 +447,7 @@ def decide_approval(task_id: str, approval_id: str, body: ApprovalDecision,
 
 @router.get("/capabilities")
 def list_capabilities(request: Request, actor=Depends(require_local_access)):
-    # Empty is safer than projecting unreviewed legacy agent tools as landing capabilities.
-    return _envelope({"items": []}, _request_id(request))
+    """Return only the authenticated principal's canonical, policy-filtered catalogue."""
+    actor_id = _principal(actor)
+    items = LANDING_CAPABILITY_SERVICE.public_catalogue(actor_id)
+    return _envelope({"items": items}, _request_id(request))
