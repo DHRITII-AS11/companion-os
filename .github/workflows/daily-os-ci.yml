@@ -159,3 +159,5 @@ jobs:
           cd backend
           alembic upgrade head
           PYTHONPATH="$PWD" python -m pytest -q ../tests/landing/integration/test_ws00_composition.py
+      - name: Run Phase 5 release-evidence validator tests
+        run: bash tests/landing/run_phase5_release_evidence.sh
