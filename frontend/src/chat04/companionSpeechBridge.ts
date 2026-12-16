@@ -7,10 +7,20 @@ import {
   type CompanionSpeechEventV1,
 } from "../components/companionSpeechContract";
 
+type SpeechEventPayload =
+  | Omit<Extract<CompanionSpeechEventV1, { kind: "segment" }>, "version" | "event_id" | "occurred_at" | "correlation_id" | "sequence" | "character_id">
+  | Omit<Extract<CompanionSpeechEventV1, { kind: "browser_boundary" }>, "version" | "event_id" | "occurred_at" | "correlation_id" | "sequence" | "character_id">
+  | Omit<Extract<CompanionSpeechEventV1, { kind: "state" }>, "version" | "event_id" | "occurred_at" | "correlation_id" | "sequence" | "character_id">;
+
+const cueSource = (alignmentMode: string): "forced_alignment" | "estimated_phoneme" | "estimated_grapheme" | "browser_boundary" => {
+  if (alignmentMode === "montreal-forced-aligner") return "forced_alignment";
+  if (alignmentMode === "phonemizer-estimated") return "estimated_phoneme";
+  return "estimated_grapheme";
+};
+
 /**
- * Binds Chat 04's output adapter to the Chat 01 renderer without creating a
- * second audio source. The speech output owns playback; the renderer observes
- * that exact HTMLAudioElement.currentTime as its viseme clock.
+ * Chat 04 owns and plays each HTMLAudioElement. Chat 01 observes that same
+ * element's currentTime; this adapter never constructs a second audio source.
  */
 export function createRendererBoundSpeechOutput(
   characterId: number,
@@ -24,13 +34,14 @@ export function createRendererBoundSpeechOutput(
     const utteranceId = newCompanionSpeechId();
     let sequence = 0;
     let stopped = false;
-    const emit = (event: Omit<CompanionSpeechEventV1, "schema" | "event_id" | "utterance_id" | "sequence" | "character_id">) => {
-      if (stopped && event.type !== "state") return;
+    const emit = (payload: SpeechEventPayload) => {
+      if (stopped && payload.kind !== "state") return;
       dispatchCompanionSpeechEvent(target, {
-        ...event,
-        schema: "companion-speech.v1",
+        ...payload,
+        version: 1,
         event_id: newCompanionSpeechId(),
-        utterance_id: utteranceId,
+        occurred_at: new Date().toISOString(),
+        correlation_id: utteranceId,
         sequence: sequence++,
         character_id: characterId,
       } as CompanionSpeechEventV1);
@@ -40,7 +51,7 @@ export function createRendererBoundSpeechOutput(
       ...callbacks,
       onAudioElement: (audio: HTMLAudioElement, metadata: CharacterSpeechMetadata) => {
         emit({
-          type: "segment",
+          kind: "segment",
           audio_element: audio,
           segment_index: metadata.segment_index ?? 0,
           segment_start_ms: metadata.segment_start_ms ?? 0,
@@ -51,13 +62,13 @@ export function createRendererBoundSpeechOutput(
             viseme: cue.viseme,
           })),
           language: metadata.language,
-          alignment_mode: metadata.alignment_mode,
+          cue_source: cueSource(metadata.alignment_mode),
         });
         callbacks.onAudioElement?.(audio, metadata);
       },
       onBrowserBoundary: (detail) => {
         emit({
-          type: "browser_boundary",
+          kind: "browser_boundary",
           text: detail.text,
           char_index: detail.charIndex,
           char_length: detail.charLength,
@@ -65,19 +76,19 @@ export function createRendererBoundSpeechOutput(
         callbacks.onBrowserBoundary?.(detail);
       },
       onStart: () => {
-        emit({ type: "state", state: "started" });
+        emit({ kind: "state", state: "started" });
         callbacks.onStart?.();
       },
       onEnd: () => {
-        emit({ type: "state", state: "ended" });
+        emit({ kind: "state", state: "ended" });
         callbacks.onEnd?.();
       },
       onError: (error) => {
-        emit({ type: "state", state: "error", reason: error instanceof Error ? error.message : "speech_output_failed" });
+        emit({ kind: "state", state: "error", reason: error instanceof Error ? error.message : "speech_output_failed" });
         callbacks.onError?.(error);
       },
       onFallback: (reason) => {
-        emit({ type: "state", state: "fallback", reason });
+        emit({ kind: "state", state: "fallback", reason });
         callbacks.onFallback?.(reason);
       },
     });
@@ -85,7 +96,7 @@ export function createRendererBoundSpeechOutput(
     return {
       stop() {
         if (stopped) return;
-        emit({ type: "state", state: "interrupted" });
+        emit({ kind: "state", state: "interrupted" });
         stopped = true;
         output.stop();
       },
