@@ -13,6 +13,7 @@ from app.landing.orchestration.canonical_capabilities import (
     CANONICAL_CAPABILITY_POLICY,
     CANONICAL_CAPABILITY_APPROVALS,
     CANONICAL_CAPABILITY_EXECUTOR,
+    issue_plan_bound_approval,
 )
 from app.landing.orchestration.store import canonical_digest
 
@@ -131,20 +132,41 @@ def test_executor_rejects_database_principal_mismatch():
             )
 
 
-def test_unregistered_write_capabilities_and_approval_attempts_fail_closed():
+def test_unregistered_write_capabilities_are_denied_and_approvals_are_plan_bound_once():
     service = default_landing_capability_service()
+    actor_id = "landing-capability-approval-owner"
     with SessionLocal() as db:
+        _principal(db, actor_id)
         with pytest.raises(PermissionError, match="Unknown or unavailable"):
             service.invoke(db, CapabilityInvocation(
-                actor_id="local", task_id="task", step_id="step", plan_revision=1,
+                actor_id=actor_id, task_id="task", step_id="step", plan_revision=1,
                 capability_id="workspace.create", capability_version="1.0.0",
                 arguments={"title": "Should not run"},
                 target_effect_digest=canonical_digest({"title": "Should not run"}),
                 expected_risk_tier="A2",
             ))
+        argument_digest = canonical_digest({"title": "approved target"})
+        effect_digest = canonical_digest({"resource_id": 42})
+        approval_id = issue_plan_bound_approval(
+            db, actor_id=actor_id, task_id="task-approval", step_id="step-approval",
+            plan_revision=3, capability_id="future.write", capability_version="1.0.0",
+            argument_digest=argument_digest, target_effect_digest=effect_digest,
+            approved_by=actor_id,
+        )
+        assert approval_id
         assert CANONICAL_CAPABILITY_APPROVALS.consume_once(
-            db, actor_id="local", task_id="task", step_id="step", plan_revision=1,
-            capability_id="workspace.create", capability_version="1.0.0",
-            argument_digest=canonical_digest({}),
-            target_effect_digest=canonical_digest({}),
+            db, actor_id=actor_id, task_id="task-approval", step_id="step-approval",
+            plan_revision=3, capability_id="future.write", capability_version="1.0.0",
+            argument_digest=argument_digest, target_effect_digest=effect_digest,
+        ) is True
+        db.commit()
+        assert CANONICAL_CAPABILITY_APPROVALS.consume_once(
+            db, actor_id=actor_id, task_id="task-approval", step_id="step-approval",
+            plan_revision=3, capability_id="future.write", capability_version="1.0.0",
+            argument_digest=argument_digest, target_effect_digest=effect_digest,
+        ) is False
+        assert CANONICAL_CAPABILITY_APPROVALS.consume_once(
+            db, actor_id=actor_id, task_id="task-approval", step_id="step-approval",
+            plan_revision=4, capability_id="future.write", capability_version="1.0.0",
+            argument_digest=argument_digest, target_effect_digest=effect_digest,
         ) is False
