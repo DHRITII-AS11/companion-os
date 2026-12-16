@@ -50,7 +50,7 @@ def test_all_required_gates_and_exact_head_ci_allow_ready_report():
 
 @pytest.mark.parametrize("mutation, message", [
     (lambda data: data["candidate"].update(commit_sha="not-a-sha"), "candidate.commit_sha"),
-    (lambda data: data["gates"][0].update(status="pass"), "must cite at least one evidence"),
+    (lambda data: (data["gates"][0].update(status="pass"), data["gates"][0].update(evidence=[])), "must cite at least one evidence"),
     (lambda data: data["gates"][0].update(status="unknown"), "status is invalid"),
     (lambda data: data["gates"].append(copy.deepcopy(data["gates"][0])), "duplicate gate id"),
 ])
