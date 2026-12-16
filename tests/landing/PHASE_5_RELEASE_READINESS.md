@@ -1,6 +1,6 @@
 # WS-07 Phase 5 — Release Readiness Evidence
 
-**Current disposition (2026-12-16): automated candidate CI PASS; release readiness BLOCKED pending complete evidence and independent/human acceptance.**
+**Current disposition (2026-12-16): exact-head automated candidate CI PASS and Cloudflare preview DEPLOYED; release readiness BLOCKED pending complete evidence and independent/human acceptance.**
 
 The evidence schema, fail-closed validator, blocked starter manifest, unit tests and runner exist. The starter manifest is intentionally not release evidence and must not be treated as a completed acceptance package.
 
@@ -22,24 +22,24 @@ The evidence schema, fail-closed validator, blocked starter manifest, unit tests
 ## Exact candidate CI evidence
 
 Candidate branch: `integration/task4-unified-landing-candidate-v1`  
-Candidate SHA: `726630e80449781955ede6a15d1fdcd24a2d16f1`  
-GitHub Actions run #3183: https://github.com/DHRITII-AS11/companion-os/actions/runs/49808813480
+Verified candidate SHA: `7bb8d161e68926e257ccbf8a07b0d66b35f75de2`  
+GitHub Actions run #3185: https://github.com/DHRITII-AS11/companion-os/actions/runs/49810799993
 
 All three jobs completed successfully on this exact SHA:
-- `backend-tests`: PASS.
-- `frontend-build`: PASS, including browser acceptance/accessibility tests and production build.
-- `landing-integration`: PASS, including WS-07 real-composition and Phase 5 evidence validator tests.
+- `backend-tests`: PASS (backend compile/contracts, live sandbox isolation, OCR, backend tests and SQLite/PostgreSQL migration suites).
+- `frontend-build`: PASS (UX contracts, Chromium browser/accessibility acceptance tests and production build).
+- `landing-integration`: PASS (WS-07 real-composition suite and Phase 5 evidence-validator tests).
 
-The exact-head workflow validates the candidate and the evidence-validator harness. It does not establish that all ten release gates pass or that the Phase 5 manifest is ready.
+This is exact-head automated CI evidence only. It does not establish that all ten release gates pass or that the Phase 5 manifest is ready.
 
 ## Deployment / preview status
 
-Cloudflare's PR integration reports candidate SHA `726630e80449781955ede6a15d1fdcd24a2d16f1` as **Deployed**.
+Cloudflare's PR integration reports exact candidate SHA `7bb8d161e68926e257ccbf8a07b0d66b35f75de2` as **Deployed**.
 
-Preview URL: https://c42c8c74-companion-os.dhritii-designs.workers.dev  
-Deployment ID: `c42c8c74-584c-40e0-908c-69b876dd0f87`
+Preview URL: https://85c6b7d4-companion-os.dhritii-designs.workers.dev  
+Deployment ID: `85c6b7d4-3abe-48db-b8db-ed7862a8e0c3`
 
-The earlier missing-Wrangler-preview configuration failure is resolved for this candidate. A successful provider deployment is not a substitute for browser, device, microphone or full journey acceptance against the preview; those checks remain pending.
+A successful provider deployment is not a substitute for browser, device, microphone or full journey acceptance against the preview; those checks remain pending.
 
 ## Required remaining acceptance
 
