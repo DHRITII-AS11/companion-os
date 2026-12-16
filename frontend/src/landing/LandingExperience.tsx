@@ -185,6 +185,7 @@ function LandingAssistant({ characterId, speechEventTarget }: { characterId?: nu
         <div ref={bottom} />
       </div>
       {authenticated ? (
+        <>
         <form className="cos-landing__assistant-form" onSubmit={submit}>
           <label className="cos-visually-hidden" htmlFor="cos-companion-message">Ask Companion OS a question</label>
           <input id="cos-companion-message" value={draft} onChange={event => setDraft(event.target.value)} placeholder="Ask me anything about Companion OS…" maxLength={12000} disabled={busy} />
@@ -198,6 +199,7 @@ function LandingAssistant({ characterId, speechEventTarget }: { characterId?: nu
           <textarea id="cos-voice-transcript" value={pendingTranscript} onChange={event => setPendingTranscript(event.target.value)} />
           <div><button type="button" onClick={confirmVoice} disabled={!pendingTranscript.trim()}>Confirm and send</button><button type="button" onClick={discardVoice}>Discard</button></div>
         </div>}
+        </>
       ) : (
         <div className="cos-landing__assistant-signin">
           <p>Sign in to start a private, intelligent conversation with your Companion.</p>
