@@ -140,3 +140,12 @@ This document records implementation boundaries, remaining dependencies and evid
 Chat 04 has implemented the speech adapters, conversation orchestration, neural VAD, incremental chunked WAV playback, cancellation behavior and bounded in-memory performance metrics. The remaining roadmap items that require Chat 01/02/03/06/07 interfaces, server-owned guest policy, production deployment choices or physical devices are recorded as dependencies rather than simulated or claimed complete.
 
 No shared contracts were changed, no other workstream files were modified, and no PR was merged or marked ready for approval.
+
+
+## Cross-workstream integration addendum — Chat 01 renderer and authenticated Landing
+
+The integration candidate in `docs/landing/CHAT01_CHAT04_SPEECH_BRIDGE_INTEGRATION.md` closes the earlier Chat 01 renderer contract dependency at the implementation level. Chat 04 remains the sole playback owner; the renderer observes the exact active audio element and its clock. Chunk offsets, visemes, browser-boundary fallback, interruption, errors and cleanup now cross a versioned event envelope.
+
+The reusable `VoiceConversationController` is mounted in authenticated Character Studio with the selected character ID. Confirmed transcripts use the existing authenticated Landing conversation/task admission API with an idempotency key and `suggest_only`; the backend remains the authorization and task owner. Guest voice access is not introduced.
+
+The new browser integration suite composes the actual controller, task adapter, chunked output and renderer, and covers cumulative offsets, single playback, barge-in and unmount cleanup. These changes supersede the earlier Phase 6/7 integration-dependency notes for this candidate only. Exact-head CI, Chat 07 independent verification and human/device microphone sign-off remain pending until separately evidenced.
