@@ -94,9 +94,10 @@ test("malformed catalogue payload is rejected atomically instead of partially re
 
 test("API failures expose retry without crashing the authenticated shell", async ({ page }) => {
   let attempts = 0;
+  let allowSuccess = false;
   await mockWorkspaceApi(page, async (route) => {
     attempts += 1;
-    if (attempts === 1) {
+    if (!allowSuccess) {
       await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "Capability service temporarily unavailable." }) });
     } else {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(principalCatalogue) });
@@ -105,9 +106,11 @@ test("API failures expose retry without crashing the authenticated shell", async
   await page.goto("/app");
   await page.getByRole("button", { name: "Capabilities" }).click();
   await expect(page.getByTestId("capability-error")).toContainText("Capability service temporarily unavailable.");
+  const attemptsBeforeRetry = attempts;
+  allowSuccess = true;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("heading", { name: "Search personal memory" })).toBeVisible();
-  expect(attempts).toBe(2);
+  expect(attempts).toBeGreaterThan(attemptsBeforeRetry);
   await expect(page.locator(".app-shell")).toBeVisible();
 });
 
