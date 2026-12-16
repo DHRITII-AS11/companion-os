@@ -88,7 +88,7 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
     });
     await wait();
     expect(fixture.calls.fetch).toBe(0);
-    expect(browserCalls).toBe(1);
+    expect(fixture.calls.browser).toBe(1);
     expect(events).toEqual(["fallback", "start"]);
   });
 
@@ -132,7 +132,7 @@ test.describe("Chat 04 Character Studio speech output adapter", () => {
     });
     await wait();
     expect(boundaries).toEqual([{ text: "Hello boundary", charIndex: 2, charLength: 3 }]);
-    expect(fixture.calls.browser).toBe(1);
+    expect(browserCalls).toBe(1);
   });
 
   test("does not bypass an authorization failure with browser speech", async () => {
