@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, BookOpen, BrainCircuit, Code2, Palette, Sparkles } from "lucide-react";
+import { api } from "../api";
 import LandingCompanionStage from "./LandingCompanionStage";
 
 const appHref = "/app#/overview";
@@ -20,22 +21,6 @@ const capabilityAreas = [
   { icon: BrainCircuit, title: "Explore", description: "Research, connect information and move ideas forward." },
 ];
 
-const INTRO_SCRIPT = "Hello, and welcome to Companion OS. I'm your AI companion. I can help you learn new skills, build technical projects, create things, and explore ideas. You can ask me questions about the platform or tell me what you would like to accomplish. Let's take the next step together.";
-
-function speakText(text: string, onEnd?: () => void) {
-  if (!(typeof window !== "undefined" && "speechSynthesis" in window)) {
-    onEnd?.();
-    return;
-  }
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "en-IN";
-  utterance.rate = .96;
-  utterance.pitch = 1.02;
-  utterance.onend = () => onEnd?.();
-  window.speechSynthesis.speak(utterance);
-}
-
 export default function LandingExperience() {
   const [characterId, setCharacterId] = useState<number>();
   const [palette, setPalette] = useState<PaletteId>(() => {
@@ -47,8 +32,7 @@ export default function LandingExperience() {
   useEffect(() => {
     if (!localStorage.getItem("companion_api_token")) return;
     let active = true;
-    fetch("/api/v1/character-studio/characters", { credentials: "include" })
-      .then(response => response.ok ? response.json() : [])
+    api.get<Array<{ id: number }>>("/api/v1/character-studio/characters")
       .then(characters => { if (active && Array.isArray(characters) && characters[0]?.id) setCharacterId(characters[0].id); })
       .catch(() => { if (active) setCharacterId(undefined); });
     return () => { active = false; };
