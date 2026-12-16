@@ -168,3 +168,8 @@ The earlier audit statement that Chat 06 had no guest-trial migration was too br
 ### Ownership and release boundary
 
 PR #100 is a draft integration candidate only. Chat 00 owns the composition root and workflow; the guest router registration is isolated to this candidate and still requires Chat 00 review/acceptance. Chat 06 owns guest credential/session lifecycle and schema semantics; Chat 03 owns Landing actor adaptation and worker boundaries. GOV-LANDING-ROUTER-001 remains preserved. No approval, merge, deployment, production guest enablement, or release authorization is granted.
+
+
+### Follow-up correction — preserve strict production configuration validation
+
+The first CI remediation experiment briefly changed missing guest-setting fallbacks in production validation. That approach was reverted because missing guest configuration must remain fail-closed. The correct fix is test-only: integration commit `39899c85caf211de47fa893d5035debd2220d739` updates `backend/tests/test_services.py` to supply the explicit bounded guest-trial settings expected by the production configuration validator. Commit `2c3d2e9002931d0f44d8749830a53d8538198ded` restores strict zero-default validation for absent settings. Fresh push run `49704457552` and PR run `49704463223` are pending on this exact head; no green CI claim is made yet.
