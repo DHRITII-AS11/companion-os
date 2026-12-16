@@ -40,7 +40,7 @@ async function mockApi(page, failingAnalytics = false) {
 
 test("navigation synchronizes URL, active page and browser history", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
   await expect(page).toHaveURL(/#\/overview$/);
   await page.getByRole("button", { name: /Daily OS/ }).click();
@@ -55,7 +55,7 @@ test("navigation synchronizes URL, active page and browser history", async ({ pa
 
 test("dashboard loads persisted priorities, projects, reminders and learning items", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page.getByText("Finish Workstream 1")).toBeVisible();
   await expect(page.getByText("Companion OS", { exact: true })).toBeVisible();
   await expect(page.getByText("Review acceptance tests")).toBeVisible();
@@ -65,7 +65,7 @@ test("dashboard loads persisted priorities, projects, reminders and learning ite
 
 test("keyboard users can skip navigation and dismiss notifications with Escape", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/app");
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to main content" });
   await expect(skip).toBeFocused();
@@ -81,7 +81,7 @@ test("keyboard users can skip navigation and dismiss notifications with Escape",
 
 test("overview exposes no critical WCAG 2.1 A/AA accessibility violations", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations).toEqual([]);
@@ -89,7 +89,7 @@ test("overview exposes no critical WCAG 2.1 A/AA accessibility violations", asyn
 
 test("backend failures are announced and do not crash the application shell", async ({ page }) => {
   await mockApi(page, true);
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page.getByRole("alert")).toContainText("Analytics temporarily unavailable.");
   await expect(page.locator("#main-content")).toBeVisible();
 });
@@ -97,7 +97,7 @@ test("backend failures are announced and do not crash the application shell", as
 test("mobile layout keeps the document within the viewport", async ({ page }) => {
   await mockApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
   const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth }));
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width + 1);
@@ -114,7 +114,7 @@ test("API transport sends request IDs and bearer auth and preserves multipart bo
     uploadHeaders = route.request().headers();
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ uploaded: true }) });
   });
-  await page.goto("/");
+  await page.goto("/app");
   const jsonResult = await page.evaluate(async () => {
     localStorage.setItem("companion_api_token", "test-session-token");
     const { api } = await import("/src/api.ts");
@@ -137,7 +137,7 @@ test("API transport sends request IDs and bearer auth and preserves multipart bo
 });
 
 test("API transport distinguishes caller cancellation from timeout", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/app");
   const message = await page.evaluate(async () => {
     const { api } = await import("/src/api.ts");
     const controller = new AbortController();
@@ -161,7 +161,7 @@ test("growth forms validate and persist goals and reminders", async ({ page }) =
     if (route.request().method() === "POST") reminderWrites.push(route.request().postDataJSON());
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
   });
-  await page.goto("/#/growth");
+  await page.goto("/app#/growth");
   await page.getByRole("textbox", { name: "Growth goal title" }).fill("Complete Workstream 1");
   await page.getByRole("button", { name: /Save goal/ }).click();
   await expect(page.locator(".alert.success")).toContainText("Goal saved.");
@@ -188,7 +188,7 @@ test("API transport enforces timeouts and returns downloadable binary responses"
       body: "companion-artifact-bytes",
     });
   });
-  await page.goto("/");
+  await page.goto("/app");
   const timeoutMessage = await page.evaluate(async () => {
     const { api } = await import("/src/api.ts");
     try { await api.response("/api/v1/timeout-probe", {}, 15); return "unexpected success"; }
@@ -219,7 +219,7 @@ test("major workspace screens pass WCAG 2.1 A/AA axe checks", async ({ page }) =
 test("light theme preserves WCAG AA text contrast", async ({ page }) => {
   await mockApi(page);
   await page.addInitScript(() => localStorage.setItem("companion-theme", "sakura-day"));
-  await page.goto("/");
+  await page.goto("/app");
   await expect(page.getByRole("heading", { name: "Your personal growth cockpit" })).toBeVisible();
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(results.violations).toEqual([]);
@@ -234,7 +234,7 @@ test("all primary navigation destinations render without a route crash", async (
       return original.call(this, type, ...args);
     };
   });
-  await page.goto("/");
+  await page.goto("/app");
   const destinations = [
     "overview", "intelligence-hub", "daily-os", "daily", "academy",
     "academy-workflows", "engineering-lab", "engineering-arena", "creator-studio",
@@ -257,7 +257,7 @@ test("all primary navigation destinations render without a route crash", async (
 
 test("unknown navigation hashes recover to Overview", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/#/not-a-real-section");
+  await page.goto("/app#/not-a-real-section");
   await expect(page).toHaveURL(/#\/overview$/);
   await expect(page.getByText(/Unknown page/)).toBeVisible();
   await expect(page.locator("#main-content")).toBeVisible();
@@ -283,7 +283,7 @@ test("growth goal and reminder forms validate and persist through the API", asyn
     }
     await route.fallback();
   });
-  await page.goto("/#/growth");
+  await page.goto("/app#/growth");
   await page.getByLabel("Growth goal title").fill("Ship navigation acceptance");
   await page.getByRole("button", { name: /Save goal/ }).click();
   await expect(page.getByText("Goal saved.")).toBeVisible();
@@ -312,7 +312,7 @@ test("mission form prevents empty submissions and runs a guided mission", async 
     runPayload = route.request().postDataJSON();
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "queued" }) });
   });
-  await page.goto("/#/agents");
+  await page.goto("/app#/agents");
   const submit = page.getByRole("button", { name: "Generate specialist artifacts" });
   await expect(submit).toBeDisabled();
   await page.getByLabel("Mission title").fill("Build a release checklist");
@@ -333,7 +333,7 @@ test("3D companion gracefully falls back when WebGL is unavailable", async ({ pa
       return original.call(this, type, ...args);
     };
   });
-  await page.goto("/#/engineering-arena");
+  await page.goto("/app#/engineering-arena");
   await expect(page.locator("#main-content")).toBeVisible();
   await expect(page.locator(".app-error-fallback")).toHaveCount(0);
   await expect(page.getByRole("img", { name: /3D companion preview unavailable/ })).toBeVisible();
@@ -343,7 +343,7 @@ test("3D companion gracefully falls back when WebGL is unavailable", async ({ pa
 
 test("growth insights show observed activity without unvalidated predictions", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/#/growth");
+  await page.goto("/app#/growth");
   await expect(page.getByText("LONGITUDINAL SIGNALS · LAST 14 DAYS")).toBeVisible();
   await expect(page.getByText("activity trend")).toBeVisible();
   await expect(page.getByText(/Predictive growth forecasts are disabled/)).toBeVisible();
@@ -384,7 +384,7 @@ test("Daily OS exposes retention, scoped export and confirmed erasure controls",
     await route.fallback();
   });
   page.on("dialog", dialog => dialog.accept());
-  await page.goto("/#/daily-os");
+  await page.goto("/app#/daily-os");
   await expect(page.getByRole("heading", { name: "Behavioural evidence controls" })).toBeVisible();
   await expect(page.getByText("DISABLED", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Enable collection" }).click();
@@ -443,7 +443,7 @@ test("Billing UI creates ledger entries and advances invoice lifecycle", async (
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) });
     }
   });
-  await page.goto("/#/billing");
+  await page.goto("/app#/billing");
   await expect(page.getByRole("heading", { name: "Financial overview" })).toBeVisible();
   await page.getByPlaceholder("Amount in INR").nth(0).fill("1250");
   await page.getByRole("textbox", { name: "Description", exact: true }).fill("Stage 5 test revenue");
