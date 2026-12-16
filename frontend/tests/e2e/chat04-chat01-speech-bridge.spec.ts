@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const assistantReply = "This response is deliberately long enough to cross the speech chunk boundary. ".repeat(8);
+const assistantReply = "This response is deliberately long enough to cross the speech chunk boundary. ".repeat(5);
 
 function silentWav(durationMs = 900): Buffer {
   const sampleRate = 16_000;
