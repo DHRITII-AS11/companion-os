@@ -197,36 +197,112 @@ gl_FragColor.rgb += companionHoloColor * uCompanionHoloIntensity * companionRim 
     key.position.set(3, 5, 4);
     scene.add(key);
 
+    // Procedurally generated Luxo character, matched to the approved blue-violet
+    // reference: friendly female-presenting guide, navy bob, tailored uniform,
+    // expressive face and a raised welcoming hand. Geometry is native Three.js,
+    // so the character is available immediately without a separately hosted GLB.
     const avatar = new THREE.Group();
-    const skin = new THREE.MeshStandardMaterial({ color: 0xf0c7b5, roughness: .72 });
-    const hair = new THREE.MeshStandardMaterial({ color: 0x263348, roughness: .58 });
-    const cloth = new THREE.MeshStandardMaterial({ color: 0x83b9c8, roughness: .48 });
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(.43, .7, 6, 12), cloth);
-    torso.position.y = -.45;
-    avatar.add(torso);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(.13, .15, .24, 16), skin);
-    neck.position.y = .15;
-    avatar.add(neck);
+    const skin = new THREE.MeshStandardMaterial({ color: 0x8bbce8, roughness: .48, metalness: .04 });
+    const skinLight = new THREE.MeshStandardMaterial({ color: 0xa7d1f2, roughness: .42 });
+    const hair = new THREE.MeshStandardMaterial({ color: 0x101d43, roughness: .34, metalness: .12 });
+    const hairHighlight = new THREE.MeshStandardMaterial({ color: 0x20396b, roughness: .38, metalness: .08 });
+    const cloth = new THREE.MeshStandardMaterial({ color: 0x14294f, roughness: .42, metalness: .18 });
+    const clothLight = new THREE.MeshStandardMaterial({ color: 0x294b7d, roughness: .38, metalness: .2 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0x8fc9f3, roughness: .32, metalness: .32 });
+    const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xeaf5ff, roughness: .24 });
+    const iris = new THREE.MeshStandardMaterial({ color: 0x253e69, roughness: .22, metalness: .08 });
+    const pupil = new THREE.MeshStandardMaterial({ color: 0x07152d, roughness: .18 });
+    const brow = new THREE.MeshStandardMaterial({ color: 0x1a2d50, roughness: .52 });
+    const lip = new THREE.MeshStandardMaterial({ color: 0x31547d, roughness: .52 });
+    const makeMesh = (geometry: THREE.BufferGeometry, material: THREE.Material, parent: THREE.Object3D, position: [number, number, number], scale?: [number, number, number]) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...position);
+      if (scale) mesh.scale.set(...scale);
+      parent.add(mesh);
+      return mesh;
+    };
+    const limb = (parent: THREE.Object3D, from: THREE.Vector3, to: THREE.Vector3, radius: number, material: THREE.Material) => {
+      const direction = new THREE.Vector3().subVectors(to, from);
+      const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(.02, direction.length() - radius * 2), 6, 12), material);
+      mesh.position.copy(from).add(to).multiplyScalar(.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+      parent.add(mesh);
+      return mesh;
+    };
+
+    // Tailored upper-body uniform and shoulders.
+    makeMesh(new THREE.CapsuleGeometry(.47, .78, 8, 20), cloth, avatar, [0, -.52, 0], [1.28, 1, .76]);
+    makeMesh(new THREE.CylinderGeometry(.15, .17, .28, 24), skin, avatar, [0, .13, 0]);
+    makeMesh(new THREE.BoxGeometry(.42, .26, .12), clothLight, avatar, [0, -.02, .43], [.9, 1, 1]);
+    makeMesh(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-.21, -.05, .5), new THREE.Vector3(0, -.34, .53), new THREE.Vector3(.21, -.05, .5)]), trim, avatar, [0, 0, 0]);
+    const torsoSeam = new THREE.Mesh(new THREE.BoxGeometry(.012, .92, .012), clothLight);
+    torsoSeam.position.set(0, -.56, .355);
+    avatar.add(torsoSeam);
+    makeMesh(new THREE.SphereGeometry(.49, 24, 16), cloth, avatar, [-.42, -.08, 0], [1.08, .62, .82]);
+    makeMesh(new THREE.SphereGeometry(.49, 24, 16), cloth, avatar, [.42, -.08, 0], [1.08, .62, .82]);
+
+    // Head, ears, bob silhouette and swept fringe.
     const head = new THREE.Group();
-    const face = new THREE.Mesh(new THREE.SphereGeometry(.57, 32, 24), skin);
-    face.scale.set(.84, 1, .78);
-    head.add(face);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(.59, 32, 20, 0, Math.PI * 2, 0, Math.PI * .53), hair);
-    cap.position.y = .12;
-    head.add(cap);
+    makeMesh(new THREE.SphereGeometry(.57, 40, 32), skin, head, [0, 0, 0], [.82, 1.02, .78]);
+    makeMesh(new THREE.SphereGeometry(.16, 20, 16), skin, head, [-.46, -.02, .02], [.62, 1, .55]);
+    makeMesh(new THREE.SphereGeometry(.16, 20, 16), skin, head, [.46, -.02, .02], [.62, 1, .55]);
+    // Rounded bob rear mass and side locks.
+    makeMesh(new THREE.SphereGeometry(.61, 32, 24), hair, head, [0, .12, -.16], [.98, 1.08, .84]);
+    makeMesh(new THREE.CapsuleGeometry(.13, .62, 8, 14), hair, head, [-.48, -.28, -.01], [1, 1, 1]);
+    makeMesh(new THREE.CapsuleGeometry(.13, .62, 8, 14), hair, head, [.48, -.28, -.01], [1, 1, 1]);
+    const crown = makeMesh(new THREE.SphereGeometry(.6, 40, 24, 0, Math.PI * 2, 0, Math.PI * .58), hair, head, [0, .2, -.02], [.99, .98, .94]);
+    crown.rotation.z = -.08;
+    const fringe = makeMesh(new THREE.SphereGeometry(.49, 32, 20, 0, Math.PI * 1.12, 0, Math.PI * .55), hairHighlight, head, [-.12, .26, .31], [1.06, .42, .5]);
+    fringe.rotation.z = -.26;
+    makeMesh(new THREE.SphereGeometry(.27, 24, 16), hair, head, [.22, .39, .27], [1, .66, .55]);
+
+    // Large expressive eyes with iris, catchlights and sculpted brows.
     const proceduralEyes: THREE.Mesh[] = [];
-    [-.19, .19].forEach(x => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(.045, 12, 10), new THREE.MeshStandardMaterial({ color: 0x1c2634 }));
-      eye.position.set(x, -.04, .43);
-      head.add(eye);
-      proceduralEyes.push(eye);
+    [-1, 1].forEach(side => {
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(side * .215, -.035, .425);
+      eyeGroup.rotation.z = side * -.06;
+      const white = makeMesh(new THREE.SphereGeometry(.105, 24, 18), eyeWhite, eyeGroup, [0, 0, 0], [1.12, .72, .48]);
+      makeMesh(new THREE.SphereGeometry(.067, 20, 16), iris, eyeGroup, [0, -.004, .041], [1, 1, .48]);
+      makeMesh(new THREE.SphereGeometry(.039, 16, 12), pupil, eyeGroup, [0, -.003, .067], [1, 1, .42]);
+      makeMesh(new THREE.SphereGeometry(.018, 12, 10), eyeWhite, eyeGroup, [-.022, .025, .084]);
+      head.add(eyeGroup);
+      proceduralEyes.push(white);
+      const browMesh = makeMesh(new THREE.CapsuleGeometry(.025, .19, 4, 8), brow, head, [side * .215, .13, .405], [1, 1, .7]);
+      browMesh.rotation.z = side * -.13;
+      const lash = makeMesh(new THREE.CapsuleGeometry(.012, .14, 4, 8), hair, head, [side * .215, .045, .44], [1, 1, .45]);
+      lash.rotation.z = side * .1;
     });
-    const mouth = new THREE.Mesh(new THREE.SphereGeometry(.075, 20, 12), new THREE.MeshStandardMaterial({ color: 0x713d49, roughness: .9 }));
-    mouth.scale.set(1.35, .18, .18);
-    mouth.position.set(0, -.27, .438);
-    head.add(mouth);
-    head.position.y = .82;
+    // Subtle nose bridge and a shaped smile.
+    makeMesh(new THREE.SphereGeometry(.055, 16, 12), skinLight, head, [0, -.13, .455], [.72, 1.35, .65]);
+    const mouth = makeMesh(new THREE.SphereGeometry(.078, 24, 16), lip, head, [0, -.285, .43], [1.32, .2, .32]);
+    makeMesh(new THREE.SphereGeometry(.034, 16, 10), skinLight, head, [0, -.255, .44], [.9, .22, .2]);
+    head.position.y = .86;
     avatar.add(head);
+
+    // Left arm rests naturally; right arm is lifted in the approved greeting pose.
+    limb(avatar, new THREE.Vector3(-.48, -.22, 0), new THREE.Vector3(-.72, -.92, .18), .14, cloth);
+    limb(avatar, new THREE.Vector3(-.72, -.92, .18), new THREE.Vector3(-.63, -1.12, .28), .105, skin);
+    limb(avatar, new THREE.Vector3(.48, -.22, 0), new THREE.Vector3(.75, -.78, .12), .15, cloth);
+    limb(avatar, new THREE.Vector3(.75, -.78, .12), new THREE.Vector3(1.02, -.35, .2), .105, skin);
+    const palm = makeMesh(new THREE.SphereGeometry(.17, 24, 18), skinLight, avatar, [1.08, -.25, .2], [1.05, .78, .42]);
+    palm.rotation.z = -.22;
+    // Five separated tapered fingers make the raised open-palm gesture legible.
+    const fingerStarts = [
+      [1.0, -.2, .2], [1.08, -.13, .2], [1.17, -.12, .2], [1.25, -.17, .2], [1.3, -.25, .2]
+    ];
+    const fingerEnds = [
+      [.91, .02, .2], [1.08, .17, .2], [1.22, .2, .2], [1.36, .12, .2], [1.43, -.04, .2]
+    ];
+    fingerStarts.forEach((point, index) => {
+      const start = new THREE.Vector3(...point as [number, number, number]);
+      const end = new THREE.Vector3(...fingerEnds[index] as [number, number, number]);
+      limb(avatar, start, end, index === 0 ? .045 : .038, skinLight);
+      makeMesh(new THREE.SphereGeometry(index === 0 ? .045 : .038, 12, 10), skinLight, avatar, [end.x, end.y, end.z]);
+    });
+    // A small luminous uniform insignia.
+    makeMesh(new THREE.TorusGeometry(.075, .012, 8, 32), trim, avatar, [.22, -.48, .37]).rotation.x = 0;
+    makeMesh(new THREE.SphereGeometry(.018, 12, 10), trim, avatar, [.22, -.48, .38]);
     scene.add(avatar);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1.65, 48), new THREE.MeshStandardMaterial({ color: 0x253744, roughness: .9 }));
     floor.rotation.x = -Math.PI / 2;
