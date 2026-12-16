@@ -12,7 +12,7 @@ from typing import Any, Callable
 from sqlalchemy import select, update
 
 from app.db import SessionLocal
-from app.models import Resource
+from app.models import Resource, UserIdentity
 from app.landing.orchestration.store import TASK_TYPE, append_event, get_owned_task, now
 
 
@@ -47,7 +47,9 @@ def recover_pending_tasks(*, process_task: Callable[[str, str], None],
         # candidate set; fresh planning rows are not candidates yet.
         rows = db.scalars(
             select(Resource)
+            .join(UserIdentity, UserIdentity.id == Resource.owner_id)
             .where(
+                UserIdentity.is_active.is_(True),
                 Resource.resource_type == TASK_TYPE,
                 (Resource.status == "accepted")
                 | ((Resource.status == "planning") & (Resource.updated_at <= cutoff)),
