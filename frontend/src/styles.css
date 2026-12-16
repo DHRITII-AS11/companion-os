@@ -935,7 +935,7 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{
 .cos-landing__palette-picker{display:inline-flex;align-items:center;gap:6px;padding:5px;border:1px solid var(--cos-color-border);border-radius:999px;background:var(--cos-color-surface);backdrop-filter:blur(var(--cos-glass-blur))}
 .cos-landing__palette-button{width:24px;height:24px;padding:3px;border:1px solid transparent;border-radius:50%;background:transparent;cursor:pointer;display:grid;place-items:center}
 .cos-landing__palette-button[aria-pressed="true"]{border-color:var(--cos-color-text);box-shadow:0 0 0 2px color-mix(in srgb,var(--cos-color-accent) 30%,transparent)}
-.cos-landing__palette-button>span:first-child{width:14px;height:14px;border-radius:50%;background:var(--palette-swatch);box-shadow:0 0 10px color-mix(in srgb,var(--palette-swatch) 55%,transparent)}
+.cos-landing__palette-button>span:first-child{width:14px;height:14px;border-radius:50%;background:var(--palette-swatch);filter:drop-shadow(0 0 5px var(--cos-color-accent))}
 .cos-landing__palette-button[data-palette-option="sakura"]{--palette-swatch:linear-gradient(135deg,#e3a5ca 0 50%,#b8a8e8 50%)}
 .cos-landing__palette-button[data-palette-option="aurora"]{--palette-swatch:linear-gradient(135deg,#70e0bb 0 50%,#72d9ee 50%)}
 .cos-landing__palette-button[data-palette-option="ember"]{--palette-swatch:linear-gradient(135deg,#ffb16e 0 50%,#ff7e78 50%)}
