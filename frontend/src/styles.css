@@ -1146,3 +1146,38 @@ body{
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+
+/* Preserve the existing Sakura Day theme: the Liquid Navy skin applies only to dark mode. */
+:root[data-theme="sakura-day"] body{
+  color:var(--sg-text);
+  background:var(--sg-bg);
+  background-attachment:initial;
+}
+:root[data-theme="sakura-day"] .app-shell{color:var(--sg-text);background:transparent}
+:root[data-theme="sakura-day"] .app-shell::before{opacity:0}
+:root[data-theme="sakura-day"] .sidebar{
+  background:color-mix(in srgb,var(--sg-panel-solid) 94%,transparent);
+  border-color:var(--sg-line);
+  box-shadow:var(--sg-shadow);
+}
+:root[data-theme="sakura-day"] .topbar{
+  background:rgba(255,249,252,.94);
+  border-color:var(--sg-line);
+  color:#302632;
+}
+:root[data-theme="sakura-day"] .breadcrumbs span{color:#302632}
+:root[data-theme="sakura-day"] .status-pill{
+  color:#594455;background:#f0e6ed;border-color:#d8c5d2;
+}
+:root[data-theme="sakura-day"] .icon-button{
+  color:#493747;background:#fff9fc;border-color:#d8c8d4;
+}
+:root[data-theme="sakura-day"] .page-heading h1,
+:root[data-theme="sakura-day"] .section-header h2,
+:root[data-theme="sakura-day"] .section-row h2{color:#302632}
+:root[data-theme="sakura-day"] .page-heading p,
+:root[data-theme="sakura-day"] .section-header p{color:#665a67}
+:root[data-theme="sakura-day"] .nav-item{color:#625363}
+:root[data-theme="sakura-day"] .nav-item.active{color:#302632;background:#eadfe8;box-shadow:inset 3px 0 #80506e}
+:root[data-theme="sakura-day"] .primary-button{color:#fff;background:linear-gradient(110deg,#80506e,#887bb1)}
