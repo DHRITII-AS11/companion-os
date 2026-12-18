@@ -1472,3 +1472,55 @@ Every Academy offering must have a clear category and a navigable, prerequisite-
 - The same topic's completion state remains consistent across the course catalogue, roadmap, lesson view, practice workspace and learner profile.
 - Keyboard, screen-reader and mobile users can navigate the same content and progression without depending on the visual tree alone.
 
+
+
+## 13. Final roadmap governance and watch-readiness contract
+
+This document is the single canonical scope and completion contract for DHritii Companion OS. It consolidates the product north star, product inventory, 29 execution phases, engineering and UI standards, delivery governance, completion criteria, automation-watch rules and Academy Appendices A1–A13. The watch must not monitor only the Academy or a subset of modules.
+
+### 13.1 Scope integrity
+- Phase 0 must reconcile this roadmap against the actual repository at the execution branch and exact commit. Existing code, docs, screenshots, mockups, feature flags and historical completion claims are discovery evidence only—not proof of completion.
+- Every discovered route, user-facing action, API, data entity, background job, integration, provider, runtime, setting and advertised capability must map to a stable roadmap task ID and owning phase.
+- Every Academy category, learning path, course, subject, module, topic, subtopic, lesson, example, practice set, quiz, lab, project and roadmap node must be inventoried. A course coverage report must show both expected and published content; missing content remains open scope.
+- New scope discovered during implementation must be added to the inventory with dependencies and acceptance criteria. Scope may be removed or deferred only through an explicit, dated product decision with rationale and impact; a watch must not silently drop it.
+- Shared platform capabilities (identity, persistence, model gateway, permissions, design system, telemetry, security and accessibility) must be tracked once as canonical capabilities and linked to all dependent modules, rather than counted as duplicated implementations.
+
+### 13.2 Required traceability chain
+Every work item must maintain this traceability chain:
+
+**Product outcome → Phase → Stable task ID → User journey → Requirements → Implementation paths → Data/API/integration dependencies → Tests → Runtime evidence → UI/accessibility/security review → Exact commit/PR → Status decision.**
+
+If any link is missing or contradictory, the task is not eligible for a completed status. Evidence must be current, directly inspectable and tied to the exact commit and target environment. Screenshots alone, green CI alone, a merged PR alone, endpoint health alone or an AI-generated summary alone are insufficient.
+
+### 13.3 Completion states and blockers
+- Track planned, discovered, ready, in progress, blocked, implemented, tested, integrated, runtime-verified and production-ready states without collapsing them into one checkbox.
+- Record blocker owner, dependency, impact, first-seen date and resolution evidence. External provider approvals, credentials, physical-device testing, production data migration, restore tests and independent reviews remain explicit gates when applicable.
+- Distinguish product defects from unavailable external prerequisites. Neither may be reported as complete; report the exact blocker only in an authorized status/completion report.
+- Do not treat a future roadmap item as implemented merely because its design or specification is complete.
+
+### 13.4 Watch success condition
+The watch may emit its one final completion notification only when all of the following are true:
+1. Phase 0 inventory is reconciled with the live repository and no unexplained scope remains.
+2. All 29 phases and all dynamically discovered task IDs are complete under their applicable definitions of done.
+3. Every user-visible journey works end-to-end with real data, persistence, authorization and recoverable failure states.
+4. Academy coverage is complete at the promised granularity; every published roadmap node opens the correct complete lesson and all required examples, assessments, practice and mastery evidence are verified.
+5. Coding, SQL, shell and other execution environments pass both functional and adversarial isolation tests in their target runtime.
+6. Contextual Companion help and decision guidance are accurate, permission-aware, grounded in the current task and verified across supported learning/work surfaces.
+7. UI acceptance passes across required viewports, keyboard, screen readers, zoom and reduced-motion settings; no critical visual or interaction defects remain.
+8. Security, privacy, data lifecycle, backup/restore, performance, reliability, monitoring, incident response and operational readiness gates pass.
+9. Exact-head CI and required automated tests are green; independent runtime and human-review evidence is attached where automation cannot prove quality.
+10. Release and post-release governance requirements are satisfied, with any formal human approval clearly distinguished from technical completion.
+
+A failed, skipped, stale, flaky, inconclusive or inaccessible-to-the-watch check is not a pass. If evidence cannot be obtained, the state remains unverified and the final notification is withheld.
+
+### 13.5 Final report format
+When—and only when—the success condition is met, the watch's final report must include:
+- Roadmap version and verified repository/branch/commit.
+- Phase-by-phase completion matrix with links to task evidence.
+- Newly discovered inventory and how it was reconciled.
+- Critical user journeys exercised and target environments/devices.
+- Exact-head CI runs, test totals, security/performance/accessibility evidence and production verification.
+- Known limitations, accepted risks and any formal human approval still required. Do not describe an outstanding approval as complete.
+
+Until then, the watch remains read-only and silent. This roadmap is not permission for the watch to modify code, create or merge PRs, deploy, approve changes, waive gates or sign off on behalf of the product owner.
+
