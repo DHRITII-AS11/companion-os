@@ -1598,3 +1598,88 @@ Define unfamiliar terminology inline and link it to canonical Academy lessons. D
 - Daily/weekly digests, bookmarks, follows, read state and converted actions persist correctly.
 - No fake jobs, invented product announcements, unsupported company claims or misleading mastery/career promises appear in the experience.
 
+
+
+## A15. AI Learning Reels, Talking Companions and Multimedia Creator Pipeline
+
+### Product outcome
+Reading is not the only effective learning mode. DHritii must turn high-value knowledge from the Academy, industry radar, open-source ecosystem and verified public sources into short, engaging, accessible audiovisual lessons. The Feed Intelligence Agent discovers and ranks material; a production pipeline creates original, reviewable AI-generated learning media; animated/talking companion characters can present the content; and the learner can move directly from a reel into a full lesson, lab, project or opportunity. The feed is a purposeful learning channel, not an infinite entertainment feed.
+
+### A15.1. Feed Intelligence Agent and discovery scope
+- Discover relevant public information from official company/product/engineering blogs, release notes, cloud-provider announcements, public documentation, security advisories, incident postmortems, public GitHub repositories/releases/issues/PRs, research papers, standards, reputable technology publications, public community discussions and authorized social-media sources.
+- Cover the complete Academy taxonomy: programming, DSA, OOP, DBMS/SQL/NoSQL, OS, networking, COA, mathematics, software engineering, architecture/system design, web/mobile, testing, security, Linux, Git, Docker, CI/CD, cloud, data, AI/ML, analytics, cybersecurity, professional tools, aptitude/career and future approved subjects.
+- Detect useful concepts, coding patterns, debugging techniques, developer hacks, workflows, framework/library releases, product launches, API/SDK changes, cloud updates, model releases, OSS inventions, notable contributor work, project launches, benchmarks, vulnerabilities, outages, failures, postmortems, internships, hackathons, student programs and contribution opportunities.
+- Use official APIs, RSS/Atom, public feeds and permitted page access. Respect provider terms, robots directives, rate limits, copyright, attribution and privacy. Do not bypass login, paywalls, access controls or platform restrictions; do not scrape private content. Social ingestion must use authorized APIs/exports or otherwise permitted access.
+- Store canonical URL, source/publisher, author where available, published/updated/retrieved timestamps, product/repository/version, source type, topic tags, rights/usage notes, confidence and evidence snippets. Deduplicate and cluster follow-ups into timelines.
+- Rank by educational value, source reliability, freshness, relevance to learner interests/skill gaps, practical usefulness, novelty and opportunity deadline. Explain recommendations and allow topic/difficulty/frequency controls.
+- Distinguish confirmed facts, publisher/company claims, community discussion, secondary reporting and DHritii-generated interpretation. Label rumours, beta/preview/GA/deprecated states and unverified claims.
+
+### A15.2. Reel formats and editorial design
+Create vertical short-form videos primarily 30–120 seconds, with shorter clips or longer lesson segments only when pedagogically justified. Formats include:
+- Concept in a minute: intuition, visual, example and takeaway.
+- Code/DSA pattern: problem signal, pattern recognition, short trace, complexity intuition and practice prompt.
+- Developer hack/workflow: practical shortcut, command, tool workflow or debugging technique with prerequisites and safety notes.
+- Tech update: what launched/changed, what it does, why it matters, who it affects and what to try.
+- Open-source spotlight: project/contributor, problem solved, demo, maturity/license/maintenance caveats and beginner contribution route.
+- Failure/postmortem story: verified context, high-level timeline, root-cause lessons and mitigations; no invented facts.
+- Opportunity spotlight: official opportunity, eligibility, deadline, skills, preparation route and source link; verify status before publication.
+- Quiz/challenge reel and compare/choose reels explaining trade-offs and scenario-specific recommendations.
+
+Every reel needs one clear learning objective, truthful hook, logical beginning-middle-end, primary takeaway, correct terminology, readable pacing, source/attribution card and direct next action. Avoid clickbait and unrelated idea-stacking.
+
+### A15.3. AI video production pipeline
+- Research brief: validate source material, context, dates, claims, prerequisites and rights/attribution.
+- Instructional script: target learner level, objective, narration, on-screen text, scene timing, examples and source notes.
+- Technical review: verify code, commands, formulas, versions, API behaviour, algorithm traces and opportunity details against primary sources or executable tests where possible.
+- Storyboard: composition, visuals, animation, diagrams, code snippets, captions, transitions and timing per scene.
+- Asset generation: original illustrations, diagrams, charts, code visualizations and approved supporting media. Never present synthetic UI as a real product screenshot or synthetic events as documentary footage.
+- Voice/audio: natural intelligible narration, technical-term pronunciation dictionary, consistent loudness, clean audio, suitable pacing, optional quiet background music, and voice/language/speed controls. Provide captions and transcripts.
+- Character presentation: selected companion/avatar speaks with synchronized expressions, mouth/viseme animation, gestures and scene-aware reactions. Also support non-character narration and visual-only modes. Do not imply a real person's identity or clone a real person's voice without explicit rights and consent.
+- Render vertical 9:16 by default, with optional landscape/square variants; generate poster, captions, transcript, source card and accessible metadata.
+- QA factuality, source validity, pronunciation, subtitle timing, legibility, crop safety, lip-sync, pacing, rendering artefacts, accessibility and playback on target devices. Reject defective content.
+- Store source manifest, script version, assets, model/tool versions, render settings, reviewer state and final artifact. Support draft, queued, published, corrected, withdrawn and expired states.
+
+### A15.4. Talking companion characters
+- Provide a curated cast of original companion presenters with distinct but restrained visual styles, voices, pace and teaching roles. Uploaded visual references inform a friendly, polished, stylized illustrated/anime-inspired direction; they are inspiration, not a mandate to copy a real identity.
+- Let learners choose a presenter or no character. Keep presenter secondary to lesson visuals and examples.
+- Support natural TTS, phrase/word-level captions, technical pronunciation, voice/language/speed selection, pause/replay and transcript mode.
+- Avatar animation supports lip-sync/visemes, expressions, gestures and idle states without distracting movement. Provide static-avatar and audio-only fallbacks.
+- Maintain character appearance and voice consistency across scenes/episodes. Voice cloning or recognizable real-person likeness requires explicit rights/consent and separate safety review; default to original synthetic voices.
+
+### A15.5. Personalized learning feed and navigation
+- Build a vertical swipe feed with pause, replay, mute, captions, playback speed, save, permitted share/export, report/correct, not-interested, follow topic/presenter and source-details controls.
+- Show duration, difficulty, topic/category, freshness, content type and why recommended.
+- Link directly to exact Academy lesson/topic, coding challenge, repository, primary announcement, lab/project or official opportunity.
+- Preserve place/playback state. Track watched, partially watched, saved and completed separately; reel views never equal topic mastery.
+- Offer “go deeper” to full explanation, references, transcript, interactive diagram, sandbox or project. Allow too-basic/too-advanced feedback.
+- Include quiet hours, daily time budget, category filters, autoplay toggle, reduced motion, captions preference and no compulsive streak/engagement manipulation.
+
+### A15.6. Original content creation workspace
+- Extend Creator Studio with AI-assisted multimedia authoring inspired by strong AI artifact workflows: start from a topic, source bundle, prompt, lesson, repository or opportunity and create a structured brief, script, storyboard, diagram, explainer, narrated video, slide-style visual, interactive demo or companion-presented reel.
+- Provide editable sections/scene cards; revise script, facts, code, visuals, voice, captions, pacing and presenter independently. Regenerate selected sections where possible.
+- Support non-reel outputs where appropriate: interactive diagrams, explainers, study cards, infographics, slide presentations, narrated walkthroughs, code demos and research briefs.
+- Preserve provenance and distinguish source excerpts, paraphrases, generated explanations and user-authored edits.
+- Include preview, revision history, export, draft management and explicit publish controls. Never publish to a social account without explicit user confirmation and authorized provider workflow.
+- Use domain-specific templates; DSA visualization, cloud update and internship explainer need different instructional structures.
+
+### A15.7. Editorial integrity, safety and rights
+- Do not copy full articles, paid course material, creator videos, codebases or proprietary media into derivative reels. Summarize in original wording, use only lawful brief attributed excerpts and link sources.
+- Respect open-source licenses and attribution for code, screenshots, diagrams, music, fonts, datasets and media; maintain rights/provenance manifest.
+- Never fabricate launches, quotes, contributor achievements, jobs, benchmarks, incident causes or product capabilities. Verify opportunities against official sources and expiry dates.
+- Keep security content defensive and authorized. Do not turn short reels into unsafe operational instructions.
+- Provide report/correction, withdrawal, source recheck and expiry for time-sensitive opportunities/superseded releases.
+- Label AI-generated/assisted content appropriately; never misrepresent an avatar as a real human or generated demo as real company footage.
+
+### A15.8. Quality metrics and acceptance criteria
+Measure educational quality rather than raw watch time: source validity, factual correction rate, technical review pass rate, learning objective completion, recall/transfer, lesson click-through, practice completion, learner feedback, accessibility and production defects. Watch time is diagnostic, never the sole optimization target.
+
+Acceptance requires:
+- Fresh, deduplicated, source-attributed discovery across all subjects and A14 industry scope, including permitted social sources.
+- Useful 30–120 second reels for concepts, patterns, hacks, updates, OSS, failure lessons and verified opportunities.
+- Verified source manifest, technically reviewed script, storyboard, natural intelligible voice, synchronized captions, legible visuals and reliable playback.
+- At least one talking companion presenter works end-to-end with consistent appearance, natural TTS, synchronized lip movement and accessible alternatives.
+- Each reel opens the exact related lesson/challenge/repository/opportunity and preserves learner context.
+- User can create, edit, preview, regenerate, export and explicitly publish original multimedia with provenance intact.
+- Preferences, saves, progress, feedback and content lifecycle persist across sessions/devices.
+- No fabricated facts/opportunities, rights violations, unauthorized social scraping, fake human identity claims or unreviewed auto-publishing.
+
