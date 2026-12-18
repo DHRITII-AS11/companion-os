@@ -858,3 +858,554 @@ Before broad feature implementation begins, produce:
 10. Phase 0 audit report with recommended implementation sequence.
 
 **Do not call the platform complete because this roadmap exists.** The roadmap is the execution contract; completion is earned by implementation and evidence.
+
+
+---
+
+# Appendix A — Complete curriculum, lesson-content and practice-platform specification
+
+This appendix is normative. The Academy is not a list of course names or a collection of short AI-generated summaries. It must become a structured, deeply authored learning environment comparable in instructional completeness to strong reference/tutorial platforms, while combining progressive practice, interactive visual learning, a contextual companion tutor and an integrated coding workspace.
+
+Reference patterns researched for this design:
+- W3Schools: topic-oriented tutorials, editable runnable examples, exercises, quizzes, challenges and practice problems.
+- freeCodeCamp: sequenced curriculum, lectures, workshops, labs, reviews, quizzes, coding challenges and project-based certification paths.
+- LeetCode: ordered topic/problem study plans and progressive interview practice.
+- Brilliant: concept-first interactive learning, visual explanations, guided paths and tutor hints that support reasoning rather than reveal answers.
+
+Use these as interaction and pedagogy references, not as content to copy. DHritii must create original explanations, examples, questions and projects; respect third-party copyright and licenses. Reference sites: W3Schools (https://www.w3schools.com/), freeCodeCamp (https://www.freecodecamp.org/), LeetCode (https://leetcode.com/), Brilliant (https://brilliant.org/).
+
+## A1. Academy information architecture
+
+The hierarchy must be navigable and persisted at this granularity:
+
+**Domain → Learning Path → Course → Module/Unit → Topic → Subtopic/Lesson → Concept/Section → Example/Lab → Practice Set → Assessment → Project → Evidence**
+
+Every node has a stable ID, title, short purpose, level, prerequisites, estimated effort, learning outcomes, tags, version, source references, content status, assessment links and next/previous relationships.
+
+A learner must be able to:
+- Browse the full curriculum map without being forced into a linear course.
+- See recommended prerequisites and why a topic is locked or recommended.
+- Resume the exact lesson, code state and question attempt.
+- Search across course, topic, concept, glossary, code example and question.
+- Bookmark, annotate, take notes and revisit a concept.
+- Select text or a term and ask the Companion to explain it in the current lesson context.
+- Switch between guided learning and reference mode.
+- View progress by lesson, topic, module, course, path and skill outcome.
+- Download/export personal notes and evidence where supported.
+- Report a content error or unclear explanation.
+
+Do not create a crowded dashboard. Use a clean course overview, readable lesson workspace, collapsible topic outline, compact progress indicators and contextual right-side help panel. On mobile, panels become drawers/sheets and the lesson remains the primary focus.
+
+## A2. Required content contract for EVERY topic
+
+No topic is considered authored merely because a title and paragraph exist. Each topic must contain the applicable elements below, with explicit reason when an element is genuinely not relevant:
+
+1. **Purpose and outcomes:** what the learner will understand/build and where it is used.
+2. **Prerequisite check:** required prior concepts, a short diagnostic and links to remediation.
+3. **Intuition first:** plain-language explanation, analogy where useful, and the real problem the concept solves.
+4. **Formal explanation:** precise definitions, syntax, rules, invariants, formulas and terminology.
+5. **Detailed subtopic breakdown:** each subtopic explained independently; do not hide a syllabus inside one giant lesson.
+6. **Visual explanation:** diagram, animation, trace table, memory view, network flow, architecture diagram or interactive model where it improves understanding.
+7. **Syntax/API reference:** signatures, parameters, return values, constraints, versions and common usage.
+8. **Worked examples:** simple → typical → edge case → realistic example, with step-by-step reasoning.
+9. **Runnable examples:** editable code or interactive simulation, expected output, explanation and reset.
+10. **Dry run / trace:** execution trace, variable state, call stack, memory layout or query plan as relevant.
+11. **Complexity and trade-offs:** time/space complexity, resource cost, limitations and alternatives where applicable.
+12. **Common mistakes:** compiler/runtime errors, misconceptions, debugging steps and corrected examples.
+13. **Practical use:** real application, engineering context or business case.
+14. **Guided practice:** fill-in, predict-output, debug-this, modify-example and small implementation tasks.
+15. **Independent practice:** ordered questions with difficulty, concepts tested and prerequisite mapping.
+16. **Knowledge check:** topic quiz with explanations for correct and incorrect options.
+17. **Topic challenge:** a meaningful mini-task or coding problem, not just a recall question.
+18. **Summary and glossary:** key takeaways, important vocabulary and related concepts.
+19. **Further reading:** vetted documentation/primary references with version/date and attribution.
+20. **Mastery gate:** evidence required to unlock the next topic or mark the current topic mastered.
+
+For theory-heavy topics, the runnable exercise can be a simulator, SQL console, shell sandbox, packet visualizer, architecture canvas or interactive question rather than forcing an irrelevant code editor. Every topic still needs an active retrieval check and applied problem.
+
+## A3. Canonical lesson authoring template
+
+Each lesson should be authored in this sequence, adjusted only when the pedagogy requires it:
+
+- Learning objective and estimated time.
+- Prerequisite map and a short readiness check.
+- "Why this matters" real-world motivation.
+- Concept explanation in small sections, one idea at a time.
+- Formal model / syntax / rules.
+- Diagram or interactive visualization.
+- Worked example with each step explained.
+- Editable "Try it" example and reset-to-start.
+- Guided exercise with progressive hints.
+- Common bugs and misconception check.
+- Practical application / mini-lab.
+- Topic quiz.
+- Ordered coding/practice challenge.
+- Reflection: explain the concept in your own words.
+- Summary, glossary and references.
+- Mastery criteria and next recommended lesson.
+
+Content must be technically reviewed, versioned and internally consistent. For code, test every example in the declared language/runtime version. For theory, verify formulas, diagrams and terminology. Do not let an LLM silently publish unreviewed content into the canonical curriculum.
+
+## A4. Complete core curriculum map
+
+This is the minimum curriculum coverage. Phase 0 and Phase 10 must expand every bullet into a topic/subtopic tree and lesson backlog, including prerequisites, examples, assessments and references. The map is intentionally broad; each language or framework track must be internally complete rather than shallowly name-dropping technologies.
+
+### Path 1 — Programming foundations and problem-solving
+
+**1.1 Computing and programming foundations**
+- What a program is; source code, compiler, interpreter, assembler and runtime.
+- Binary, decimal, hexadecimal, character encoding, Unicode and data representation.
+- Algorithms, pseudocode, flowcharts, input/process/output, state and decomposition.
+- Variables, constants, literals, identifiers, types, operators and expressions.
+- Console input/output, formatting, comments and documentation.
+- Errors: syntax, compile-time, runtime, logical and resource errors.
+- Debugging fundamentals, tracing, assertions and test cases.
+
+**1.2 Language foundations — C++, Java and Python**
+- Separate complete language paths; do not blend syntax or runtime semantics.
+- C++: translation units, compilation/linking, types, references, pointers, arrays, strings, functions, overloads, namespaces, structs/classes, constructors/destructors, RAII, const correctness, templates, STL containers/iterators/algorithms, exceptions, smart pointers, move semantics, memory ownership, build tooling and modern C++ standards.
+- Java: JVM/JRE/JDK, primitive/reference types, operators, control flow, methods, arrays, strings, classes, constructors, packages, access modifiers, inheritance, interfaces, generics, collections, streams, lambdas, exceptions, I/O, concurrency basics, garbage collection, JVM memory model, build tools and testing.
+- Python: interpreter/virtual environments, indentation, types, numeric/string/collection types, control flow, functions, scope, modules/packages, comprehensions, iterators/generators, decorators, exceptions, file/path handling, typing, dataclasses, object model, context managers, standard library, pip/project packaging, async basics and testing.
+- Language comparison: value/reference semantics, mutability, memory management, runtime model, performance and idiomatic use.
+- Standard library / STL / Collections topic-by-topic with runnable examples and problem sets.
+
+**1.3 Problem-solving patterns and mathematical foundations**
+- Read and restate problem; identify input/output/constraints.
+- Examples, edge cases, invariants and brute-force baseline.
+- Decomposition, abstraction, pattern recognition and pseudocode.
+- Number systems, divisibility, primes, GCD/LCM, modular arithmetic, logarithms and bit operations.
+- Counting, combinatorics, permutations, combinations, recurrence and basic probability.
+- Complexity analysis: time/space, best/average/worst case, Big-O, Omega, Theta, amortized analysis and trade-offs.
+- Debugging strategy, test design, boundary testing and proof of correctness.
+
+### Path 2 — Data Structures and Algorithms (DSA)
+
+Every DSA family must have concept lessons, visualizer, implementation in selected languages, complexity comparison and a strictly ordered question ladder.
+
+**2.1 Arrays and strings**
+- Memory layout, indexing, traversal, update, insertion/deletion costs.
+- Static/dynamic arrays, multidimensional arrays, prefix sums and difference arrays.
+- String representation, encoding, immutability, frequency tables and character processing.
+- Two pointers, fast/slow pointers, sliding window, subarrays/substrings and interval merging.
+- Matrix traversal, rotation, transpose and search.
+- Problems progress from traversal/counting → update/search → prefix/frequency → two pointers → fixed/variable windows → matrix patterns.
+
+**2.2 Linked lists**
+- Nodes, references/pointers, head/tail, traversal and invariants.
+- Singly, doubly and circular linked lists.
+- Insert/delete/search, reverse, middle, cycle detection, merge and intersection.
+- Dummy/sentinel nodes and pointer manipulation.
+- Progress from node traversal → insertion/deletion → reverse → slow/fast pointers → merge → cycle/intersection → design problems.
+
+**2.3 Stacks, queues and deques**
+- LIFO/FIFO, operations, array/list implementations and complexity.
+- Circular queue, deque, monotonic stack and monotonic queue.
+- Expression parsing/evaluation, balanced delimiters, next greater/smaller element, histogram and sliding-window maximum.
+- Progress from push/pop simulation → bracket validation → expression evaluation → monotonic patterns → advanced applications.
+
+**2.4 Hash maps and sets**
+- Hash functions, collisions, load factor, buckets, resizing and expected/worst-case complexity.
+- Map/set APIs, frequency counting, membership, grouping and deduplication.
+- Two-sum family, prefix-sum hashing, longest consecutive sequence and anagram grouping.
+- Teach collision/security caveats and deterministic alternatives where relevant.
+
+**2.5 Trees**
+- Terminology, representation, traversals, recursion and iterative traversal.
+- Binary trees, BST operations/invariants, balanced trees, AVL rotations, heaps/priority queues, tries and segment/Fenwick trees at appropriate advanced levels.
+- Height/depth, diameter, path sums, lowest common ancestor, serialization, construction and validation.
+- Progress from tree vocabulary/DFS traces → traversals → recursive properties → BST operations → heaps → tries → range-query structures.
+
+**2.6 Graphs**
+- Directed/undirected, weighted/unweighted, adjacency list/matrix, degree and components.
+- BFS, DFS, visited-state design, cycle detection and connected components.
+- Topological sorting, DAG shortest paths, Dijkstra, Bellman-Ford, Floyd-Warshall, minimum spanning trees (Prim/Kruskal), union-find/DSU, bipartite checks and strongly connected components.
+- Progress from graph representation → traversal → components/cycles → topological order → shortest paths → MST → advanced graph patterns.
+
+**2.7 Algorithmic paradigms**
+- Sorting/searching: linear/binary search, lower/upper bound, insertion/selection/merge/quick/heap/counting/radix sort and stability.
+- Recursion, call stack, base cases, recurrence and backtracking.
+- Divide and conquer, greedy proof/exchange argument, intervals and scheduling.
+- Dynamic programming: state, transition, base case, order, memoization, tabulation, space optimization, 1D/2D, knapsack, subsequence, grid, interval and tree DP.
+- Bit manipulation, XOR, masks and bitset techniques.
+- Advanced patterns: monotonic structures, sweep line, meet-in-the-middle and offline queries where appropriate.
+
+**2.8 DSA assessment and interview path**
+- Topic-wise ladders: foundation, basic application, pattern recognition, mixed medium, advanced and interview simulation.
+- Mixed cumulative reviews so learners cannot pass by memorizing one pattern.
+- Every problem records prerequisite concepts, target pattern, difficulty, expected complexity, hidden tests, edge cases, hints and editorial.
+- Do not expose advanced problems before prerequisite skills have been taught or diagnosed as already mastered.
+
+### Path 3 — Object-Oriented Programming and software design foundations
+
+- Classes/objects, state/behaviour, constructors, destructors/finalizers where language-appropriate.
+- Encapsulation, abstraction, inheritance, composition and polymorphism.
+- Interfaces, abstract classes, generics, overloading/overriding and dynamic dispatch.
+- Exception handling, resource management and immutability.
+- SOLID principles with both good and bad code examples.
+- Coupling/cohesion, dependency inversion and composition over inheritance.
+- UML class/sequence/state diagrams.
+- Design patterns: Factory, Abstract Factory, Builder, Singleton (including pitfalls), Adapter, Decorator, Facade, Proxy, Strategy, Observer, Command, State, Template Method and Iterator.
+- Refactoring, code smells, clean code and testability.
+- Practical LLD exercises: Parking Lot, Library, Elevator, Splitwise, Vending Machine, Notification service and rate limiter.
+- Each design exercise includes requirements, assumptions, class model, sequence, edge cases, tests and extension discussion.
+
+### Path 4 — Core computer science theory
+
+**4.1 Discrete mathematics and probability**
+- Logic, predicates, sets, relations, functions, induction, recurrence and proof methods.
+- Graph theory, trees, combinatorics, permutations, combinations and probability.
+- Random variables, expectation, variance, distributions and statistical intuition.
+- Applications to algorithms, cryptography, networks and ML.
+
+**4.2 DBMS and SQL**
+- Database purpose, relational model, schemas, keys, constraints and ER modelling.
+- Functional dependencies, normalization 1NF/2NF/3NF/BCNF and denormalization trade-offs.
+- SQL DDL/DML/DCL/TCL, filtering, sorting, grouping, joins, subqueries, CTEs, views, window functions, set operations and indexes.
+- Transactions, ACID, isolation levels, locks, MVCC, deadlocks and concurrency anomalies.
+- B/B+ trees, query planning, EXPLAIN, indexing strategy and optimization.
+- Replication, sharding, partitioning, backup/restore and migrations.
+- NoSQL models: document, key-value, wide-column and graph; MongoDB and Redis fundamentals.
+- Practical SQL console with schema, seeded data, query execution, result grid, explain plan and reset.
+
+**4.3 Operating systems**
+- Kernel/user mode, system calls, interrupts and boot process.
+- Processes, threads, context switching, scheduling and synchronization.
+- Mutexes, semaphores, monitors, condition variables and race conditions.
+- Deadlocks: conditions, prevention, avoidance and detection.
+- Memory hierarchy, allocation, paging, segmentation, virtual memory, page replacement and TLB.
+- Filesystems, permissions, inodes, journaling and I/O.
+- IPC, pipes, sockets, signals, shell and process tools.
+- Virtualization and containers.
+- Labs: scheduling simulator, page replacement visualizer, synchronization simulator and shell exercises.
+
+**4.4 Computer networks**
+- Network models, OSI/TCP-IP, encapsulation and packet flow.
+- Ethernet, MAC, ARP, IP, subnetting, CIDR, routing and NAT.
+- TCP handshake/teardown, reliability, congestion and flow control; UDP trade-offs.
+- DNS, DHCP, HTTP versions, HTTPS, TLS, certificates and WebSockets.
+- REST, APIs, proxies, load balancers, CDN and caching.
+- Routing concepts, firewalls and network security foundations.
+- Labs: subnet calculator, packet walkthrough, HTTP inspector and client/server socket exercises.
+
+**4.5 Computer organization and architecture**
+- Binary arithmetic, signed representation, Boolean algebra and logic gates.
+- Combinational/sequential circuits, registers, ALU and control unit.
+- Instruction formats, addressing modes, ISA, assembly and instruction cycle.
+- CPU datapath, pipelining, hazards and branch prediction.
+- Cache hierarchy, locality, mapping, replacement and coherence basics.
+- Main memory, virtual memory interface, interrupts, DMA and I/O.
+- How source code compiles, links, loads and executes on hardware.
+- Interactive datapath, cache and pipeline visualizers.
+
+**4.6 Software engineering and SDLC**
+- Requirements, user stories, use cases and acceptance criteria.
+- Waterfall, iterative, Agile, Scrum and Kanban.
+- Architecture/design, estimation, planning, risk and technical debt.
+- Testing levels, test design, regression, integration, system and acceptance testing.
+- Code review, versioning, release, maintenance and incident/postmortem.
+- Documentation, collaboration and professional engineering ethics.
+
+### Path 5 — System design and architecture
+
+**5.1 Low-level design**
+- Requirements decomposition, entities, interfaces, class diagrams and sequence diagrams.
+- SOLID, composition, patterns, error handling, concurrency and extensibility.
+- LLD case studies: Parking Lot, Splitwise, Elevator, URL shortener core, inventory and notification systems.
+- Code implementation and unit tests in the selected language.
+
+**5.2 High-level design**
+- Client/server, monolith/modular monolith/microservices and service boundaries.
+- Scalability, availability, reliability, latency, throughput and capacity planning.
+- Load balancing, caching, CDN, database replication/sharding/partitioning.
+- SQL vs NoSQL selection, consistency, CAP/PACELC concepts and transactions.
+- Message queues, event-driven architecture, Kafka/RabbitMQ, streams and backpressure.
+- API gateways, service discovery, distributed tracing and observability.
+- Rate limiting, idempotency, retries, circuit breakers and bulkheads.
+- Security, privacy, disaster recovery, multi-region and cost modelling.
+- Case studies: URL shortener, chat, feed, file storage, notification, ride matching and video delivery.
+- Every HLD problem must include requirements, estimates, architecture diagram, data model, API contracts, bottlenecks, trade-offs and failure scenarios.
+
+### Path 6 — Full-stack software development
+
+**6.1 Web foundations**
+- Internet/browser basics, URLs, DNS, HTTP request/response and browser rendering.
+- HTML semantic structure, forms, validation, accessibility, metadata and modern APIs.
+- CSS cascade, specificity, box model, layout, Flexbox, Grid, responsive design, variables, animation and architecture.
+- JavaScript fundamentals, DOM, events, modules, arrays/objects, functions, scope, closures, prototypes, classes, promises, async/await, fetch, error handling and browser storage.
+- TypeScript types, interfaces, generics, narrowing, utility types and project configuration.
+- Browser DevTools: DOM/CSS inspection, network, console, breakpoints, performance and memory profiling.
+
+**6.2 Frontend engineering**
+- React fundamentals, components, props/state, hooks, forms, routing, context, data fetching and error boundaries.
+- Rendering, reconciliation, memoization, state management and component architecture.
+- Accessibility, responsive UX, design systems, testing and performance.
+- Next.js routing, rendering strategies, server/client components, data loading, caching and deployment concepts.
+- Build a sequence of small pages, interactive applications and one capstone product.
+
+**6.3 Backend engineering**
+- HTTP/API design, REST, validation, serialization, pagination, filtering and versioning.
+- Choose complete backend tracks: Node.js/Express, Python/FastAPI or Django, Java/Spring Boot.
+- Routing, services, repositories, dependency injection and application structure.
+- Authentication, authorization, sessions, JWT, OAuth/OIDC and secure password handling.
+- SQL integration, migrations, transactions, caching, background jobs and file uploads.
+- WebSockets, streaming, rate limiting, logging, observability and deployment.
+- API documentation, OpenAPI/Swagger, contract tests and Postman collections.
+
+**6.4 Git and GitHub**
+- Repository, working tree, staging, commits, branches, merge/rebase and conflict resolution.
+- Remote, fork, clone, pull/push, tags, releases and semantic versioning.
+- Pull requests, review, issues, labels, project boards and contribution workflow.
+- GitHub Actions, CI checks, secrets and release automation.
+- Practical labs intentionally introduce safe conflicts and recovery.
+
+### Path 7 — DevOps, cloud and modern infrastructure
+
+- Linux filesystem, shell, pipes, redirection, permissions, users/groups, processes, signals, services, logs, SSH and Bash scripting.
+- Docker images/containers, Dockerfile, layers, volumes, networks, Compose, registries and security.
+- CI/CD concepts, GitHub Actions, test/build/deploy stages, artifacts, environments, secrets and rollback.
+- Cloud fundamentals and provider-neutral concepts: compute, object/block storage, networking, IAM, databases, serverless, monitoring and cost.
+- AWS/GCP/Azure service mapping labs; avoid teaching only vendor-specific memorization.
+- Kubernetes fundamentals: pods, deployments, services, config/secrets, ingress, probes, autoscaling and observability.
+- Infrastructure as Code, environment management, TLS, DNS, reverse proxies and deployment strategies.
+- Observability: logs, metrics, traces, dashboards, alerts and SLOs.
+- Labs: deploy a service, containerize an app, create a pipeline, inspect logs, roll back a deployment and estimate cloud cost.
+
+### Path 8 — Testing, security and professional tooling
+
+- Unit, integration, contract, E2E, acceptance, load, stress, soak and chaos testing.
+- Test design, boundary values, equivalence partitions, property-based and mutation testing.
+- API testing with Postman and OpenAPI/Swagger.
+- Browser DevTools and debugger workflows.
+- Web security: authentication/session flaws, access control, XSS, CSRF, SQL injection, SSRF, CORS, file upload, secrets and dependency risks.
+- OWASP Top 10 and secure coding labs in intentionally vulnerable isolated environments.
+- Cryptography basics: hashes, MACs, symmetric/asymmetric encryption, signatures, TLS and key management.
+- Figma/design fundamentals: layout, spacing, typography, color, components, auto-layout, responsive handoff and design-to-code.
+- Tool labs must teach safe, legal and authorized usage only.
+
+### Path 9 — AI, data and specialized career tracks
+
+**9.1 Data analytics and data science**
+- Data types, collection, cleaning, missing values, transformation and quality.
+- Descriptive statistics, probability, sampling, hypothesis testing and confidence intervals.
+- Excel/spreadsheets, SQL analytics, Pandas, NumPy and Matplotlib.
+- Visualization, dashboards, Power BI/Tableau concepts and storytelling.
+- Data pipelines, reproducibility, notebooks and privacy.
+
+**9.2 AI/ML engineering**
+- Linear algebra, calculus intuition, probability, statistics and optimization.
+- Supervised/unsupervised learning, regression, classification, clustering, trees, ensembles and evaluation.
+- Train/validation/test split, cross-validation, leakage, regularization, bias/variance and calibration.
+- NumPy/Pandas/scikit-learn practical labs.
+- Neural networks, backpropagation, CNNs, sequence models and transformers.
+- NLP, embeddings, tokenization, semantic search, RAG, reranking and vector databases.
+- LLM APIs, structured outputs, tool use, evaluation, safety and inference cost.
+- Deployment, monitoring, drift and responsible AI.
+
+**9.3 Cybersecurity**
+- Networking and OS prerequisites, threat modelling and security principles.
+- Cryptography, identity/access control, secure coding and web security.
+- Vulnerability assessment and ethical testing in isolated authorized labs.
+- OWASP Top 10, logging, incident response, forensics basics and secure operations.
+- Defensive labs and remediation reports; no unauthorized exploitation.
+
+**9.4 Mobile development**
+- Android fundamentals with Kotlin/Java, lifecycle, UI, storage, networking, permissions and testing.
+- iOS fundamentals with Swift, lifecycle, UI, persistence, networking and testing.
+- Cross-platform Flutter or React Native track.
+- Accessibility, performance, secure storage, signing and release workflows.
+- Build and test progressively larger mobile applications.
+
+### Path 10 — Placement and career readiness
+- Quantitative aptitude: arithmetic, ratios, percentages, averages, profit/loss, time/work, speed/distance, interest, probability, permutations/combinations and data interpretation.
+- Logical reasoning: series, arrangements, syllogisms, directions, coding-decoding, puzzles and analytical reasoning.
+- Verbal ability: comprehension, grammar, vocabulary, sentence correction and communication.
+- Interview DSA plans ordered by prerequisites and patterns.
+- CS core interview revision for DBMS, OS, CN, OOP, COA and software engineering.
+- Resume/portfolio, project explanation, behavioural interviews, mock interviews and communication.
+- Role-specific paths for SDE, backend, frontend, full-stack, data, ML, security, mobile and DevOps.
+
+## A5. Topic-to-problem sequencing engine
+
+A topic must never present a random list of questions. Each problem has:
+- Problem ID, title, statement, examples, constraints and input/output contract.
+- Difficulty and estimated effort.
+- Required concepts, prerequisite topic IDs and intended pattern.
+- Expected baseline and optimized complexity.
+- Hidden/public test cases, edge-case tags and scoring rubric.
+- Hint ladder, editorial, alternative approaches and related problems.
+- Language/runtime compatibility and starter-code template.
+- Attempts, submissions, test outcomes and learner reflection.
+
+Recommended sequence for a new concept:
+1. **Readiness probe:** one tiny diagnostic, not a graded surprise.
+2. **Predict:** explain or predict a small example/output.
+3. **Trace:** complete a dry-run table or visual trace.
+4. **Fill the gap:** complete missing lines or expressions.
+5. **Modify:** change a working example to satisfy one new requirement.
+6. **Debug:** locate and fix a seeded bug.
+7. **Implement:** solve a direct, single-concept problem.
+8. **Vary constraints:** add edge cases or change input size/constraints.
+9. **Recognize pattern:** solve a problem where the learner must identify the technique.
+10. **Combine:** integrate current and previously mastered concepts.
+11. **Timed/interview:** solve independently under a declared time budget.
+12. **Transfer:** apply the concept to a realistic project or unfamiliar domain.
+
+The next rung unlocks only after the learner demonstrates the current rung's criteria. Repeated failure triggers a targeted prerequisite lesson or simpler variant, not an arbitrary lockout. A learner who passes a diagnostic may test out of already-mastered material, but must provide evidence; do not force repetitive beginner exercises.
+
+### A5.1 Hint ladder and editorial policy
+- Hint 0: restate the goal and clarify constraints.
+- Hint 1: point to relevant concept/prerequisite.
+- Hint 2: suggest an observation or invariant.
+- Hint 3: suggest a pattern or data structure without giving full code.
+- Hint 4: outline algorithm steps and edge cases.
+- Hint 5: pseudocode or partial implementation.
+- Full editorial: explanation, proof/intuitive correctness, complexity, code and alternatives.
+- Companion should ask what the learner tried and where they are stuck before escalating hints when appropriate.
+- Never reveal hidden tests or answer code prematurely.
+- Record hint usage separately from correctness; do not punish learners for seeking help.
+- After an editorial, assign a near-transfer problem to check genuine understanding.
+
+## A6. Integrated coding environment — LeetCode-style, but lesson-aware
+
+For coding subjects, the learning workspace must contain a real editor and execution/assessment loop. Do not build a decorative Monaco editor with a fake Run button.
+
+### Editor layout
+- Problem/lesson statement and constraints.
+- Code editor with syntax highlighting, language selector, starter code and reset.
+- Run sample tests and see stdout/stderr/compiler diagnostics.
+- Submit against hidden tests with clear pass/fail summary and failing case category (without leaking hidden input).
+- Test case panel, custom input, output diff and execution status.
+- Console/terminal where appropriate; file tree for multi-file tasks.
+- Complexity notes, solution history and attempt timeline.
+- Resizable panes, keyboard shortcuts, accessible controls and mobile fallback.
+
+### Language/runtime support
+- Runtime adapters by language, pinned compiler/interpreter versions, dependency policy and reproducible environments.
+- Initial priority: C++, Java, Python, JavaScript/TypeScript and SQL; expand only when the sandbox, test harness and teaching content are ready.
+- DSA requires real compilation/execution for each supported language, not syntax-only checks.
+- SQL environment requires isolated database/schema, seeded datasets, query timeout and result inspection.
+- Frontend lessons need safe live preview with isolated origin/sandbox; HTML/CSS/JS must not execute with privileged app credentials.
+- Shell/Linux labs use a restricted disposable container or VM, not the API host.
+- Theory courses use domain-specific simulators instead of a forced general-purpose compiler.
+
+### Execution security and reliability
+- Run untrusted code outside the API process and host filesystem.
+- Non-root identity, read-only source mounts, no network by default, seccomp/capability restrictions, CPU/memory/PID/disk/time quotas and output limits.
+- Ephemeral per-run workspace, process cleanup, pinned images, audit logs and concurrency quotas.
+- Hidden tests and expected outputs stay server-side.
+- Prevent cross-user data leakage, filesystem traversal, container escape and resource exhaustion.
+- Add negative security tests and target-host verification; Docker unit tests alone do not prove production isolation.
+- Explain compiler/runtime errors in learner-friendly language without fabricating a fix.
+
+### Assessment behaviour
+- Separate Run (visible sample/custom tests) from Submit (full hidden assessment).
+- Return structured feedback: compile error, runtime error, timeout, memory limit, wrong answer, partial pass or accepted.
+- For wrong answer, show the smallest useful public counterexample where safe; do not disclose hidden tests.
+- For performance tasks, report time/space limits and measured runtime carefully; avoid misleading cross-machine comparisons.
+- Support resubmission, language changes, saved drafts and attempt history.
+- Assessment engine must be deterministic for fixed runtime/version and test suite.
+
+## A7. Contextual Companion Tutor inside every learning surface
+
+The Companion is a learning guide embedded in the current task, not a floating chatbot that ignores the learner's context.
+
+### Selected-text and selected-word explanation
+- User selects a word, sentence, code symbol, formula, diagram label or paragraph and invokes "Explain".
+- Companion receives the exact selection, surrounding sentence/paragraph, current topic/subtopic, learning objectives, prerequisite state and relevant approved lesson sources.
+- Provide a concise definition first, then a deeper explanation, a concrete example and why it matters in this lesson.
+- Offer modes: simpler words, deeper technical detail, example, analogy, translate, compare, show code, show diagram and quiz me.
+- For code selection, explain syntax, types, data flow, side effects, complexity and likely pitfalls where relevant.
+- For formula selection, define every symbol, units, assumptions and a worked substitution.
+- For ambiguous terms, explain the meaning in the current subject context rather than generic dictionary meaning.
+- Preserve the original lesson position; explanations open in a side panel/popover and can be closed without losing progress.
+- User can pin explanation to notes, ask a follow-up, hear it via TTS or return to the exact selection.
+- Keyboard, touch and screen-reader users need equivalent controls; do not make text selection the only way to invoke the feature.
+
+### Socratic help and learner-state awareness
+- Detect whether the learner is reading, attempting, debugging or reviewing.
+- Ask one focused question at a time when diagnosing a misconception.
+- Use the current problem, learner code, compiler output and visible test summary only when permission and privacy rules allow.
+- Give progressive hints; do not jump directly to a full solution.
+- Explain why a submitted approach fails, distinguish conceptual vs syntax vs edge-case vs complexity errors, and recommend the smallest useful remediation.
+- After help, give a similar but not identical question to verify transfer.
+- Show source references for factual course explanations; mark uncertain/advisory model-generated guidance.
+- Never claim code has run unless the sandbox result proves it.
+
+### Companion UI
+- Compact "Ask Companion" affordance near lesson text and editor.
+- Contextual side panel with current topic/problem context visibly indicated.
+- Selected phrase shown as a small quoted context chip, with clear remove/replace action.
+- Streaming answer, stop, retry, copy, save-to-notes and feedback controls.
+- Hint ladder integrated into problem panel; no giant persistent chat panel covering the lesson.
+- On mobile, use a bottom sheet with clear close/return-to-problem behaviour.
+- Avoid unsolicited popups, mascot interruptions, excessive animations and competing floating buttons.
+
+## A8. Quizzes, games, labs and project design
+
+### Quizzes
+- Question types: single/multiple choice, true/false, ordering, matching, fill-in, output prediction, diagram labelling, SQL query, code trace, short explanation and scenario decision.
+- Every question has rationale for correct answer and common distractor explanations.
+- Mix current topic with spaced review from prerequisites.
+- Randomize equivalent variants, not the underlying learning objective.
+- Provide review mode and confidence rating; score alone is not mastery.
+
+### Games and interactive activities
+- Use only when a game mechanic teaches or reinforces a learning objective.
+- Examples: memory allocation simulator, CPU scheduling challenge, network packet routing, SQL query builder, algorithm race with correctness checks, debugging mystery and architecture trade-off simulation.
+- Clear rules, feedback, reset, pause, save/resume, keyboard/touch support and reduced-motion mode.
+- Avoid XP farms, noisy leaderboards, arbitrary streak pressure or gamification that distracts from learning.
+
+### Labs and projects
+- Each course includes guided labs and independent projects at appropriate scale.
+- Projects include brief, requirements, starter repository/files, milestones, tests, rubric, reflection and evidence submission.
+- Capstones combine multiple topics and require design decisions, not just copy/paste.
+- Project assessment considers correctness, reasoning, maintainability, security, usability, documentation and reproducibility.
+
+## A9. Mastery, progress and adaptive learning
+
+Track separately:
+- Content viewed/completed.
+- Guided practice attempts.
+- Independent problem correctness.
+- Hint level used.
+- Retention/review performance.
+- Transfer problem performance.
+- Project evidence and review.
+- Confidence/self-explanation.
+
+Mastery should be based on repeated independent evidence over time, with recency and uncertainty. A single quiz score, lesson checkmark, XP count or AI-generated judgement cannot certify mastery. Provide a transparent explanation of why a topic is marked "learning", "practising", "provisional" or "mastered".
+
+Use spaced retrieval and interleaving as scheduling strategies, with learner-controlled reminders. Adaptive models must be evaluated against a simple baseline and must not create opaque or punitive progression barriers.
+
+## A10. Content production, validation and scale
+
+- Define a versioned content schema for domains, paths, courses, modules, topics, sections, examples, exercises, problems, tests, hints, quizzes, references and translations.
+- Author content in reviewable source files or a proper CMS workflow; do not hardcode giant lesson blobs into frontend components.
+- Build content linting: missing prerequisites, broken links, empty sections, invalid code fences, untested examples, duplicate questions and inaccessible diagrams.
+- Add executable example tests per language/runtime; verify outputs in CI.
+- Add SQL fixtures and expected query results; verify diagrams/simulations against canonical algorithms.
+- Maintain source bibliography and content review date; update version-sensitive content.
+- Support draft → technical review → pedagogy review → accessibility review → publish → revision/deprecation.
+- AI may draft or explain, but published canonical lessons and answer keys require verification and version control.
+- Prioritize complete, coherent learning paths over thousands of shallow pages.
+- For each course release, publish a coverage report showing all topic nodes and which content assets/assessments exist.
+
+## A11. Academy acceptance journey
+
+A course is not accepted until a fresh learner can:
+1. Find the path and understand its prerequisites and outcomes.
+2. Start at the correct level or pass a diagnostic.
+3. Read a complete topic lesson with detailed examples and visual aids.
+4. Run/edit the lesson example.
+5. Select an unfamiliar word or sentence and receive a context-aware explanation.
+6. Complete guided exercises and topic quiz.
+7. Solve ordered coding questions in the integrated environment where relevant.
+8. Receive progressive hints without premature answer leakage.
+9. Submit an independent challenge against hidden tests.
+10. Review mistakes and attempt a transfer problem.
+11. Complete a practical lab/project.
+12. Resume later with progress, notes and code drafts intact.
+13. See evidence-based skill progress and a justified next recommendation.
+
+The Academy and coding workspace must be visually simple, calm and focused. Do not cram every feature into one screen. The lesson is primary; outline, editor, assessment and companion are contextual tools that appear when needed.
+
