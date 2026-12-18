@@ -1409,3 +1409,66 @@ A course is not accepted until a fresh learner can:
 
 The Academy and coding workspace must be visually simple, calm and focused. Do not cram every feature into one screen. The lesson is primary; outline, editor, assessment and companion are contextual tools that appear when needed.
 
+
+## A12. Decision guidance and tool-selection intelligence
+
+The Academy and Companion must teach learners not only how to perform a task, but also how to choose the right tool, technique, workflow or platform when several valid options exist.
+
+### A12.1. Contextual choice guidance
+- At each meaningful decision point, identify the actual goal, constraints, skill level, environment, budget, compatibility, security and expected scale before recommending an option.
+- Present the recommended default first, explain why it fits, and state when an alternative would be preferable.
+- Compare relevant options on decision criteria such as complexity, performance, cost, maintainability, ecosystem, learning value, portability, reliability and security; omit irrelevant criteria.
+- Explain trade-offs and consequences, not just feature lists. Distinguish objectively required choices from preferences and situational choices.
+- Provide a practical decision tree or short sequence of steps: what to check, what to choose, how to configure/use it, how to verify the result, and what to do if it fails.
+- Never overwhelm a beginner with an exhaustive list when one safe, suitable default is clear. Keep alternatives discoverable and explain why/when to switch.
+- Make recommendations transparent and revisable. Show assumptions, uncertainty, version/environment dependencies and any meaningful cost or risk.
+
+### A12.2. Tool and workflow selection coverage
+- Teach selection among languages, frameworks, libraries, databases, algorithms, data structures, IDEs/editors, terminals, package managers, build tools, testing tools, API clients, deployment platforms, cloud services and design tools.
+- Include realistic scenarios such as choosing SQL vs NoSQL, an array vs linked list, BFS vs DFS, REST vs event-driven messaging, a monolith vs services, a VM vs container, and a CI/CD or cloud deployment approach.
+- Explain where a tool belongs in the workflow, what problem it solves, what it does not solve, prerequisites, setup, common failure modes and verification steps.
+- Keep guidance version-aware and platform-aware (Windows, Linux, macOS, Android, browser, cloud) where relevant. Avoid stale commands and unsafe copy/paste instructions.
+- When a learner is stuck, the Companion should diagnose the current step and environment before proposing a different tool or asking them to switch stacks.
+
+### A12.3. Companion decision coach
+- Allow the learner to ask: “Which option should I use here, and why?” from any lesson, lab, project or workflow.
+- Use the current task, selected text/code, lesson prerequisites and learner's declared environment as context, with explicit permission boundaries for inspecting files or executing commands.
+- Return a recommended path, concise rationale, alternatives with switching conditions, ordered implementation steps, validation checks and rollback/recovery guidance when applicable.
+- Teach the decision principle so the learner can make the same choice independently next time; do not turn the product into an unexplained recommendation engine.
+
+## A13. Academy taxonomy and interactive skill-tree roadmaps
+
+Every Academy offering must have a clear category and a navigable, prerequisite-aware roadmap. The roadmap is a first-class learning interface, not merely a static checklist or text outline.
+
+### A13.1. Consistent catalogue taxonomy
+- Organize the catalogue as Domain/Category → Learning Path → Course → Subject → Module/Unit → Topic → Subtopic → Lesson → Practice/Lab/Assessment/Project.
+- Every course and subject must have category tags, level, learning outcomes, prerequisites, estimated effort, supported languages/tools, assessment types and a versioned coverage status.
+- Provide useful catalogue categories, including Programming, DSA & Problem Solving, Core Computer Science, Mathematics, Software Engineering & System Design, Web & App Development, DevOps & Cloud, Data & AI, Cybersecurity, Professional Tools, Aptitude & Career Preparation.
+- Support cross-listed subjects without duplicating their canonical content. A topic can belong to multiple learning paths while retaining one canonical identity and shared progress.
+- Allow browsing by category, goal, level, technology, role, prerequisite and estimated time. Explain category labels plainly.
+
+### A13.2. Branching, game-like roadmap
+- Each subject/course roadmap must render as a visual branching skill tree: prerequisite foundations form the trunk; concepts and skill clusters branch into dependent topics; optional specializations form side branches; capstones sit at meaningful branch endpoints.
+- Represent each topic/subtopic as an individually selectable node. Selecting a node opens the exact corresponding lesson, anchored to the selected topic, while preserving roadmap context and a clear return path.
+- Show dependency edges, required vs optional nodes, locked/available/in-progress/practised/mastered states, assessment gates and completion evidence. Do not lock unrelated branches unnecessarily.
+- Make the tree legible at a glance with progressive disclosure, zoom/pan or level-based navigation, clear labels, accessible list/tree alternative, keyboard navigation and responsive mobile layout. Never rely on color alone to convey state.
+- Provide a compact linear outline as an alternative for learners who prefer it, and maintain a breadcrumb such as Category → Path → Course → Subject → Unit → Topic.
+- The roadmap must explain why a node is next, what prerequisite it depends on, what skill it unlocks and what evidence is required to complete it.
+- Support multiple valid learning routes where dependencies allow them; distinguish recommended sequence from hard prerequisite constraints.
+- Persist node position, completed lessons, notes, code drafts, attempts, review due dates and mastery evidence across sessions and devices.
+
+### A13.3. Game progression without shallow gamification
+- Use levels, branch unlocks, milestones, quests and capstone gates to make progress understandable and motivating, but unlock based on demonstrated prerequisites and mastery evidence rather than time spent or XP alone.
+- Award visible completion for meaningful evidence: independent problem solving, successful labs, retention checks, transfer tasks and projects.
+- Permit review and replay of completed nodes; a learner should never lose access to previously learned material because of a failed assessment.
+- Provide recovery routes when a learner fails a gate: identify the missing prerequisite, link directly to its lesson and offer targeted practice before retrying.
+- Avoid punitive streaks, artificial scarcity, forced linearity and decorative progress systems that misrepresent actual competence.
+
+### A13.4. Roadmap acceptance criteria
+- A learner can browse by category, open a course and subject, understand its outcomes and prerequisites, and see the complete topic/subtopic tree.
+- Every visible node resolves to its canonical lesson or explicitly marked future content; no dead-end or misleadingly complete node is permitted.
+- Selecting any available topic opens the correct lesson and preserves a way back to the same tree position.
+- The tree accurately reflects prerequisite dependencies, optional branches, assessments and evidence-backed progress.
+- The same topic's completion state remains consistent across the course catalogue, roadmap, lesson view, practice workspace and learner profile.
+- Keyboard, screen-reader and mobile users can navigate the same content and progression without depending on the visual tree alone.
+
