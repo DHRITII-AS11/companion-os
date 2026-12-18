@@ -1524,3 +1524,77 @@ When—and only when—the success condition is met, the watch's final report mu
 
 Until then, the watch remains read-only and silent. This roadmap is not permission for the watch to modify code, create or merge PRs, deploy, approve changes, waive gates or sign off on behalf of the product owner.
 
+
+
+## A14. Industry, technology and opportunity intelligence for a CSE learner
+
+### Product problem
+A learner may understand programming and computer science but still lack visibility into what companies and engineering teams are building, what problems industries need solved, which technologies are changing, where important technical knowledge is published, and how to turn that information into practical learning or career opportunities. DHritii must bridge this awareness gap instead of assuming the learner already follows the technology industry.
+
+### A14.1. Continuously curated industry and technology radar
+Build a high-signal, source-attributed intelligence experience across the Daily OS feed (Phase 20), OSS Explorer (Phase 15), Enterprise Problems Lab (Phase 16), Academy (Phases 10–14) and Journey Companion (Phase 18). Cover, at minimum:
+- Company engineering updates, technical blogs, architecture announcements, engineering culture and public technology strategy.
+- Product launches, major releases, product changes, deprecations, outages, failures, security incidents and postmortems.
+- Google, AWS, Microsoft, Apple, NVIDIA, Meta, OpenAI and other relevant platform/provider announcements, including cloud services, developer tools, APIs, frameworks, SDKs, models and infrastructure.
+- Open-source launches, new repositories, significant releases, maintainers' roadmaps, notable issues/PRs, research implementations, novel tools and meaningful community inventions.
+- Research papers, benchmarks, standards, protocols, language/runtime releases and technically significant inventions.
+- Industry problem signals: reliability, cost, scaling, latency, security, privacy, developer productivity, data infrastructure, AI adoption, accessibility and operational complexity.
+- Startup and enterprise problem statements, public RFPs/challenges, hackathons, internships, student programs, open-source contribution opportunities and other legitimate entry points when reliably sourced.
+
+### A14.2. Beginner-first explanation and context
+Every feed item must answer, in understandable language:
+1. What happened? What is new, changed, launched, broken or proposed?
+2. Who published it, when, and where is the primary source?
+3. What does the technology/product/concept actually do?
+4. Why does it matter to developers, companies, users or the wider industry?
+5. What problem does it solve, and what trade-offs, limitations or risks does it introduce?
+6. What background knowledge should a CSE student learn first?
+7. What can the learner do next: read a lesson, run a lab, inspect a repository, reproduce a benchmark, solve a related problem or build a small project?
+
+Define unfamiliar terminology inline and link it to canonical Academy lessons. Distinguish facts, company claims, analyst interpretation, community opinion and DHritii-generated explanation. Never assume the learner already knows the company, product category, architecture or business context.
+
+### A14.3. From industry signals to practical learning and opportunities
+- Map each relevant update to affected domains, technologies, roles, skills, prerequisites and Academy topic IDs.
+- Explain what a company or engineering team appears to need using public evidence such as job descriptions, engineering posts, issue trackers, product requirements, incident reports and published roadmaps. Label inferences as inferences; do not claim access to confidential company needs.
+- Translate a signal into a skill gap and a beginner-accessible learning sequence, including prerequisite lessons and a realistic estimate of effort.
+- Recommend practical next actions: a small reproducible experiment, portfolio project, benchmark, bug reproduction, documentation improvement, good-first-issue contribution or a deeper case study.
+- Show legitimate pathways into the ecosystem: official internships, student developer programs, hackathons, open-source contribution guides, mentorship programs, public challenges and entry-level role skill expectations, with eligibility and deadlines verified where possible.
+- Connect opportunities to the learner's current skill evidence and interests without promising employment, acceptance, income or access.
+- Allow a learner to save an item to a research board, follow a company/technology/repository, create a learning goal, or convert an item into a Project Forge task with provenance preserved.
+
+### A14.4. Source quality, freshness and editorial integrity
+- Prefer primary sources: official engineering blogs, product/release notes, cloud provider announcements, security advisories, incident postmortems, standards bodies, research papers, public repositories and official opportunity pages.
+- Use reputable secondary reporting only for context or discovery; link back to the original source whenever available.
+- Store publisher, canonical URL, publication/update date, retrieval date, affected product/version, source type and confidence/provenance.
+- Deduplicate syndicated stories and repeated announcements; group follow-ups into a timeline rather than flooding the feed.
+- Label rumours, previews, experimental features, beta releases, GA releases, deprecations and confirmed incidents distinctly.
+- Clearly distinguish an outage from a vulnerability, a product failure from a product discontinuation, and an announcement from general availability.
+- Never fabricate company updates, metrics, job openings, project health, product capabilities or causal explanations. If facts are uncertain or sources conflict, say so.
+- Respect robots, API terms, rate limits, licensing, attribution and privacy. Do not scrape private systems or imply access to internal company information.
+
+### A14.5. Relevance and digest experience
+- Provide a concise daily briefing and a deeper weekly industry review, with learner-controlled frequency, categories, followed entities and quiet hours.
+- Prioritize relevance to the learner's stage, Academy progress, selected career interests, technologies followed and active projects; explain why an item was recommended.
+- Offer filters for company, domain, technology, event type, source, date, difficulty and opportunity type.
+- Separate urgent security/reliability advisories from ordinary news; support severity and action-needed labels only when justified by authoritative sources.
+- Provide short summaries first and expandable technical/business analysis on demand. Avoid an infinite-scroll feed designed only for engagement.
+- Preserve bookmarks, notes, read state, source links and user corrections across devices.
+
+### A14.6. Industry learning workflows
+- **Understand a company:** what it builds, its products/platforms, public engineering stack, user/customer problems and verifiable public technology direction.
+- **Understand a launch:** what changed, prerequisites, availability, pricing/limits where published, migration impact, alternatives and a safe hands-on trial.
+- **Learn from a failure:** timeline, impact as reported by sources, technical causes, contributing factors, mitigations, lessons and remaining uncertainty; connect to a Phase 16 case exercise.
+- **Explore an invention/project:** inspect its repository or paper, license, maturity, maintenance signals, setup, architecture and reproducible demo; connect to Phase 15.
+- **Find what to learn next:** map market/engineering signals to skill demand, role expectations and a prerequisite-aware Academy skill-tree route.
+- **Act on an opportunity:** verify eligibility and deadline from the official page, prepare a relevant project/contribution and track application or participation without guaranteeing outcomes.
+
+### A14.7. Acceptance criteria
+- A CSE learner with no prior industry awareness can open a briefing and correctly explain the basic context, what happened, why it matters and where the primary evidence lives.
+- Every factual item has source attribution and dates; stale, speculative or disputed items are visibly labelled.
+- A meaningful subset of items maps to canonical Academy lessons, OSS repositories, enterprise cases or Project Forge actions with working destinations.
+- The system can explain why an item is relevant and what prerequisite knowledge the learner lacks.
+- Company needs and career opportunities are grounded in public evidence and clearly separated from DHritii's interpretation.
+- The feed is deduplicated, controllable, accessible, responsive and useful without requiring constant consumption.
+- Daily/weekly digests, bookmarks, follows, read state and converted actions persist correctly.
+- No fake jobs, invented product announcements, unsupported company claims or misleading mastery/career promises appear in the experience.
+
